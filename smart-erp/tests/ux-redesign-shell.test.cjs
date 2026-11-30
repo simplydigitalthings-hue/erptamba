@@ -1,0 +1,80 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const indexHtml = fs.readFileSync(path.join(root, "public", "index.html"), "utf8");
+const serverJs = fs.readFileSync(path.join(root, "server.js"), "utf8");
+const appJs = fs.readFileSync(path.join(root, "public", "app.js"), "utf8");
+const winMgrJs = fs.readFileSync(path.join(root, "public", "window-manager.js"), "utf8");
+const navShellJs = fs.readFileSync(path.join(root, "public", "nav-shell.js"), "utf8");
+const wizardShellJs = fs.readFileSync(path.join(root, "public", "wizard-shell.js"), "utf8");
+const labelClarityJs = fs.readFileSync(path.join(root, "public", "label-clarity.js"), "utf8");
+const modernCss = fs.readFileSync(path.join(root, "public", "modern-theme.css"), "utf8");
+
+test("UX Redesign Shell: Header, Open Tab Strip, Command Palette & Script Tags in index.html", () => {
+  assert.ok(indexHtml.includes('id="btn-cmd-palette"'), "Header must include Ctrl+K quick search trigger");
+  assert.ok(indexHtml.includes('id="topbar-user-pill"'), "Header must include user identity pill");
+  assert.ok(indexHtml.includes('class="workspace-main"'), "Workspace must wrap tab strip and stage");
+  assert.ok(indexHtml.includes('id="erp-tab-strip"'), "Workspace must include #erp-tab-strip");
+  assert.ok(indexHtml.includes('id="cmd-palette-modal"'), "DOM must include #cmd-palette-modal");
+  assert.ok(indexHtml.includes('/nav-shell.js?v=20261130'), "Must load nav-shell.js");
+  assert.ok(indexHtml.includes('/wizard-shell.js?v=20261130'), "Must load wizard-shell.js");
+  assert.ok(indexHtml.includes('/label-clarity.js?v=20261130'), "Must load label-clarity.js");
+});
+
+test("UX Redesign Backend: /api/doc-register supports all 6 core workflows with tenant isolation", () => {
+  assert.ok(serverJs.includes('url.pathname === "/api/doc-register"'), "Router must expose /api/doc-register");
+  assert.ok(serverJs.includes("async function handleDocRegister(req, res, url)"), "Must define handleDocRegister");
+
+  for (const key of ["enq:", "po:", "grn:", "quote:", "dc:", "invmfg:"]) {
+    assert.ok(serverJs.includes(key), `DOC_REGISTER_QUERIES must configure ${key}`);
+  }
+
+  const blockStart = serverJs.indexOf("const DOC_REGISTER_QUERIES");
+  const blockEnd = serverJs.indexOf("async function handleDocRegister");
+  const sqlBlock = serverJs.slice(blockStart, blockEnd);
+  const tenantMatches = sqlBlock.match(/factory_id = \$1 AND [a-z_.]+year_label = \$2/g) || [];
+  assert.ok(tenantMatches.length >= 6, "All 6 register queries must filter by factory_id and year_label");
+});
+
+test("UX Redesign Navigation: app.js and window-manager.js expose non-destructive tab hooks", () => {
+  assert.ok(appJs.includes("function dispatchMenuItem(item)"), "app.js must expose menu dispatcher");
+  assert.ok(appJs.includes("if (!window.ERP_MULTI_TAB)"), "app.js must skip force-closing sibling screens when multi-tab is enabled");
+  assert.ok(appJs.includes("window.ERP_NAV = { MENUS, FORM_RIGHTS, menuOff, dispatchMenuItem }"), "app.js must export window.ERP_NAV");
+  assert.ok(appJs.includes(".stage > section:not([hidden])"), "Escape handler must detect active sections inside .stage");
+
+  assert.ok(winMgrJs.includes("erp:panels-changed"), "window-manager.js must emit erp:panels-changed");
+  assert.ok(winMgrJs.includes("window.erpActivatePanel = activate"), "window-manager.js must export erpActivatePanel");
+  assert.ok(winMgrJs.includes("window.erpGetOpenPanels"), "window-manager.js must export erpGetOpenPanels");
+});
+
+test("UX Redesign nav-shell.js: Accordion Sidebar, Ctrl+K Palette & Tab Strip", () => {
+  assert.ok(navShellJs.includes("window.ERP_MULTI_TAB = true"), "nav-shell.js must enable ERP_MULTI_TAB");
+  assert.ok(navShellJs.includes("id=\"sidebar-filter\""), "Sidebar must provide live menu filter input");
+  assert.ok(navShellJs.includes("id=\"sidebar-favorites\""), "Sidebar must render Quick Pins favorites");
+  assert.ok(navShellJs.includes("e.ctrlKey || e.metaKey") && navShellJs.includes('"k"'), "Must bind Ctrl+K / Cmd+K");
+  assert.ok(navShellJs.includes("dirtyPanels"), "Open tabs must track unsaved edits");
+});
+
+test("UX Redesign wizard-shell.js: 3-Step Wizard, All-Steps Toggle & Browse Records Drawer for Top 6 Flows", () => {
+  for (const flow of ["enq:", "po:", "grn:", "quote:", '"invoice-mfg":']) {
+    assert.ok(wizardShellJs.includes(flow), `WIZARD_SPECS must cover ${flow}`);
+  }
+  assert.ok(wizardShellJs.includes("/api/doc-register?type="), "Register drawer must query /api/doc-register");
+  assert.ok(wizardShellJs.includes("All Steps View"), "Wizard bar must offer All Steps View toggle");
+  assert.ok(wizardShellJs.includes("Browse Records"), "Wizard bar must offer Browse Records drawer trigger");
+  assert.ok(wizardShellJs.includes("[F5] Item Master"), "Wizard bar must offer clickable Item Master shortcut");
+  assert.ok(wizardShellJs.includes("Document Summary"), "Step 3 must render live Document Summary review card");
+});
+
+test("UX Redesign label-clarity.js & modern-theme.css: Required vs Optional & Complete Styling", () => {
+  assert.ok(labelClarityJs.includes("optBadge.textContent = \"(Optional)\""), "label-clarity.js must convert legacy * prefixes into (Optional)");
+  assert.ok(labelClarityJs.includes("req-star"), "label-clarity.js must attach red required stars");
+  assert.ok(labelClarityJs.includes("Required field"), "label-clarity.js must normalize Optional Fields legends");
+
+  for (const cls of [".cmd-palette-trigger", ".erp-tab-strip", ".erp-wizard-bar", ".erp-register-panel", ".wiz-step-hidden", ".opt-tag", ".req-star"]) {
+    assert.ok(modernCss.includes(cls), `modern-theme.css must define ${cls}`);
+  }
+});

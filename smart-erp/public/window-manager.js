@@ -28,6 +28,9 @@
           panel.style.setProperty("z-index", layer, "important");
         }
       });
+      document.dispatchEvent(new CustomEvent("erp:panels-changed", {
+        detail: { active: order.at(-1) || null, open: [...order] }
+      }));
     }
 
     function activate(panel) {
@@ -98,6 +101,9 @@
     }
     document.addEventListener("pointerdown", activateFromEvent, true);
     document.addEventListener("focusin", activateFromEvent, true);
+    window.erpActivatePanel = activate;
+    window.erpGetOpenPanels = () => panels.filter(visible);
+    window.erpGetActivePanel = () => order.at(-1) || null;
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init, { once: true });

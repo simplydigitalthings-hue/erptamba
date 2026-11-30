@@ -1,0 +1,461 @@
+(() => {
+  const MODE_STORAGE_KEY = "tamba_wizard_all_steps";
+
+  const WIZARD_SPECS = {
+    enq: {
+      docType: "enq",
+      title: "Enquiry",
+      titleSelector: ".enq-title",
+      footerSelector: ".actions",
+      findInput: "#enq-find",
+      findAction: (val) => {
+        const inp = document.querySelector("#enq-find");
+        if (!inp) return;
+        inp.value = val;
+        inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      },
+      summaryFields: () => ({
+        party: selectedText("#enq-vendor"),
+        docNo: (val("#enq-prefix") + val("#enq-no")).trim() || "New",
+        date: val("#enq-date"),
+        ref: val("#enq-attn") || "-",
+        total: val("#enq-total") ? `Rs. ${val("#enq-total")}` : "Rs. 0.00",
+        notes: val("#enq-remark")
+      }),
+      steps: [
+        { id: "party", label: "1. Vendor & Info", selectors: [".enq-head"] },
+        { id: "items", label: "2. Items & MOQ", selectors: ["#enq-grid"] },
+        { id: "review", label: "3. Search, Review & Print", selectors: [".issue-search-row"] }
+      ]
+    },
+    po: {
+      docType: "po",
+      title: "Purchase Order",
+      titleSelector: ".po-title",
+      footerSelector: ".actions",
+      findInput: "#po-find",
+      findAction: (val) => {
+        const inp = document.querySelector("#po-find");
+        if (!inp) return;
+        inp.value = val;
+        inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      },
+      summaryFields: () => ({
+        party: selectedText("#po-vendor"),
+        docNo: (val("#po-prefix") + val("#po-no")).trim() || "New",
+        date: val("#po-date"),
+        ref: val("#po-quote-no") || val("#po-pr-no") || "-",
+        total: val("#po-total") ? `Rs. ${val("#po-total")}` : "Rs. 0.00",
+        notes: val("#po-remark")
+      }),
+      steps: [
+        { id: "party", label: "1. Vendor & Enquiry", selectors: [".po-head"] },
+        { id: "items", label: "2. Order Items & Qty", selectors: ["#po-grid"] },
+        { id: "review", label: "3. Review, Print & Save", selectors: [".issue-search-row"] }
+      ]
+    },
+    grn: {
+      docType: "grn",
+      title: "Goods Received Note",
+      titleSelector: ".grn-titlebar",
+      footerSelector: ".grn-toolbar",
+      findInput: "#grn-search-id",
+      findAction: (lookupVal) => {
+        const inp = document.querySelector("#grn-search-id");
+        const btn = document.querySelector("#grn-btn-search");
+        if (!inp || !btn) return;
+        inp.value = lookupVal;
+        const wasDisabled = btn.disabled;
+        btn.disabled = false;
+        btn.click();
+        if (wasDisabled) setTimeout(() => { if (!document.querySelector("#grn-btn-save")?.disabled) btn.disabled = true; }, 200);
+      },
+      summaryFields: () => ({
+        party: selectedText("#grn-vendor"),
+        docNo: val("#grn-purch-id") ? `GRN #${val("#grn-purch-id")}` : "New",
+        date: (val("#grn-date-time") || "").slice(0, 10),
+        ref: [val("#grn-dc-no") ? `DC ${val("#grn-dc-no")}` : "", val("#grn-po-no") ? `PO ${val("#grn-po-no")}` : ""].filter(Boolean).join(" / ") || "-",
+        total: selectedText("#grn-store") ? `Store: ${selectedText("#grn-store")}` : "-",
+        notes: val("#grn-remarks")
+      }),
+      steps: [
+        { id: "party", label: "1. Vendor & DC/PO Ref", selectors: [".grn-top-row", ".grn-panels-grid"] },
+        { id: "items", label: "2. Received Qty & Store", selectors: [".grn-body > fieldset.grn-fieldset"] },
+        { id: "review", label: "3. Review, Find & Save", selectors: [".grn-search-row"] }
+      ]
+    },
+    quote: {
+      docType: "quote",
+      title: "Quotation",
+      titleSelector: ".quote-titlebar",
+      footerSelector: ".quote-bottom-bar",
+      findInput: "#quote-search-input",
+      findAction: (val) => {
+        const inp = document.querySelector("#quote-search-input");
+        const btn = document.querySelector("#quote-btn-find");
+        if (!inp || !btn) return;
+        inp.value = val;
+        btn.disabled = false;
+        btn.click();
+      },
+      summaryFields: () => ({
+        party: selectedText("#quote-cust"),
+        docNo: (val("#quote-prefix") + val("#quote-no")).trim() || "New",
+        date: val("#quote-date"),
+        ref: val("#quote-ref-enq-no") || "-",
+        total: val("#quote-tot-val") ? `Rs. ${val("#quote-tot-val")}` : "Rs. 0.00",
+        notes: val("#quote-rem")
+      }),
+      steps: [
+        { id: "party", label: "1. Customer & Ref", selectors: [".quote-header-grid"] },
+        { id: "items", label: "2. Quoted Items & Rates", selectors: [".quote-grid-wrap"] },
+        { id: "review", label: "3. Terms, Summary & Print", selectors: [".quote-terms-box", ".quote-legend-row"] }
+      ]
+    },
+    dc: {
+      docType: "dc",
+      title: "Delivery Challan",
+      titleSelector: ".dc-titlebar",
+      footerSelector: ".dc-footer",
+      findInput: "#dc-search-input",
+      findAction: (val) => {
+        const inp = document.querySelector("#dc-search-input");
+        const btn = document.querySelector("#dc-btn-find");
+        if (!inp || !btn) return;
+        inp.value = val;
+        btn.disabled = false;
+        btn.click();
+      },
+      summaryFields: () => ({
+        party: selectedText("#dc-cust"),
+        docNo: val("#dc-no") || "New",
+        date: val("#dc-date"),
+        ref: selectedText("#dc-po-no") || "-",
+        total: selectedText("#dc-store") ? `From: ${selectedText("#dc-store")}` : "-",
+        notes: val("#dc-rem")
+      }),
+      steps: [
+        { id: "party", label: "1. Customer & Dispatch", selectors: [".dc-panels"] },
+        { id: "items", label: "2. Dispatch Items & Qty", selectors: [".dc-grid-section"] },
+        { id: "review", label: "3. Review, E-Way & Print", selectors: [] }
+      ]
+    },
+    "invoice-mfg": {
+      docType: "invmfg",
+      title: "Sales Invoice",
+      titleSelector: ".invmfg-titlebar",
+      footerSelector: ".invmfg-footer",
+      findInput: "#invmfg-search-no",
+      findAction: (val) => {
+        const inp = document.querySelector("#invmfg-search-no");
+        const btn = document.querySelector("#invmfg-btn-find");
+        if (!inp || !btn) return;
+        inp.value = val;
+        btn.disabled = false;
+        btn.click();
+      },
+      summaryFields: () => ({
+        party: selectedText("#invmfg-cust"),
+        docNo: val("#invmfg-no") || "New",
+        date: val("#invmfg-date"),
+        ref: Array.from(document.querySelectorAll("#invmfg-dcs option:checked")).map((o) => o.textContent.trim()).join(", ") || "-",
+        total: val("#invmfg-tot-val") ? `Rs. ${val("#invmfg-tot-val")} (GST: Rs. ${val("#invmfg-tot-gst") || "0.00"})` : "Rs. 0.00",
+        notes: val("#invmfg-rem")
+      }),
+      steps: [
+        { id: "party", label: "1. Customer, DCs & Tax", selectors: [".invmfg-panels"] },
+        { id: "items", label: "2. Invoice Line Items", selectors: [".invmfg-grid-wrap"] },
+        { id: "review", label: "3. GST Review, E-Inv & Print", selectors: [] }
+      ]
+    }
+  };
+
+  function val(sel) {
+    const el = document.querySelector(sel);
+    return el ? String(el.value || "").trim() : "";
+  }
+
+  function selectedText(sel) {
+    const el = document.querySelector(sel);
+    if (!el || el.selectedIndex < 0) return "";
+    const opt = el.options[el.selectedIndex];
+    return opt ? String(opt.textContent || "").trim() : "";
+  }
+
+  function esc(str) {
+    return String(str || "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[m]);
+  }
+
+  function isAllStepsMode() {
+    return localStorage.getItem(MODE_STORAGE_KEY) === "1";
+  }
+
+  function ensureRegisterDrawer() {
+    let drawer = document.getElementById("erp-doc-register-drawer");
+    if (drawer) return drawer;
+
+    drawer = document.createElement("div");
+    drawer.id = "erp-doc-register-drawer";
+    drawer.className = "erp-register-backdrop";
+    drawer.hidden = true;
+    drawer.innerHTML = `
+      <div class="erp-register-panel" role="dialog" aria-modal="true" aria-labelledby="erp-reg-title">
+        <div class="erp-register-head">
+          <div>
+            <h2 id="erp-reg-title">Recent Records</h2>
+            <p id="erp-reg-sub">Click any document row to load it into the active screen.</p>
+          </div>
+          <button type="button" id="erp-reg-close" class="erp-reg-close-btn" title="Close">×</button>
+        </div>
+        <div class="erp-register-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input id="erp-reg-query" type="search" placeholder="Search by Doc No., Party Name, or Reference...">
+        </div>
+        <div class="erp-register-table-wrap">
+          <table class="erp-register-table">
+            <thead>
+              <tr>
+                <th>Doc No.</th>
+                <th>Date</th>
+                <th>Party</th>
+                <th>Ref / Link</th>
+                <th style="text-align:right;">Total</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="erp-reg-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(drawer);
+
+    drawer.addEventListener("click", (e) => {
+      if (e.target === drawer) drawer.hidden = true;
+    });
+    drawer.querySelector("#erp-reg-close").addEventListener("click", () => {
+      drawer.hidden = true;
+    });
+    return drawer;
+  }
+
+  async function openRegisterFor(spec) {
+    const drawer = ensureRegisterDrawer();
+    const titleEl = drawer.querySelector("#erp-reg-title");
+    const queryEl = drawer.querySelector("#erp-reg-query");
+    const tbody = drawer.querySelector("#erp-reg-tbody");
+
+    titleEl.textContent = `${spec.title} — Recent & Search Register`;
+    queryEl.value = "";
+    drawer.hidden = false;
+
+    let debounceTimer = null;
+
+    async function loadRows() {
+      const q = encodeURIComponent(queryEl.value.trim());
+      tbody.innerHTML = `<tr><td colspan="6" class="erp-reg-state">Loading recent ${esc(spec.title)} records...</td></tr>`;
+      try {
+        const resp = await fetch(`/api/doc-register?type=${encodeURIComponent(spec.docType)}&q=${q}`);
+        if (!resp.ok) throw new Error("Failed to load register");
+        const data = await resp.json();
+        const rows = data.rows || [];
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="erp-reg-state">No matching records found.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = "";
+        rows.forEach((r) => {
+          const tr = document.createElement("tr");
+          tr.className = "erp-reg-row";
+          const totalText = r.total > 0 ? `Rs. ${Number(r.total).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "-";
+          tr.innerHTML = `
+            <td class="mono strong">${esc(r.docNo)}</td>
+            <td class="mono">${esc(r.date || "-")}</td>
+            <td>${esc(r.partyName || "-")}</td>
+            <td>${esc(r.refNo || "-")}</td>
+            <td class="mono" style="text-align:right;">${esc(totalText)}</td>
+            <td><span class="reg-badge tone-${esc(r.tone || "neutral")}">${esc(r.status || "")}</span></td>
+          `;
+          tr.addEventListener("click", () => {
+            drawer.hidden = true;
+            spec.findAction(r.lookupValue || r.docNo);
+          });
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" class="erp-reg-state">Could not load records: ${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    queryEl.oninput = () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(loadRows, 220);
+    };
+
+    loadRows();
+    setTimeout(() => queryEl.focus(), 20);
+  }
+
+  function enhanceSection(sectionId, spec) {
+    const section = document.getElementById(sectionId);
+    if (!section || section.dataset.wizardReady === "true") return;
+    const titleEl = section.querySelector(spec.titleSelector);
+    if (!titleEl) return;
+    section.dataset.wizardReady = "true";
+
+    let activeStepIdx = 0;
+
+    // 1. Create Step Bar below titlebar
+    const bar = document.createElement("div");
+    bar.className = "erp-wizard-bar";
+    bar.innerHTML = `
+      <div class="erp-wiz-steps" role="tablist" aria-label="${esc(spec.title)} Steps"></div>
+      <div class="erp-wiz-tools">
+        <button type="button" class="erp-wiz-tool-btn erp-wiz-f5" title="Open Item Master (F5)">[F5] Item Master</button>
+        <button type="button" class="erp-wiz-tool-btn erp-wiz-browse" title="Browse & search saved records">Browse Records</button>
+        <button type="button" class="erp-wiz-tool-btn erp-wiz-mode-toggle" title="Toggle between 3-Step Wizard and All Steps on one screen"></button>
+      </div>
+    `;
+    titleEl.after(bar);
+
+    const stepsContainer = bar.querySelector(".erp-wiz-steps");
+    const browseBtn = bar.querySelector(".erp-wiz-browse");
+    const f5Btn = bar.querySelector(".erp-wiz-f5");
+    const modeBtn = bar.querySelector(".erp-wiz-mode-toggle");
+
+    // 2. Create Review Summary Card anchored inside Step 3 (before footer)
+    const footerEl = section.querySelector(spec.footerSelector);
+    const reviewCard = document.createElement("div");
+    reviewCard.className = "erp-wiz-review-card";
+    if (footerEl && footerEl.parentNode) {
+      footerEl.parentNode.insertBefore(reviewCard, footerEl);
+    } else {
+      section.appendChild(reviewCard);
+    }
+
+    // 3. Inject Prev / Next step buttons cleanly inside footer bar
+    let stepNavWrap = null;
+    if (footerEl) {
+      stepNavWrap = document.createElement("div");
+      stepNavWrap.className = "erp-wiz-footer-nav";
+      stepNavWrap.innerHTML = `
+        <button type="button" class="btn erp-wiz-prev">Back</button>
+        <button type="button" class="btn erp-wiz-next">Next Step -&gt;</button>
+      `;
+      footerEl.insertBefore(stepNavWrap, footerEl.firstChild);
+      stepNavWrap.querySelector(".erp-wiz-prev").addEventListener("click", () => {
+        if (activeStepIdx > 0) setStep(activeStepIdx - 1);
+      });
+      stepNavWrap.querySelector(".erp-wiz-next").addEventListener("click", () => {
+        if (activeStepIdx < spec.steps.length - 1) setStep(activeStepIdx + 1);
+      });
+    }
+
+    // 4. Render clickable step pills
+    spec.steps.forEach((step, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "erp-wiz-step-btn";
+      btn.textContent = step.label;
+      btn.setAttribute("role", "tab");
+      btn.addEventListener("click", () => setStep(idx));
+      stepsContainer.appendChild(btn);
+    });
+
+    function updateReviewCard() {
+      const s = spec.summaryFields();
+      reviewCard.innerHTML = `
+        <div class="erp-wiz-review-head">
+          <span>Document Summary — Review Before Saving / Printing</span>
+        </div>
+        <div class="erp-wiz-review-grid">
+          <div><small>Party</small><strong>${esc(s.party || "(Not Selected)")}</strong></div>
+          <div><small>Document No.</small><strong class="mono">${esc(s.docNo || "New")}</strong></div>
+          <div><small>Date</small><strong class="mono">${esc(s.date || "-")}</strong></div>
+          <div><small>Reference / PO / DC</small><strong>${esc(s.ref || "-")}</strong></div>
+          <div><small>Value / Target</small><strong class="mono">${esc(s.total || "-")}</strong></div>
+          <div><small>Notes / Remarks</small><strong>${esc(s.notes || "-")}</strong></div>
+        </div>
+      `;
+    }
+
+    function setStep(idx) {
+      activeStepIdx = idx;
+      const allMode = isAllStepsMode();
+
+      modeBtn.textContent = allMode ? "Wizard Mode" : "All Steps View";
+      modeBtn.classList.toggle("is-active", allMode);
+
+      const stepBtns = stepsContainer.querySelectorAll(".erp-wiz-step-btn");
+      stepBtns.forEach((b, i) => {
+        const current = !allMode && i === activeStepIdx;
+        b.classList.toggle("is-active", current);
+        b.setAttribute("aria-selected", current ? "true" : "false");
+      });
+
+      spec.steps.forEach((step, i) => {
+        const show = allMode || i === activeStepIdx;
+        step.selectors.forEach((sel) => {
+          section.querySelectorAll(sel).forEach((el) => {
+            el.classList.toggle("wiz-step-hidden", !show);
+          });
+        });
+      });
+
+      const showReview = !allMode && activeStepIdx === spec.steps.length - 1;
+      reviewCard.classList.toggle("wiz-step-hidden", !showReview);
+      if (showReview) updateReviewCard();
+
+      if (stepNavWrap) {
+        stepNavWrap.hidden = allMode;
+        const prevBtn = stepNavWrap.querySelector(".erp-wiz-prev");
+        const nextBtn = stepNavWrap.querySelector(".erp-wiz-next");
+        prevBtn.disabled = activeStepIdx === 0;
+        nextBtn.hidden = activeStepIdx >= spec.steps.length - 1;
+      }
+
+      section.scrollTop = 0;
+    }
+
+    browseBtn.addEventListener("click", () => openRegisterFor(spec));
+    f5Btn.addEventListener("click", () => {
+      if (typeof window.openItemMaster === "function") window.openItemMaster();
+      else if (typeof window.openItem === "function") window.openItem();
+    });
+    modeBtn.addEventListener("click", () => {
+      const nextAll = !isAllStepsMode();
+      try {
+        localStorage.setItem(MODE_STORAGE_KEY, nextAll ? "1" : "0");
+      } catch {}
+      setStep(activeStepIdx);
+    });
+
+    // Reset back to Step 1 neatly when New button is clicked
+    const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
+    if (newBtn) {
+      newBtn.addEventListener("click", () => {
+        if (!isAllStepsMode()) setStep(0);
+      });
+    }
+
+    // Highlight primary Save CTA visually
+    const saveBtn = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
+    if (saveBtn) saveBtn.classList.add("erp-btn-primary");
+    const delBtn = section.querySelector("button[id$='-delete'], button[id$='-btn-delete']");
+    if (delBtn) delBtn.classList.add("erp-btn-danger");
+
+    setStep(0);
+  }
+
+  function init() {
+    Object.entries(WIZARD_SPECS).forEach(([id, spec]) => enhanceSection(id, spec));
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();

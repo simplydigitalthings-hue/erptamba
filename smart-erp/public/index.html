@@ -122,9 +122,17 @@ License Date   :   01/04/2008</div>
 
   <section id="main-window" class="main-window" hidden>
     <header class="main-bar" style="display: flex; align-items: center; justify-content: space-between; padding: 0 8px;">
-      <button id="chevron" type="button" class="chevron">&gt;&gt;</button>
-      <span class="app-brand">Tamba <span>ERP</span></span>
-      <div style="display: flex; align-items: center; gap: 8px;">
+      <div class="main-bar-left" style="display: flex; align-items: center; gap: 10px;">
+        <button id="chevron" type="button" class="chevron" title="Toggle Navigation Sidebar">&gt;&gt;</button>
+        <span class="app-brand">Tamba <span>ERP</span></span>
+      </div>
+      <button id="btn-cmd-palette" type="button" class="cmd-palette-trigger" title="Quick Jump to Any Screen (Ctrl+K)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <span class="cmd-palette-placeholder">Jump to screen or task...</span>
+        <kbd class="cmd-kbd">Ctrl+K</kbd>
+      </button>
+      <div class="main-bar-right" style="display: flex; align-items: center; gap: 8px;">
+        <div id="topbar-user-pill" class="topbar-user-pill" hidden></div>
         <button id="btn-toggle-theme" type="button" class="theme-toggle-btn" title="Switch between Dark and Light theme"><svg class="icon-svg icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg> Dark Theme</button>
         <button id="dash-btn-refresh" type="button" class="theme-toggle-btn" title="Refresh real-time data">↻ Refresh</button>
         <button id="btn-toggle-dashboard" type="button" class="theme-toggle-btn" title="Toggle Operations Dashboard">Live Dashboard</button>
@@ -149,7 +157,9 @@ License Date   :   01/04/2008</div>
         <button id="exit" type="button" class="exit">Exit</button>
         <p id="who" class="who"></p>
       </nav>
-      <div class="stage">
+      <div class="workspace-main">
+        <div id="erp-tab-strip" class="erp-tab-strip" role="tablist" aria-label="Open screens" hidden></div>
+        <div class="stage">
         <!-- Live Operations Dashboard Cockpit -->
         <div id="dashboard-cockpit" class="dashboard-cockpit">
           <!-- Multi-Role & Date Filter Toolbar (Populated by dashboard.js) -->
@@ -9216,8 +9226,24 @@ License Date   :   01/04/2008</div>
         
 
         </div>
+      </div>
     </div>
     <div id="popup" class="popup" hidden></div>
+    <div id="cmd-palette-modal" class="cmd-palette-backdrop" role="dialog" aria-modal="true" aria-labelledby="cmd-palette-label" hidden>
+      <div class="cmd-palette-card">
+        <div class="cmd-palette-input-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input id="cmd-palette-input" type="text" placeholder="Type a screen name, shortcut, or module (e.g. Purchase Order, GRN, Route Card)..." autocomplete="off" aria-label="Quick search screens and actions">
+          <button id="cmd-palette-close" type="button" class="cmd-esc-btn" title="Close (Esc)">Esc</button>
+        </div>
+        <div id="cmd-palette-label" class="sr-only" hidden>Quick Jump Command Palette</div>
+        <div id="cmd-palette-results" class="cmd-palette-results" role="listbox"></div>
+        <div class="cmd-palette-footer">
+          <span>Use Up/Down arrows to select, Enter to open, Esc to close</span>
+          <span>Permitted modules only</span>
+        </div>
+      </div>
+    </div>
     <footer id="tamba-app-footer" class="tamba-app-footer">
       <span>Tamba ERP developed by <a href="https://www.simplydigitalthings.com" target="_blank" rel="noopener">simplydigitalthings.com</a></span>
     </footer>
@@ -9505,5 +9531,8 @@ License Date   :   01/04/2008</div>
   <script src="/window-manager.js?v=20261109_4"></script>
   <script src="/workspace-layout.js?v=20261109_3"></script>
   <script src="/guide.js?v=20261119_clean"></script>
+  <script src="/nav-shell.js?v=20261130"></script>
+  <script src="/wizard-shell.js?v=20261130"></script>
+  <script src="/label-clarity.js?v=20261130"></script>
 </body>
 </html>

@@ -332,7 +332,7 @@
         toggleBtn.id = "btn-toggle-theme";
         toggleBtn.type = "button";
         toggleBtn.className = "theme-toggle-btn";
-        const rightContainer = mainBar.querySelector("div") || mainBar;
+        const rightContainer = mainBar.querySelector(".main-bar-right") || mainBar.querySelector("div") || mainBar;
         rightContainer.appendChild(toggleBtn);
       }
       toggleBtn.innerHTML = theme === "dark" ? "Light Theme" : "Dark Theme";

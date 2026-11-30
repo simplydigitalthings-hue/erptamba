@@ -10283,6 +10283,141 @@ async function handlePoEnquiryDetails(req, res, url) {
   });
 }
 
+function docRegDay(value) {
+  if (!value) return "";
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+const DOC_REGISTER_QUERIES = {
+  enq: `
+    SELECT e.enq_id AS id, COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS doc_no,
+           COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS lookup_val,
+           e.enq_date AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
+           COALESCE(e.kind_attn, '') AS ref_no, COALESCE(e.tot_val, 0) AS total,
+           CASE WHEN EXISTS (
+             SELECT 1 FROM purch_po p
+             WHERE p.factory_id = e.factory_id AND p.year_label = e.year_label
+               AND p.vendor_code = e.vendor_code
+               AND LOWER(TRIM(COALESCE(p.ref_quote_no, ''))) = LOWER(TRIM(COALESCE(e.enq_no, '')))
+           ) THEN 'PO Created' ELSE 'Open' END AS status,
+           CASE WHEN EXISTS (
+             SELECT 1 FROM purch_po p
+             WHERE p.factory_id = e.factory_id AND p.year_label = e.year_label
+               AND p.vendor_code = e.vendor_code
+               AND LOWER(TRIM(COALESCE(p.ref_quote_no, ''))) = LOWER(TRIM(COALESCE(e.enq_no, '')))
+           ) THEN 'success' ELSE 'info' END AS tone
+    FROM enquiry e
+    LEFT JOIN vendor v ON v.factory_id = e.factory_id AND v.year_label = e.year_label AND v.vendor_code = e.vendor_code
+    WHERE e.factory_id = $1 AND e.year_label = $2
+      AND ($3 = '' OR LOWER(COALESCE(e.enq_no, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4)
+    ORDER BY e.enq_id DESC LIMIT 50
+  `,
+  po: `
+    SELECT p.poid AS id, COALESCE(NULLIF(TRIM(p.pono), ''), p.poid::text) AS doc_no,
+           COALESCE(NULLIF(TRIM(p.pono), ''), p.poid::text) AS lookup_val,
+           p.podate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
+           COALESCE(p.ref_quote_no, '') AS ref_no, COALESCE(p.purch_val, 0) AS total,
+           CASE WHEN p.is_closed IS TRUE THEN 'Closed'
+                WHEN p.potally IS TRUE THEN 'Received'
+                ELSE 'Open PO' END AS status,
+           CASE WHEN p.is_closed IS TRUE THEN 'neutral'
+                WHEN p.potally IS TRUE THEN 'success'
+                ELSE 'warning' END AS tone
+    FROM purch_po p
+    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendor_code
+    WHERE p.factory_id = $1 AND p.year_label = $2
+      AND ($3 = '' OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4 OR LOWER(COALESCE(p.ref_quote_no, '')) LIKE $4)
+    ORDER BY p.poid DESC LIMIT 50
+  `,
+  grn: `
+    SELECT p.purchid AS id, ('GRN #' || p.purchid::text) AS doc_no,
+           p.purchid::text AS lookup_val,
+           p.grndate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
+           CONCAT_WS(' / ', NULLIF(TRIM(COALESCE(p.dcno, '')), ''), NULLIF(TRIM(COALESCE(p.pono, '')), '')) AS ref_no,
+           0::numeric AS total,
+           CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'Invoiced'
+                WHEN COALESCE(p.scnpurchid, 0) > 0 THEN 'Inspected (SCN)'
+                ELSE 'Pending SCN' END AS status,
+           CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'success'
+                WHEN COALESCE(p.scnpurchid, 0) > 0 THEN 'info'
+                ELSE 'warning' END AS tone
+    FROM purchase p
+    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendor_code
+    WHERE p.factory_id = $1 AND p.year_label = $2
+      AND ($3 = '' OR p.purchid::text LIKE $4 OR LOWER(COALESCE(p.dcno, '')) LIKE $4 OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4)
+    ORDER BY p.purchid DESC LIMIT 50
+  `,
+  quote: `
+    SELECT q.quote_id AS id, COALESCE(NULLIF(TRIM(q.quote_no), ''), q.quote_id::text) AS doc_no,
+           COALESCE(NULLIF(TRIM(q.quote_no), ''), q.quote_id::text) AS lookup_val,
+           q.quote_date AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+           COALESCE(q.ref_enq_no, '') AS ref_no, COALESCE(q.tot_val, 0) AS total,
+           CASE WHEN q.mfg_or_lab IS FALSE THEN 'Labour' ELSE 'Mfg' END AS status,
+           'info' AS tone
+    FROM quote q
+    LEFT JOIN customer c ON c.factory_id = q.factory_id AND c.year_label = q.year_label AND c.cust_id = q.cust_id
+    WHERE q.factory_id = $1 AND q.year_label = $2
+      AND ($3 = '' OR LOWER(COALESCE(q.quote_no, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(q.ref_enq_no, '')) LIKE $4)
+    ORDER BY q.quote_id DESC LIMIT 50
+  `,
+  dc: `
+    SELECT d.dcinvid AS id, COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcinvid::text) AS doc_no,
+           COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcinvid::text) AS lookup_val,
+           d.dcdate AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+           COALESCE(d.pono, '') AS ref_no, 0::numeric AS total,
+           CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'Invoiced'
+                ELSE 'Pending Invoice' END AS status,
+           CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'success'
+                ELSE 'warning' END AS tone
+    FROM dcinv d
+    LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+    WHERE d.factory_id = $1 AND d.year_label = $2
+      AND ($3 = '' OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.pono, '')) LIKE $4)
+    ORDER BY d.dcinvid DESC LIMIT 50
+  `,
+  invmfg: `
+    SELECT MIN(d.dcinvid) AS id, d.invno AS doc_no, d.invno AS lookup_val,
+           MAX(d.invdate) AS doc_date, MAX(COALESCE(c.cust_name, '')) AS party_name,
+           COALESCE(STRING_AGG(DISTINCT NULLIF(TRIM(COALESCE(d.dcno, '')), ''), ', '), '') AS ref_no,
+           MAX(COALESCE(d.totval, 0)) AS total,
+           'Invoiced' AS status, 'success' AS tone
+    FROM dcinv d
+    LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+    WHERE d.factory_id = $1 AND d.year_label = $2
+      AND NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL
+      AND LOWER(TRIM(d.invno)) <> 'nil'
+      AND ($3 = '' OR LOWER(COALESCE(d.invno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.dcno, '')) LIKE $4)
+    GROUP BY d.invno
+    ORDER BY MAX(d.dcinvid) DESC LIMIT 50
+  `
+};
+
+async function handleDocRegister(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const type = String(url.searchParams.get("type") || "").trim().toLowerCase();
+  const sql = DOC_REGISTER_QUERIES[type];
+  if (!sql) return sendJson(res, 400, { error: "Unsupported document register type." });
+  const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+  const like = `%${q}%`;
+  const result = await pool.query(sql, [session.factory_id, session.year_label, q, like]);
+  sendJson(res, 200, {
+    ok: true,
+    rows: result.rows.map((r) => ({
+      id: Number(r.id) || 0,
+      docNo: String(r.doc_no || ""),
+      lookupValue: String(r.lookup_val || r.doc_no || ""),
+      date: docRegDay(r.doc_date),
+      partyName: String(r.party_name || ""),
+      refNo: String(r.ref_no || ""),
+      total: Number(r.total) || 0,
+      status: String(r.status || ""),
+      tone: String(r.tone || "neutral")
+    }))
+  });
+}
+
 async function poBundle(session, poId, vendorCodeOverride) {
   const prefix = await pool.query(
     "SELECT prefix_po, retrk_rej_purch FROM misc WHERE factory_id = $1 AND year_label = $2",
@@ -33083,6 +33218,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/corres/file") return await handleCorresFile(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/corres/save") return await handleCorresSave(req, res);
     if (req.method === "POST" && url.pathname === "/api/corres/delete") return await handleCorresDelete(req, res);
+    if (req.method === "GET" && url.pathname === "/api/doc-register") return await handleDocRegister(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/enquiry") return await handleEnqGet(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/enquiry/rate") return await handleEnqRate(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/enquiry/save") return await handleEnqSave(req, res);

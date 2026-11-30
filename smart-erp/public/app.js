@@ -316,6 +316,18 @@ function showMain(session) {
   const roleKey = session.role_key || session.roleKey;
   const roleDisplay = roleName ? ` [${roleName}]` : (roleKey ? ` [${roleKey}]` : "");
   who.textContent = "User: " + session.username + roleDisplay + "\nLogged In: " + formatLoggedIn(session.loggedInAt);
+  const topbarUser = document.querySelector("#topbar-user-pill");
+  if (topbarUser) {
+    topbarUser.textContent = "";
+    const nameEl = document.createElement("strong");
+    nameEl.textContent = session.username;
+    const metaEl = document.createElement("span");
+    metaEl.className = "topbar-user-meta";
+    metaEl.textContent = `${roleName || roleKey || "Operator"} · FY ${session.yearLabel || ""}`;
+    topbarUser.append(nameEl, metaEl);
+    topbarUser.hidden = false;
+  }
+  if (typeof window.onErpSessionReady === "function") window.onErpSessionReady(session);
   if (window.initDashboard) window.initDashboard(session);
   else if (window.loadDashboard) window.loadDashboard(session);
   if (!session.rightsMissing) return;
@@ -360,60 +372,72 @@ function renderMenu(items, anchor) {
         renderMenu(item.children, { left: rect.right - 4, top: rect.top });
         return;
       }
+      dispatchMenuItem(item);
+    });
+    popup.appendChild(button);
+  });
+  popup.hidden = false;
+  popup.style.left = anchor.left + "px";
+  popup.style.top = anchor.top + "px";
+}
+
+function dispatchMenuItem(item) {
       hidePopup();
       if (typeof window.toggleDashboard === "function") {
         window.toggleDashboard(false);
       }
-      if (item.form !== "frmProdn" && window.closeProdn) window.closeProdn();
-      if (item.form !== "frmProdnWOIssue" && window.closeIwo) window.closeIwo();
-      if (item.form !== "frmProdnWOReturn" && window.closeIwoReturn) window.closeIwoReturn();
-      if (item.form !== "frmProdnStoreCrNote" && window.closeScn) window.closeScn();
-      if (item.form !== "frmRouteTraveler" && window.closeTravelerHub) window.closeTravelerHub();
-      if (item.form !== "frmSpectroMTC" && window.closeSpectroHub) window.closeSpectroHub();
-      if (item.form !== "frmPackingSlip" && window.closePackingHub) window.closePackingHub();
-      if (item.form !== "frmGaugeRegister" && window.closeGaugeHub) window.closeGaugeHub();
-      if (item.form !== "frmMachineRecipe" && window.closeRecipeHub) window.closeRecipeHub();
-      if (item.form !== "frmAssmReqAnaly" && window.closeAssm) window.closeAssm();
-      if (item.form !== "frmMatReqAnaly" && window.closeMat) window.closeMat();
-      if (item.form !== "frmPlanY" && window.closePlan) window.closePlan();
-      if (item.form !== "frmPlanProdCapacity" && window.closeCapa) window.closeCapa();
-      if (item.form !== "frmProdSchedule" && window.closeSchd) window.closeSchd();
-      if (item.form !== "frmEstimation" && window.closeEsti) window.closeEsti();
-      if (item.form !== "frmStock" && window.closeStock) window.closeStock();
-      if (item.form !== "frmTraceability" && window.closeTraceability) window.closeTraceability();
-      if (item.form !== "frmStockIssue" && window.closeIssue) window.closeIssue();
-      if (item.form !== "frmToolCrib" && window.closeTool) window.closeTool();
-      if (item.form !== "frmSCNGen" && window.closeScnGen) window.closeScnGen();
-      if (item.form !== "frmStoreInterTrans" && window.closeIst) window.closeIst();
-      if (item.form !== "frmEnquiry" && window.closeEnq) window.closeEnq();
-      if (item.form !== "frmPurchasePO" && window.closePo) window.closePo();
-      if (item.form !== "frmPurchaseGRN" && window.closeGrn) window.closeGrn();
-      if (item.form !== "frmPurchStoreCrNote" && window.closeScnPurch) window.closeScnPurch();
-      if (item.form !== "frmInvoicePurch" && window.closeInvPurch) window.closeInvPurch();
-      if (item.form !== "frmQuote" && window.closeQuote) window.closeQuote();
-      if (item.form !== "frmMfgPO" && window.closeMfgPO) window.closeMfgPO();
-      if (item.form !== "frmDC" && window.closeDC) window.closeDC();
-      if (item.form !== "frmInvoice" && window.closeInvoiceMfg) window.closeInvoiceMfg();
-      if (item.form !== "frmLabourPO" && window.closeLabourPO) window.closeLabourPO();
-      if (item.form !== "frmDCIncoming" && window.closeLabourDCIn) window.closeLabourDCIn();
-      if (item.form !== "frmDCOutgoing" && window.closeLabourDCOut) window.closeLabourDCOut();
-      if (item.form !== "frmInvoiceL" && window.closeLabourInvoice) window.closeLabourInvoice();
-      if (item.form !== "frmSubConPO" && window.closeSubconPO) window.closeSubconPO();
-      if (item.form !== "frmDCSubConOut" && window.closeSubconDcOut) window.closeSubconDcOut();
-      if (item.form !== "frmDCSubConIn" && window.closeSubconDcIn) window.closeSubconDcIn();
-      if (item.form !== "frmDcSubConStoreCrNote" && window.closeSubconScn) window.closeSubconScn();
-      if (item.form !== "frmInvoiceSC" && window.closeSubconInvoice) window.closeSubconInvoice();
-      if (item.form !== "frmPayments" && window.closePayments) window.closePayments();
-      if (item.form !== "frmReceipts" && window.closeReceipts) window.closeReceipts();
-      if (item.form !== "frmBankTrans" && window.closeBankTrans) window.closeBankTrans();
-      if (item.form !== "frmAdvAdjust" && window.closeAdvAdjust) window.closeAdvAdjust();
-      if (item.form !== "frmInspection" && window.closeInspectionRandom) window.closeInspectionRandom();
-      if (item.form !== "frmInspectionInde" && window.closeInspectionInde) window.closeInspectionInde();
-      if (item.form !== "frmInspectionSC" && window.closeInspectionSC) window.closeInspectionSC();
-      if (item.form !== "frmInspectionIn" && window.closeInspectionIn) window.closeInspectionIn();
-      if (item.form !== "frmAttendance" && window.closeAttendance) window.closeAttendance();
-      if (item.form !== "frmGSTReports" && window.closeGSTReports) window.closeGSTReports();
-      if (item.form !== "frmAuditTrail" && window.closeAuditTrail) window.closeAuditTrail();
+      if (!window.ERP_MULTI_TAB) {
+        if (item.form !== "frmProdn" && window.closeProdn) window.closeProdn();
+        if (item.form !== "frmProdnWOIssue" && window.closeIwo) window.closeIwo();
+        if (item.form !== "frmProdnWOReturn" && window.closeIwoReturn) window.closeIwoReturn();
+        if (item.form !== "frmProdnStoreCrNote" && window.closeScn) window.closeScn();
+        if (item.form !== "frmRouteTraveler" && window.closeTravelerHub) window.closeTravelerHub();
+        if (item.form !== "frmSpectroMTC" && window.closeSpectroHub) window.closeSpectroHub();
+        if (item.form !== "frmPackingSlip" && window.closePackingHub) window.closePackingHub();
+        if (item.form !== "frmGaugeRegister" && window.closeGaugeHub) window.closeGaugeHub();
+        if (item.form !== "frmMachineRecipe" && window.closeRecipeHub) window.closeRecipeHub();
+        if (item.form !== "frmAssmReqAnaly" && window.closeAssm) window.closeAssm();
+        if (item.form !== "frmMatReqAnaly" && window.closeMat) window.closeMat();
+        if (item.form !== "frmPlanY" && window.closePlan) window.closePlan();
+        if (item.form !== "frmPlanProdCapacity" && window.closeCapa) window.closeCapa();
+        if (item.form !== "frmProdSchedule" && window.closeSchd) window.closeSchd();
+        if (item.form !== "frmEstimation" && window.closeEsti) window.closeEsti();
+        if (item.form !== "frmStock" && window.closeStock) window.closeStock();
+        if (item.form !== "frmTraceability" && window.closeTraceability) window.closeTraceability();
+        if (item.form !== "frmStockIssue" && window.closeIssue) window.closeIssue();
+        if (item.form !== "frmToolCrib" && window.closeTool) window.closeTool();
+        if (item.form !== "frmSCNGen" && window.closeScnGen) window.closeScnGen();
+        if (item.form !== "frmStoreInterTrans" && window.closeIst) window.closeIst();
+        if (item.form !== "frmEnquiry" && window.closeEnq) window.closeEnq();
+        if (item.form !== "frmPurchasePO" && window.closePo) window.closePo();
+        if (item.form !== "frmPurchaseGRN" && window.closeGrn) window.closeGrn();
+        if (item.form !== "frmPurchStoreCrNote" && window.closeScnPurch) window.closeScnPurch();
+        if (item.form !== "frmInvoicePurch" && window.closeInvPurch) window.closeInvPurch();
+        if (item.form !== "frmQuote" && window.closeQuote) window.closeQuote();
+        if (item.form !== "frmMfgPO" && window.closeMfgPO) window.closeMfgPO();
+        if (item.form !== "frmDC" && window.closeDC) window.closeDC();
+        if (item.form !== "frmInvoice" && window.closeInvoiceMfg) window.closeInvoiceMfg();
+        if (item.form !== "frmLabourPO" && window.closeLabourPO) window.closeLabourPO();
+        if (item.form !== "frmDCIncoming" && window.closeLabourDCIn) window.closeLabourDCIn();
+        if (item.form !== "frmDCOutgoing" && window.closeLabourDCOut) window.closeLabourDCOut();
+        if (item.form !== "frmInvoiceL" && window.closeLabourInvoice) window.closeLabourInvoice();
+        if (item.form !== "frmSubConPO" && window.closeSubconPO) window.closeSubconPO();
+        if (item.form !== "frmDCSubConOut" && window.closeSubconDcOut) window.closeSubconDcOut();
+        if (item.form !== "frmDCSubConIn" && window.closeSubconDcIn) window.closeSubconDcIn();
+        if (item.form !== "frmDcSubConStoreCrNote" && window.closeSubconScn) window.closeSubconScn();
+        if (item.form !== "frmInvoiceSC" && window.closeSubconInvoice) window.closeSubconInvoice();
+        if (item.form !== "frmPayments" && window.closePayments) window.closePayments();
+        if (item.form !== "frmReceipts" && window.closeReceipts) window.closeReceipts();
+        if (item.form !== "frmBankTrans" && window.closeBankTrans) window.closeBankTrans();
+        if (item.form !== "frmAdvAdjust" && window.closeAdvAdjust) window.closeAdvAdjust();
+        if (item.form !== "frmInspection" && window.closeInspectionRandom) window.closeInspectionRandom();
+        if (item.form !== "frmInspectionInde" && window.closeInspectionInde) window.closeInspectionInde();
+        if (item.form !== "frmInspectionSC" && window.closeInspectionSC) window.closeInspectionSC();
+        if (item.form !== "frmInspectionIn" && window.closeInspectionIn) window.closeInspectionIn();
+        if (item.form !== "frmAttendance" && window.closeAttendance) window.closeAttendance();
+        if (item.form !== "frmGSTReports" && window.closeGSTReports) window.closeGSTReports();
+        if (item.form !== "frmAuditTrail" && window.closeAuditTrail) window.closeAuditTrail();
+      }
       if (item.form && typeof window.minimizeDashboard === "function") {
         window.minimizeDashboard();
       }
@@ -1051,13 +1075,9 @@ function renderMenu(items, anchor) {
   if (window.closeCategory) window.closeCategory();
   if (window.closeItem) window.closeItem();
       showNotice(item);
-    });
-    popup.appendChild(button);
-  });
-  popup.hidden = false;
-  popup.style.left = anchor.left + "px";
-  popup.style.top = anchor.top + "px";
 }
+
+window.ERP_NAV = { MENUS, FORM_RIGHTS, menuOff, dispatchMenuItem };
 
 document.querySelectorAll(".sidebar button[data-menu]").forEach((button) => {
   button.addEventListener("click", (event) => {
@@ -1312,7 +1332,7 @@ document.addEventListener("keydown", (e) => {
     }
 
     // 4. Open operational module screens
-    const openSections = Array.from(document.querySelectorAll(".workspace > section:not([hidden]), #main > section:not([hidden])"))
+    const openSections = Array.from(document.querySelectorAll(".stage > section:not([hidden]), .workspace > section:not([hidden]), #main > section:not([hidden])"))
       .filter(s => s.id !== "main-window" && s.id !== "login-window" && !s.hidden && s.style.display !== "none" && s.offsetParent !== null);
 
     if (openSections.length > 0) {

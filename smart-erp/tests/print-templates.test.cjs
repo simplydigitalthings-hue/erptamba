@@ -191,6 +191,7 @@ test("PDF Engine & Print Studio Wiring Integrity", () => {
   const printThemeCss = fs.readFileSync(path.join(__dirname, "../public/print-theme.css"), "utf8");
   assert.ok(printThemeCss.includes("minmax(0, 1fr) minmax(0, 1fr)"), "3-column metadata grid must constrain tracks with minmax(0, ...)");
   assert.ok(printThemeCss.includes("overflow-wrap: anywhere"), "Metadata values must wrap long strings without horizontal overflow");
+  assert.ok(printThemeCss.includes("white-space: normal !important;"), "Print stylesheet must override modern-theme.css nowrap !important");
   assert.ok(printThemeCss.includes(".doc-copy-page"), "Print stylesheet must define multi-copy page breaks");
 
   const printJs = fs.readFileSync(path.join(__dirname, "../public/print.js"), "utf8");

@@ -846,6 +846,9 @@
       if (typeof section._erpResetWizard === "function") {
         section._erpResetWizard();
       }
+      if (typeof window.erpActivatePanel === "function") {
+        window.erpActivatePanel(section);
+      }
       setTimeout(() => focusFirstSelection(section), 40);
     };
 
@@ -960,7 +963,6 @@
 
   function runContinueFlow(section, cfg) {
     if (!cfg) return;
-    if (typeof cfg.customNext === "function" && cfg.customNext()) return;
     if (cfg.nextForm === "NEW") {
       const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
       if (newBtn && !newBtn.disabled) newBtn.click();
@@ -968,6 +970,8 @@
       setTimeout(() => focusFirstSelection(section), 50);
       return;
     }
+    section.hidden = true;
+    if (typeof cfg.customNext === "function" && cfg.customNext()) return;
     if (window.ERP_NAV && typeof window.ERP_NAV.dispatchMenuItem === "function") {
       window.ERP_NAV.dispatchMenuItem({ form: cfg.nextForm, label: cfg.nextLabel });
     }

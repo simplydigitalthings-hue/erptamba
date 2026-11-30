@@ -1455,16 +1455,21 @@ function renderDeliveryChallan(company, { note, cust, lines }) {
 }
 
 function renderGrn(company, { note, vendor, lines }) {
-  const rowsHtml = lines.map((l, i) => `
+  const rowsHtml = lines.map((l, i) => {
+    const reciQty = l.dnQty ?? l.qtyReci ?? 0;
+    const accpQty = l.qty ?? l.qtyAccp ?? 0;
+    const rejQty = l.rejQty ?? l.qtyRej ?? 0;
+    return `
     <tr>
       <td class="doc-center">${i + 1}</td>
       <td><div class="doc-item-code">${esc(l.itemCode || "")}</div><div class="doc-item-desc">${esc(l.itemName || "")}</div></td>
       <td class="doc-center">${esc(l.uom || "NOS")}</td>
-      <td class="doc-num"><strong>${fmtNum(l.qtyReci, 2)}</strong></td>
-      <td class="doc-num"><span class="doc-pill doc-pill--pass">${fmtNum(l.qtyAccp, 2)}</span></td>
-      <td class="doc-num">${Number(l.qtyRej || 0) > 0 ? `<span class="doc-pill doc-pill--fail">${fmtNum(l.qtyRej, 2)}</span>` : "0.00"}</td>
+      <td class="doc-num"><strong>${fmtNum(reciQty, 2)}</strong></td>
+      <td class="doc-num"><span class="doc-pill doc-pill--pass">${fmtNum(accpQty, 2)}</span></td>
+      <td class="doc-num">${Number(rejQty || 0) > 0 ? `<span class="doc-pill doc-pill--fail">${fmtNum(rejQty, 2)}</span>` : "0.00"}</td>
     </tr>
-  `).join("");
+  `;
+  }).join("");
 
   const bodyHtml = `
     <div class="doc-sheet">

@@ -212,4 +212,23 @@ test("PDF Engine & Print Studio Wiring Integrity", () => {
     const code = fs.readFileSync(path.join(publicDir, mod), "utf8");
     assert.ok(code.includes("openServerPrintPreview"), `${mod} must route server prints via openServerPrintPreview`);
   }
+
+  // Regression checks: GRN bundle quantities (dnQty/qty/rejQty), DC note.lines + cust.addr, and &fy= cross-year print
+  const grnHtml = printTemplates.renderGrn(sampleCompany, {
+    note: { purchId: 3, grnDateTime: "2001-11-28", dcNo: "28" },
+    vendor: { name: "MAHALAXMI EXTRUSION" },
+    lines: [{ itemCode: "15", itemName: "15.00 R Rod", uom: "NOS", dnQty: 120, qty: 115, rejQty: 5 }]
+  });
+  assert.ok(grnHtml.includes("120.00") && grnHtml.includes("115.00") && grnHtml.includes("5.00"), "renderGrn must render dnQty, qty, and rejQty from grnBundle lines");
+
+  const dcHtml = printTemplates.renderDeliveryChallan(sampleCompany, {
+    note: { dcNo: "1", dcDate: "2026-11-15", poNo: "154" },
+    cust: { name: "GHANSHYAM INDUSTRIES", address: "Plot 3239/B, Jamnagar" },
+    lines: [{ code: "BBI-01", name: "Brass Pin", qty: 500, remarks: "Urgent" }]
+  });
+  assert.ok(dcHtml.includes("BBI-01") && dcHtml.includes("500.00") && dcHtml.includes("Plot 3239/B, Jamnagar"), "renderDeliveryChallan must render line items and customer address");
+
+  assert.ok(serverSrc.includes("lines: note.lines || bundle.lines || []"), "server.js DC print handler must read note.lines");
+  assert.ok(serverSrc.includes('url.searchParams.get("fy")'), "server.js handlePrintRoute must honor ?fy= for cross-FY printing");
+  assert.ok(serverSrc.includes("&fy=${encodeURIComponent("), "server.js handleDocRegister must include &fy= in printUrl");
 });

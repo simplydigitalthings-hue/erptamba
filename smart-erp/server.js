@@ -10915,7 +10915,7 @@ async function handleDocRegister(req, res, url) {
       total: Number(r.total) || 0,
       status: String(r.status || ""),
       tone: String(r.tone || "neutral"),
-      printUrl: printType ? `/api/print?type=${encodeURIComponent(printType)}&id=${encodeURIComponent(r.id)}` : null
+      printUrl: printType ? `/api/print?type=${encodeURIComponent(printType)}&id=${encodeURIComponent(r.id)}&fy=${encodeURIComponent(String(r.year_label || session.year_label || ""))}` : null
     }))
   });
 }
@@ -26002,6 +26002,9 @@ async function handlePrintRoute(req, res, url) {
   };
   const getCompany = () => printKit.getFullCompanyPrintContext(pool, session.factory_id, session.year_label);
 
+  const reqFy = String(url.searchParams.get("fy") || "").trim();
+  if (reqFy) session = { ...session, year_label: reqFy };
+
   const type = url.searchParams.get("type");
   const id = Number(url.searchParams.get("id") || 0);
 
@@ -26812,8 +26815,9 @@ async function handlePrintRoute(req, res, url) {
     if (!bundle || !bundle.note) return replyHtml("<h3>Delivery Challan record not found.</h3>", 404);
     const note = bundle.note;
     const cust = (bundle.customers || []).find((c) => Number(c.id) === Number(note.custId)) || {};
+    const custNormalized = { ...cust, address: cust.address || cust.addr || "" };
     const company = await getCompany();
-    return replyHtml(printTemplates.renderDeliveryChallan(company, { note, cust, lines: bundle.lines || [] }));
+    return replyHtml(printTemplates.renderDeliveryChallan(company, { note, cust: custNormalized, lines: note.lines || bundle.lines || [] }));
   }
 
   if (type === "grn" || type === "grn-purch") {

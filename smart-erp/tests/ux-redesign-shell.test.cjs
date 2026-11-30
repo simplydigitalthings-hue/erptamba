@@ -24,19 +24,28 @@ test("UX Redesign Shell: Header, Open Tab Strip, Command Palette & Script Tags i
   assert.ok(indexHtml.includes('/label-clarity.js?v=20261130'), "Must load label-clarity.js");
 });
 
-test("UX Redesign Backend: /api/doc-register supports all 6 core workflows with tenant isolation", () => {
+test("UX Redesign Backend: /api/doc-register supports all 29 document workflows with tenant isolation & FY filter", () => {
   assert.ok(serverJs.includes('url.pathname === "/api/doc-register"'), "Router must expose /api/doc-register");
   assert.ok(serverJs.includes("async function handleDocRegister(req, res, url)"), "Must define handleDocRegister");
 
-  for (const key of ["enq:", "po:", "grn:", "quote:", "dc:", "invmfg:"]) {
-    assert.ok(serverJs.includes(key), `DOC_REGISTER_QUERIES must configure ${key}`);
+  const expectedTypes = [
+    "enq", "po", "grn", "quote", "dc", "invmfg",
+    "scnpurch", "invpurch", "mfgpo", "labour-po", "labour-dc-in", "labour-dc-out",
+    "labour-invoice", "subcon-po", "subcon-dc-out", "subcon-dc-in", "subcon-scn",
+    "subcon-invoice", "payments", "receipts", "iwo", "issue", "scngen", "ist",
+    "esti", "inspection-random", "inspection-inde", "inspection-sc", "inspection-in"
+  ];
+  for (const key of expectedTypes) {
+    assert.ok(serverJs.includes(`${key}:`) || serverJs.includes(`"${key}":`), `DOC_REGISTER_QUERIES must configure ${key}`);
   }
 
   const blockStart = serverJs.indexOf("const DOC_REGISTER_QUERIES");
   const blockEnd = serverJs.indexOf("async function handleDocRegister");
   const sqlBlock = serverJs.slice(blockStart, blockEnd);
-  const tenantMatches = sqlBlock.match(/factory_id = \$1 AND [a-z_.]+year_label = \$2/g) || [];
-  assert.ok(tenantMatches.length >= 6, "All 6 register queries must filter by factory_id and year_label");
+  const tenantMatches = sqlBlock.match(/factory_id = \$1 AND \(\$2 = 'ALL' OR [a-z_.]+year_label = \$2\)/g) || [];
+  assert.ok(tenantMatches.length >= 29, `All 29 register queries must filter by factory_id and year_label (found ${tenantMatches.length})`);
+  const limitMatches = sqlBlock.match(/LIMIT 200/g) || [];
+  assert.ok(limitMatches.length >= 29, "All 29 register queries must use LIMIT 200");
 });
 
 test("UX Redesign Navigation: app.js and window-manager.js expose non-destructive tab hooks", () => {
@@ -67,6 +76,10 @@ test("UX Redesign wizard-shell.js: 3-Step Wizard, All-Steps Toggle & Browse Reco
   assert.ok(wizardShellJs.includes("Browse Records"), "Wizard bar must offer Browse Records drawer trigger");
   assert.ok(wizardShellJs.includes("[F5] Item Master"), "Wizard bar must offer clickable Item Master shortcut");
   assert.ok(wizardShellJs.includes("Document Summary"), "Step 3 must render live Document Summary review card");
+  assert.ok(wizardShellJs.includes("const BROWSE_ONLY_SPECS ="), "wizard-shell.js must define BROWSE_ONLY_SPECS");
+  assert.ok(wizardShellJs.includes("function enhanceBrowseHeader("), "wizard-shell.js must define enhanceBrowseHeader");
+  assert.ok(wizardShellJs.includes('id="erp-reg-year"'), "Register drawer must include Financial Year filter dropdown");
+  assert.ok(wizardShellJs.includes("erp-reg-print-btn"), "Register drawer must include quick Print action");
 });
 
 test("UX Redesign label-clarity.js & modern-theme.css: Required vs Optional & Complete Styling", () => {

@@ -308,4 +308,17 @@
     await load();
   };
   window.closeIwo = () => { panel.hidden = true; };
+
+  window.addEventListener("erp:browse-select", async (e) => {
+    if (e.detail?.sectionId !== "iwo") return;
+    const val = String(e.detail.lookupValue || "").trim();
+    if (!val) return;
+    if (!records.length) await load();
+    const hit = records.findIndex((r) => String(r.no) === val || String(r.id) === val);
+    if (hit >= 0) {
+      index = hit;
+      mode = "view";
+      showRecord(records[hit]);
+    }
+  });
 })();

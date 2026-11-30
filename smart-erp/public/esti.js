@@ -367,4 +367,10 @@
     refresh(0);
   };
   window.closeEsti = () => { panel.hidden = true; };
+
+  window.addEventListener("erp:browse-select", (e) => {
+    if (e.detail?.sectionId !== "esti") return;
+    const id = Number(e.detail.lookupValue);
+    if (id) refresh(id);
+  });
 })();

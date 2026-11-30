@@ -553,4 +553,10 @@
   document.addEventListener("DOMContentLoaded", () => {
     setupEvents();
   });
+
+  window.addEventListener("erp:browse-select", (e) => {
+    if (e.detail?.sectionId !== "receipts") return;
+    const no = e.detail.lookupValue;
+    if (no) loadReceiptByNo(no);
+  });
 })();

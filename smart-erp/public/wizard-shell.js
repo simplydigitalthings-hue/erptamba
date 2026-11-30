@@ -212,6 +212,8 @@
         <div class="erp-register-search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           <input id="erp-reg-query" type="search" placeholder="Search by Doc No., Party Name, or Reference...">
+          <select id="erp-reg-year" class="erp-reg-year" aria-label="Financial Year"></select>
+          <span id="erp-reg-count" class="erp-reg-count"></span>
         </div>
         <div class="erp-register-table-wrap">
           <table class="erp-register-table">
@@ -223,6 +225,7 @@
                 <th>Ref / Link</th>
                 <th style="text-align:right;">Total</th>
                 <th>Status</th>
+                <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
             <tbody id="erp-reg-tbody"></tbody>
@@ -244,48 +247,110 @@
   async function openRegisterFor(spec) {
     const drawer = ensureRegisterDrawer();
     const titleEl = drawer.querySelector("#erp-reg-title");
+    const subEl = drawer.querySelector("#erp-reg-sub");
     const queryEl = drawer.querySelector("#erp-reg-query");
+    const yearEl = drawer.querySelector("#erp-reg-year");
+    const countEl = drawer.querySelector("#erp-reg-count");
     const tbody = drawer.querySelector("#erp-reg-tbody");
 
     titleEl.textContent = `${spec.title} — Recent & Search Register`;
+    subEl.textContent = "Click any active-FY row to load it into the screen, or use Print for quick viewing across financial years.";
     queryEl.value = "";
+    yearEl.innerHTML = `<option value="">Active FY</option>`;
+    yearEl.value = "";
+    countEl.textContent = "";
     drawer.hidden = false;
 
     let debounceTimer = null;
+    let yearsPopulated = false;
+
+    function openRowPrint(r) {
+      if (!r.printUrl) return;
+      if (typeof window.openServerPrintPreview === "function") {
+        window.openServerPrintPreview(r.printUrl, {
+          title: `${spec.title} - ${r.docNo}`,
+          size: "a4",
+          orientation: "portrait"
+        });
+      } else {
+        window.open(r.printUrl, "_blank");
+      }
+    }
 
     async function loadRows() {
       const q = encodeURIComponent(queryEl.value.trim());
-      tbody.innerHTML = `<tr><td colspan="6" class="erp-reg-state">Loading recent ${esc(spec.title)} records...</td></tr>`;
+      const yr = encodeURIComponent(yearEl.value || "");
+      tbody.innerHTML = `<tr><td colspan="7" class="erp-reg-state">Loading recent ${esc(spec.title)} records...</td></tr>`;
       try {
-        const resp = await fetch(`/api/doc-register?type=${encodeURIComponent(spec.docType)}&q=${q}`);
+        const resp = await fetch(`/api/doc-register?type=${encodeURIComponent(spec.docType)}&q=${q}&year=${yr}`);
         if (!resp.ok) throw new Error("Failed to load register");
         const data = await resp.json();
+        const activeYear = data.activeYear || "";
+        if (!yearsPopulated && Array.isArray(data.availableYears)) {
+          yearsPopulated = true;
+          const prevVal = yearEl.value;
+          yearEl.innerHTML = "";
+          const activeOpt = document.createElement("option");
+          activeOpt.value = activeYear;
+          activeOpt.textContent = activeYear ? `Active FY (${activeYear})` : "Active FY";
+          yearEl.appendChild(activeOpt);
+          data.availableYears.forEach((y) => {
+            if (!y || y === activeYear) return;
+            const opt = document.createElement("option");
+            opt.value = y;
+            opt.textContent = `FY ${y}`;
+            yearEl.appendChild(opt);
+          });
+          const allOpt = document.createElement("option");
+          allOpt.value = "ALL";
+          allOpt.textContent = "All Financial Years";
+          yearEl.appendChild(allOpt);
+          yearEl.value = prevVal || activeYear;
+        }
         const rows = data.rows || [];
+        countEl.textContent = `${rows.length} shown`;
         if (!rows.length) {
-          tbody.innerHTML = `<tr><td colspan="6" class="erp-reg-state">No matching records found.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="7" class="erp-reg-state">No matching records found.</td></tr>`;
           return;
         }
         tbody.innerHTML = "";
         rows.forEach((r) => {
           const tr = document.createElement("tr");
           tr.className = "erp-reg-row";
+          const isOtherFy = Boolean(r.yearLabel && activeYear && r.yearLabel !== activeYear);
           const totalText = r.total > 0 ? `Rs. ${Number(r.total).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "-";
+          const fyTag = isOtherFy ? `<div class="erp-reg-fy-tag">FY ${esc(r.yearLabel)}</div>` : "";
+          const printBtnHtml = r.printUrl ? `<button type="button" class="erp-reg-print-btn">Print</button>` : "-";
           tr.innerHTML = `
             <td class="mono strong">${esc(r.docNo)}</td>
-            <td class="mono">${esc(r.date || "-")}</td>
+            <td class="mono">${esc(r.date || "-")}${fyTag}</td>
             <td>${esc(r.partyName || "-")}</td>
             <td>${esc(r.refNo || "-")}</td>
             <td class="mono" style="text-align:right;">${esc(totalText)}</td>
             <td><span class="reg-badge tone-${esc(r.tone || "neutral")}">${esc(r.status || "")}</span></td>
+            <td style="text-align:right;">${printBtnHtml}</td>
           `;
+          const pBtn = tr.querySelector(".erp-reg-print-btn");
+          if (pBtn) {
+            pBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              openRowPrint(r);
+            });
+          }
           tr.addEventListener("click", () => {
+            if (isOtherFy && r.printUrl) {
+              subEl.textContent = `FY ${r.yearLabel} record — opened Print Preview. Log into FY ${r.yearLabel} to edit.`;
+              openRowPrint(r);
+              return;
+            }
             drawer.hidden = true;
             spec.findAction(r.lookupValue || r.docNo);
           });
           tbody.appendChild(tr);
         });
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="erp-reg-state">Could not load records: ${esc(err.message)}</td></tr>`;
+        countEl.textContent = "";
+        tbody.innerHTML = `<tr><td colspan="7" class="erp-reg-state">Could not load records: ${esc(err.message)}</td></tr>`;
       }
     }
 
@@ -293,6 +358,7 @@
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(loadRows, 220);
     };
+    yearEl.onchange = () => loadRows();
 
     loadRows();
     setTimeout(() => queryEl.focus(), 20);
@@ -534,8 +600,77 @@
     setStep(0);
   }
 
+  function triggerSearch(inputSelector, btnSelector, val) {
+    const inp = document.querySelector(inputSelector);
+    if (!inp) return;
+    inp.value = val;
+    if (btnSelector) {
+      const btn = document.querySelector(btnSelector);
+      if (btn) {
+        btn.click();
+        return;
+      }
+    }
+    inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  }
+
+  function dispatchBrowseSelect(sectionId, lookupValue) {
+    window.dispatchEvent(new CustomEvent("erp:browse-select", {
+      detail: { sectionId, lookupValue }
+    }));
+  }
+
+  const BROWSE_ONLY_SPECS = {
+    scnpurch: { docType: "scnpurch", title: "Purchase SCN", findAction: (v) => triggerSearch("#scnpurch-search-id", "#scnpurch-btn-search", v) },
+    invpurch: { docType: "invpurch", title: "Purchase Invoice (Inwards)", findAction: (v) => triggerSearch("#invpurch-search-no", "#invpurch-btn-search", v) },
+    mfgpo: { docType: "mfgpo", title: "Manufacturing PO (Inwards)", findAction: (v) => triggerSearch("#mfgpo-search-no", "#mfgpo-btn-find", v) },
+    "labour-po": { docType: "labour-po", title: "Labour Work Order", findAction: (v) => triggerSearch("#labpo-search-no", "#labpo-btn-find", v) },
+    "labour-dc-in": { docType: "labour-dc-in", title: "Labour DC Inwards", findAction: (v) => triggerSearch("#dcin-search-no", "#dcin-btn-find", v) },
+    "labour-dc-out": { docType: "labour-dc-out", title: "Labour DC Outwards", findAction: (v) => triggerSearch("#dcout-search-no", "#dcout-btn-find", v) },
+    "labour-invoice": { docType: "labour-invoice", title: "Labour Invoice", findAction: (v) => triggerSearch("#invlab-search-no", "#invlab-btn-find", v) },
+    "subcon-po": { docType: "subcon-po", title: "Subcontract Work Order", findAction: (v) => triggerSearch("#subconpo-search-no", "#subconpo-btn-find", v) },
+    "subcon-dc-out": { docType: "subcon-dc-out", title: "Subcontract DC Outwards", findAction: (v) => triggerSearch("#subcondcout-search-dcno", null, v) },
+    "subcon-dc-in": { docType: "subcon-dc-in", title: "Subcontract DC Inwards", findAction: (v) => triggerSearch("#subcondcin-txt-go", "#subcondcin-btn-go", v) },
+    "subcon-scn": { docType: "subcon-scn", title: "Subcontract SCN", findAction: (v) => triggerSearch("#subcon-scn-search-id", "#subcon-scn-btn-search", v) },
+    "subcon-invoice": { docType: "subcon-invoice", title: "Subcontract Invoice (Inwards)", findAction: (v) => triggerSearch("#subcon-inv-search-no", "#subcon-inv-btn-search", v) },
+    payments: { docType: "payments", title: "Payment Voucher", findAction: (v) => dispatchBrowseSelect("payments", v) },
+    receipts: { docType: "receipts", title: "Receipt Voucher", findAction: (v) => dispatchBrowseSelect("receipts", v) },
+    iwo: { docType: "iwo", title: "Internal Work Order", findAction: (v) => dispatchBrowseSelect("iwo", v) },
+    issue: { docType: "issue", title: "Material Issue Note", findAction: (v) => triggerSearch("#issue-find", null, v) },
+    scngen: { docType: "scngen", title: "Store Credit Note (General)", findAction: (v) => triggerSearch("#scngen-find", null, v) },
+    ist: { docType: "ist", title: "Inter-Store Transfer", findAction: (v) => triggerSearch("#ist-find", null, v) },
+    esti: { docType: "esti", title: "Cost Estimation", findAction: (v) => dispatchBrowseSelect("esti", v) },
+    "inspection-random": { docType: "inspection-random", title: "Final Inspection (Random)", findAction: (v) => triggerSearch("#ins-search-no", "#ins-btn-search", v) },
+    "inspection-inde": { docType: "inspection-inde", title: "Final Inspection (Individual)", findAction: (v) => triggerSearch("#insinde-search-no", "#insinde-btn-search", v) },
+    "inspection-sc": { docType: "inspection-sc", title: "Final Inspection (Subcontract)", findAction: (v) => triggerSearch("#inssc-search-no", "#inssc-btn-find", v) },
+    "inspection-in": { docType: "inspection-in", title: "Final Inspection (Common)", findAction: (v) => triggerSearch("#insin-search-no", "#insin-btn-find", v) }
+  };
+
+  function enhanceBrowseHeader(sectionId, spec) {
+    const section = document.getElementById(sectionId);
+    if (!section || section.dataset.browseReady === "true") return;
+    const header = section.querySelector(".invpurch-titlebar, .mfgpo-titlebar, .scnpurch-titlebar, .invmfg-titlebar, :scope > h1");
+    if (!header) return;
+    section.dataset.browseReady = "true";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "erp-browse-header-btn";
+    btn.textContent = "Browse Records";
+    btn.title = `Browse & search saved ${spec.title} records`;
+    btn.addEventListener("click", () => openRegisterFor(spec));
+
+    const anchor = header.querySelector(".invpurch-title-right, .mfgpo-title-right, .scnpurch-close-btn, .invmfg-close-btn, .window-close-btn-top");
+    if (anchor && anchor.parentNode === header) {
+      header.insertBefore(btn, anchor);
+    } else {
+      header.appendChild(btn);
+    }
+  }
+
   function init() {
     Object.entries(WIZARD_SPECS).forEach(([id, spec]) => enhanceSection(id, spec));
+    Object.entries(BROWSE_ONLY_SPECS).forEach(([id, spec]) => enhanceBrowseHeader(id, spec));
   }
 
   if (document.readyState === "loading") {

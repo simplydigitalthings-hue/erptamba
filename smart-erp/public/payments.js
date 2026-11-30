@@ -507,4 +507,10 @@
   document.addEventListener("DOMContentLoaded", () => {
     initEvents();
   });
+
+  window.addEventListener("erp:browse-select", (e) => {
+    if (e.detail?.sectionId !== "payments") return;
+    const no = e.detail.lookupValue;
+    if (no) loadPayment(`no=${encodeURIComponent(no)}`);
+  });
 })();

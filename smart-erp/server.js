@@ -10382,122 +10382,531 @@ function docRegDay(value) {
 }
 
 const DOC_REGISTER_QUERIES = {
-  enq: `
-    SELECT e.enq_id AS id, COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS doc_no,
-           COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS lookup_val,
-           e.enq_date AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
-           COALESCE(e.kind_attn, '') AS ref_no, COALESCE(e.tot_val, 0) AS total,
-           CASE WHEN EXISTS (
-             SELECT 1 FROM purch_po p
-             WHERE p.factory_id = e.factory_id AND p.year_label = e.year_label
-               AND p.vendor_code = e.vendor_code
-               AND LOWER(TRIM(COALESCE(p.ref_quote_no, ''))) = LOWER(TRIM(COALESCE(e.enq_no, '')))
-           ) THEN 'PO Created' ELSE 'Open' END AS status,
-           CASE WHEN EXISTS (
-             SELECT 1 FROM purch_po p
-             WHERE p.factory_id = e.factory_id AND p.year_label = e.year_label
-               AND p.vendor_code = e.vendor_code
-               AND LOWER(TRIM(COALESCE(p.ref_quote_no, ''))) = LOWER(TRIM(COALESCE(e.enq_no, '')))
-           ) THEN 'success' ELSE 'info' END AS tone
-    FROM enquiry e
-    LEFT JOIN vendor v ON v.factory_id = e.factory_id AND v.year_label = e.year_label AND v.vendor_code = e.vendor_code
-    WHERE e.factory_id = $1 AND e.year_label = $2
-      AND ($3 = '' OR LOWER(COALESCE(e.enq_no, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4)
-    ORDER BY e.enq_id DESC LIMIT 50
-  `,
-  po: `
-    SELECT p.poid AS id, COALESCE(NULLIF(TRIM(p.pono), ''), p.poid::text) AS doc_no,
-           COALESCE(NULLIF(TRIM(p.pono), ''), p.poid::text) AS lookup_val,
-           p.podate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
-           COALESCE(p.ref_quote_no, '') AS ref_no, COALESCE(p.purch_val, 0) AS total,
-           CASE WHEN p.is_closed IS TRUE THEN 'Closed'
-                WHEN p.potally IS TRUE THEN 'Received'
-                ELSE 'Open PO' END AS status,
-           CASE WHEN p.is_closed IS TRUE THEN 'neutral'
-                WHEN p.potally IS TRUE THEN 'success'
-                ELSE 'warning' END AS tone
-    FROM purch_po p
-    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendor_code
-    WHERE p.factory_id = $1 AND p.year_label = $2
-      AND ($3 = '' OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4 OR LOWER(COALESCE(p.ref_quote_no, '')) LIKE $4)
-    ORDER BY p.poid DESC LIMIT 50
-  `,
-  grn: `
-    SELECT p.purchid AS id, ('GRN #' || p.purchid::text) AS doc_no,
-           p.purchid::text AS lookup_val,
-           p.grndate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
-           CONCAT_WS(' / ', NULLIF(TRIM(COALESCE(p.dcno, '')), ''), NULLIF(TRIM(COALESCE(p.pono, '')), '')) AS ref_no,
-           0::numeric AS total,
-           CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'Invoiced'
-                WHEN COALESCE(p.scnpurchid, 0) > 0 THEN 'Inspected (SCN)'
-                ELSE 'Pending SCN' END AS status,
-           CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'success'
-                WHEN COALESCE(p.scnpurchid, 0) > 0 THEN 'info'
-                ELSE 'warning' END AS tone
-    FROM purchase p
-    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendor_code
-    WHERE p.factory_id = $1 AND p.year_label = $2
-      AND ($3 = '' OR p.purchid::text LIKE $4 OR LOWER(COALESCE(p.dcno, '')) LIKE $4 OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4)
-    ORDER BY p.purchid DESC LIMIT 50
-  `,
-  quote: `
-    SELECT q.quote_id AS id, COALESCE(NULLIF(TRIM(q.quote_no), ''), q.quote_id::text) AS doc_no,
-           COALESCE(NULLIF(TRIM(q.quote_no), ''), q.quote_id::text) AS lookup_val,
-           q.quote_date AS doc_date, COALESCE(c.cust_name, '') AS party_name,
-           COALESCE(q.ref_enq_no, '') AS ref_no, COALESCE(q.tot_val, 0) AS total,
-           CASE WHEN q.mfg_or_lab IS FALSE THEN 'Labour' ELSE 'Mfg' END AS status,
-           'info' AS tone
-    FROM quote q
-    LEFT JOIN customer c ON c.factory_id = q.factory_id AND c.year_label = q.year_label AND c.cust_id = q.cust_id
-    WHERE q.factory_id = $1 AND q.year_label = $2
-      AND ($3 = '' OR LOWER(COALESCE(q.quote_no, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(q.ref_enq_no, '')) LIKE $4)
-    ORDER BY q.quote_id DESC LIMIT 50
-  `,
-  dc: `
-    SELECT d.dcinvid AS id, COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcinvid::text) AS doc_no,
-           COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcinvid::text) AS lookup_val,
-           d.dcdate AS doc_date, COALESCE(c.cust_name, '') AS party_name,
-           COALESCE(d.pono, '') AS ref_no, 0::numeric AS total,
-           CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'Invoiced'
-                ELSE 'Pending Invoice' END AS status,
-           CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'success'
-                ELSE 'warning' END AS tone
-    FROM dcinv d
-    LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
-    WHERE d.factory_id = $1 AND d.year_label = $2
-      AND ($3 = '' OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.pono, '')) LIKE $4)
-    ORDER BY d.dcinvid DESC LIMIT 50
-  `,
-  invmfg: `
-    SELECT MIN(d.dcinvid) AS id, d.invno AS doc_no, d.invno AS lookup_val,
-           MAX(d.invdate) AS doc_date, MAX(COALESCE(c.cust_name, '')) AS party_name,
-           COALESCE(STRING_AGG(DISTINCT NULLIF(TRIM(COALESCE(d.dcno, '')), ''), ', '), '') AS ref_no,
-           MAX(COALESCE(d.totval, 0)) AS total,
-           'Invoiced' AS status, 'success' AS tone
-    FROM dcinv d
-    LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
-    WHERE d.factory_id = $1 AND d.year_label = $2
-      AND NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL
-      AND LOWER(TRIM(d.invno)) <> 'nil'
-      AND ($3 = '' OR LOWER(COALESCE(d.invno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.dcno, '')) LIKE $4)
-    GROUP BY d.invno
-    ORDER BY MAX(d.dcinvid) DESC LIMIT 50
-  `
+  enq: {
+    printType: null,
+    sql: `
+      SELECT e.enq_id AS id, e.year_label, COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS lookup_val,
+             e.enq_date AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
+             COALESCE(e.kind_attn, '') AS ref_no, COALESCE(e.tot_val, 0) AS total,
+             CASE WHEN EXISTS (
+               SELECT 1 FROM purch_po p
+               WHERE p.factory_id = e.factory_id AND p.year_label = e.year_label
+                 AND p.vendor_code = e.vendor_code
+                 AND LOWER(TRIM(COALESCE(p.ref_quote_no, ''))) = LOWER(TRIM(COALESCE(e.enq_no, '')))
+             ) THEN 'PO Created' ELSE 'Open' END AS status,
+             CASE WHEN EXISTS (
+               SELECT 1 FROM purch_po p
+               WHERE p.factory_id = e.factory_id AND p.year_label = e.year_label
+                 AND p.vendor_code = e.vendor_code
+                 AND LOWER(TRIM(COALESCE(p.ref_quote_no, ''))) = LOWER(TRIM(COALESCE(e.enq_no, '')))
+             ) THEN 'success' ELSE 'info' END AS tone
+      FROM enquiry e
+      LEFT JOIN vendor v ON v.factory_id = e.factory_id AND v.year_label = e.year_label AND v.vendor_code = e.vendor_code
+      WHERE e.factory_id = $1 AND ($2 = 'ALL' OR e.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(e.enq_no, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4)
+      ORDER BY e.year_label DESC, e.enq_id DESC LIMIT 200
+    `
+  },
+  po: {
+    printType: "po",
+    sql: `
+      SELECT p.poid AS id, p.year_label, COALESCE(NULLIF(TRIM(p.pono), ''), p.poid::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(p.pono), ''), p.poid::text) AS lookup_val,
+             p.podate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
+             COALESCE(p.ref_quote_no, '') AS ref_no, COALESCE(p.purch_val, 0) AS total,
+             CASE WHEN p.is_closed IS TRUE THEN 'Closed'
+                  WHEN p.potally IS TRUE THEN 'Received'
+                  ELSE 'Open PO' END AS status,
+             CASE WHEN p.is_closed IS TRUE THEN 'neutral'
+                  WHEN p.potally IS TRUE THEN 'success'
+                  ELSE 'warning' END AS tone
+      FROM purch_po p
+      LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendor_code
+      WHERE p.factory_id = $1 AND ($2 = 'ALL' OR p.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4 OR LOWER(COALESCE(p.ref_quote_no, '')) LIKE $4)
+      ORDER BY p.year_label DESC, p.poid DESC LIMIT 200
+    `
+  },
+  grn: {
+    printType: "grn",
+    sql: `
+      SELECT p.purchid AS id, p.year_label, ('GRN #' || p.purchid::text) AS doc_no,
+             p.purchid::text AS lookup_val,
+             p.grndate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
+             CONCAT_WS(' / ', NULLIF(TRIM(COALESCE(p.dcno, '')), ''), NULLIF(TRIM(COALESCE(p.pono, '')), '')) AS ref_no,
+             0::numeric AS total,
+             CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'Invoiced'
+                  WHEN COALESCE(p.scnpurchid, 0) > 0 THEN 'Inspected (SCN)'
+                  ELSE 'Pending SCN' END AS status,
+             CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'success'
+                  WHEN COALESCE(p.scnpurchid, 0) > 0 THEN 'info'
+                  ELSE 'warning' END AS tone
+      FROM purchase p
+      LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendorcode
+      WHERE p.factory_id = $1 AND ($2 = 'ALL' OR p.year_label = $2)
+        AND ($3 = '' OR p.purchid::text LIKE $4 OR LOWER(COALESCE(p.dcno, '')) LIKE $4 OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4)
+      ORDER BY p.year_label DESC, p.purchid DESC LIMIT 200
+    `
+  },
+  scnpurch: {
+    printType: "scnpurch",
+    sql: `
+      SELECT p.scnpurchid AS id, p.year_label, ('SCN #' || p.scnpurchid::text) AS doc_no,
+             p.scnpurchid::text AS lookup_val,
+             p.scnpurchdate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
+             CONCAT_WS(' / ', NULLIF(TRIM(COALESCE(p.dcno, '')), ''), 'GRN #' || p.purchid::text) AS ref_no,
+             0::numeric AS total,
+             CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'Invoiced'
+                  ELSE 'Inspected' END AS status,
+             CASE WHEN NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil' THEN 'success'
+                  ELSE 'info' END AS tone
+      FROM purchase p
+      LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendorcode
+      WHERE p.factory_id = $1 AND ($2 = 'ALL' OR p.year_label = $2)
+        AND COALESCE(p.scnpurchid, 0) > 0
+        AND ($3 = '' OR p.scnpurchid::text LIKE $4 OR p.purchid::text LIKE $4 OR LOWER(COALESCE(p.dcno, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4)
+      ORDER BY p.year_label DESC, p.scnpurchid DESC LIMIT 200
+    `
+  },
+  invpurch: {
+    printType: null,
+    sql: `
+      SELECT MIN(p.purchid) AS id, p.year_label, p.invno AS doc_no, p.invno AS lookup_val,
+             MAX(p.invdate) AS doc_date, MAX(COALESCE(v.vendor_name, '')) AS party_name,
+             COALESCE(STRING_AGG(DISTINCT NULLIF(TRIM(COALESCE(p.dcno, '')), ''), ', '), '') AS ref_no,
+             MAX(COALESCE(p.totval, 0)) AS total,
+             CASE WHEN MAX(COALESCE(p.balance, 0)) <= 0 THEN 'Paid' ELSE 'Open' END AS status,
+             CASE WHEN MAX(COALESCE(p.balance, 0)) <= 0 THEN 'success' ELSE 'warning' END AS tone
+      FROM purchase p
+      LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendorcode
+      WHERE p.factory_id = $1 AND ($2 = 'ALL' OR p.year_label = $2)
+        AND NULLIF(TRIM(COALESCE(p.invno, '')), '') IS NOT NULL AND LOWER(TRIM(p.invno)) <> 'nil'
+        AND ($3 = '' OR LOWER(COALESCE(p.invno, '')) LIKE $4 OR LOWER(COALESCE(v.vendor_name, '')) LIKE $4 OR LOWER(COALESCE(p.dcno, '')) LIKE $4)
+      GROUP BY p.year_label, p.invno, p.vendorcode
+      ORDER BY p.year_label DESC, MAX(p.purchid) DESC LIMIT 200
+    `
+  },
+  quote: {
+    printType: "quote",
+    sql: `
+      SELECT q.quote_id AS id, q.year_label, COALESCE(NULLIF(TRIM(q.quote_no), ''), q.quote_id::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(q.quote_no), ''), q.quote_id::text) AS lookup_val,
+             q.quote_date AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(q.ref_enq_no, '') AS ref_no, COALESCE(q.tot_val, 0) AS total,
+             CASE WHEN q.mfg_or_lab IS FALSE THEN 'Labour' ELSE 'Mfg' END AS status,
+             'info' AS tone
+      FROM quote q
+      LEFT JOIN customer c ON c.factory_id = q.factory_id AND c.year_label = q.year_label AND c.cust_id = q.cust_id
+      WHERE q.factory_id = $1 AND ($2 = 'ALL' OR q.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(q.quote_no, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(q.ref_enq_no, '')) LIKE $4)
+      ORDER BY q.year_label DESC, q.quote_id DESC LIMIT 200
+    `
+  },
+  mfgpo: {
+    printType: null,
+    sql: `
+      SELECT p.poid AS id, p.year_label, p.pono AS doc_no, p.pono AS lookup_val,
+             p.podate AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(p.remark, '') AS ref_no, COALESCE(p.purchval, 0) AS total,
+             CASE WHEN p.cancl IS TRUE THEN 'Cancelled'
+                  WHEN p.potally IS TRUE THEN 'Completed'
+                  ELSE 'Open Order' END AS status,
+             CASE WHEN p.cancl IS TRUE THEN 'neutral'
+                  WHEN p.potally IS TRUE THEN 'success'
+                  ELSE 'warning' END AS tone
+      FROM mfgpo p
+      LEFT JOIN customer c ON c.factory_id = p.factory_id AND c.year_label = p.year_label AND c.cust_id = p.custid
+      WHERE p.factory_id = $1 AND ($2 = 'ALL' OR p.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4)
+      ORDER BY p.year_label DESC, p.poid DESC LIMIT 200
+    `
+  },
+  dc: {
+    printType: "dc",
+    sql: `
+      SELECT d.dcinvid AS id, d.year_label, COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcinvid::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcinvid::text) AS lookup_val,
+             d.dcdate AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(d.pono, '') AS ref_no, 0::numeric AS total,
+             CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'Invoiced'
+                  ELSE 'Pending Invoice' END AS status,
+             CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'success'
+                  ELSE 'warning' END AS tone
+      FROM dcinv d
+      LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.pono, '')) LIKE $4)
+      ORDER BY d.year_label DESC, d.dcinvid DESC LIMIT 200
+    `
+  },
+  invmfg: {
+    printType: null,
+    sql: `
+      SELECT MIN(d.dcinvid) AS id, d.year_label, d.invno AS doc_no, d.invno AS lookup_val,
+             MAX(d.invdate) AS doc_date, MAX(COALESCE(c.cust_name, '')) AS party_name,
+             COALESCE(STRING_AGG(DISTINCT NULLIF(TRIM(COALESCE(d.dcno, '')), ''), ', '), '') AS ref_no,
+             MAX(COALESCE(d.totval, 0)) AS total,
+             'Invoiced' AS status, 'success' AS tone
+      FROM dcinv d
+      LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL
+        AND LOWER(TRIM(d.invno)) <> 'nil'
+        AND ($3 = '' OR LOWER(COALESCE(d.invno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.dcno, '')) LIKE $4)
+      GROUP BY d.year_label, d.invno
+      ORDER BY d.year_label DESC, MAX(d.dcinvid) DESC LIMIT 200
+    `
+  },
+  "labour-po": {
+    printType: null,
+    sql: `
+      SELECT p.poid AS id, p.year_label, p.pono AS doc_no, p.pono AS lookup_val,
+             p.podate AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(p.remark, '') AS ref_no, COALESCE(p.purchval, 0) AS total,
+             CASE WHEN p.cancl IS TRUE THEN 'Cancelled'
+                  WHEN p.potally IS TRUE THEN 'Completed'
+                  ELSE 'Open WO' END AS status,
+             CASE WHEN p.cancl IS TRUE THEN 'neutral'
+                  WHEN p.potally IS TRUE THEN 'success'
+                  ELSE 'info' END AS tone
+      FROM labpo p
+      LEFT JOIN customer c ON c.factory_id = p.factory_id AND c.year_label = p.year_label AND c.cust_id = p.custid
+      WHERE p.factory_id = $1 AND ($2 = 'ALL' OR p.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4)
+      ORDER BY p.year_label DESC, p.poid DESC LIMIT 200
+    `
+  },
+  "labour-dc-in": {
+    printType: null,
+    sql: `
+      SELECT d.dcid AS id, d.year_label, COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcid::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(d.dcno), ''), d.dcid::text) AS lookup_val,
+             d.dcdate AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(d.pono, '') AS ref_no, 0::numeric AS total,
+             'Received' AS status, 'info' AS tone
+      FROM dcincoming d
+      LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.pono, '')) LIKE $4)
+      ORDER BY d.year_label DESC, d.dcid DESC LIMIT 200
+    `
+  },
+  "labour-dc-out": {
+    printType: null,
+    sql: `
+      SELECT d.id AS id, d.year_label, COALESCE(NULLIF(TRIM(d.dcno), ''), d.id::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(d.dcno), ''), d.id::text) AS lookup_val,
+             d.dcdate AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(d.pono, '') AS ref_no, COALESCE(d.totval, 0) AS total,
+             CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'Invoiced'
+                  ELSE 'Pending Invoice' END AS status,
+             CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'success'
+                  ELSE 'warning' END AS tone
+      FROM dcoutgoinginv d
+      LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.pono, '')) LIKE $4)
+      ORDER BY d.year_label DESC, d.id DESC LIMIT 200
+    `
+  },
+  "labour-invoice": {
+    printType: null,
+    sql: `
+      SELECT MIN(d.id) AS id, d.year_label, d.invno AS doc_no, d.invno AS lookup_val,
+             MAX(d.invdate) AS doc_date, MAX(COALESCE(c.cust_name, '')) AS party_name,
+             COALESCE(STRING_AGG(DISTINCT NULLIF(TRIM(COALESCE(d.dcno, '')), ''), ', '), '') AS ref_no,
+             MAX(COALESCE(d.totval, 0)) AS total,
+             'Invoiced' AS status, 'success' AS tone
+      FROM dcoutgoinginv d
+      LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil'
+        AND ($3 = '' OR LOWER(COALESCE(d.invno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(d.dcno, '')) LIKE $4)
+      GROUP BY d.year_label, d.invno
+      ORDER BY d.year_label DESC, MAX(d.id) DESC LIMIT 200
+    `
+  },
+  "subcon-po": {
+    printType: null,
+    sql: `
+      SELECT p.poid AS id, p.year_label, p.pono AS doc_no, p.pono AS lookup_val,
+             p.podate AS doc_date, COALESCE(s.supp_name, '') AS party_name,
+             COALESCE(p.refquoteno, '') AS ref_no, COALESCE(p.totval, 0) AS total,
+             CASE WHEN p.cancl IS TRUE THEN 'Cancelled'
+                  WHEN p.potally IS TRUE THEN 'Completed'
+                  ELSE 'Open' END AS status,
+             CASE WHEN p.cancl IS TRUE THEN 'neutral'
+                  WHEN p.potally IS TRUE THEN 'success'
+                  ELSE 'warning' END AS tone
+      FROM subconpo p
+      LEFT JOIN supplier s ON s.factory_id = p.factory_id AND s.year_label = p.year_label AND s.supp_id = p.suppid
+      WHERE p.factory_id = $1 AND ($2 = 'ALL' OR p.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(p.pono, '')) LIKE $4 OR LOWER(COALESCE(s.supp_name, '')) LIKE $4)
+      ORDER BY p.year_label DESC, p.poid DESC LIMIT 200
+    `
+  },
+  "subcon-dc-out": {
+    printType: null,
+    sql: `
+      SELECT d.dcid AS id, d.year_label, d.dcno AS doc_no, d.dcno AS lookup_val,
+             d.dcdate AS doc_date, COALESCE(s.supp_name, '') AS party_name,
+             COALESCE(d.pono, '') AS ref_no, 0::numeric AS total,
+             'Dispatched' AS status, 'info' AS tone
+      FROM dcsubconoutgoing d
+      LEFT JOIN supplier s ON s.factory_id = d.factory_id AND s.year_label = d.year_label AND s.supp_id = d.suppid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(s.supp_name, '')) LIKE $4 OR LOWER(COALESCE(d.pono, '')) LIKE $4)
+      ORDER BY d.year_label DESC, d.dcid DESC LIMIT 200
+    `
+  },
+  "subcon-dc-in": {
+    printType: "grn-subcon",
+    sql: `
+      SELECT d.dcid AS id, d.year_label, COALESCE(NULLIF(TRIM(d.dcno), ''), 'GRN #' || d.dcid::text) AS doc_no,
+             d.dcno AS lookup_val,
+             d.grndate AS doc_date, COALESCE(s.supp_name, '') AS party_name,
+             COALESCE(d.pono, '') AS ref_no, 0::numeric AS total,
+             CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'Invoiced'
+                  WHEN COALESCE(d.scnsubconid, 0) > 0 THEN 'Inspected (SCN)'
+                  ELSE 'Pending SCN' END AS status,
+             CASE WHEN NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil' THEN 'success'
+                  WHEN COALESCE(d.scnsubconid, 0) > 0 THEN 'info'
+                  ELSE 'warning' END AS tone
+      FROM dcsubconincoming d
+      LEFT JOIN supplier s ON s.factory_id = d.factory_id AND s.year_label = d.year_label AND s.supp_id = d.suppid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(s.supp_name, '')) LIKE $4 OR LOWER(COALESCE(d.pono, '')) LIKE $4)
+      ORDER BY d.year_label DESC, d.dcid DESC LIMIT 200
+    `
+  },
+  "subcon-scn": {
+    printType: "subcon-scn",
+    sql: `
+      SELECT d.scnsubconid AS id, d.year_label, ('SCN #' || d.scnsubconid::text) AS doc_no,
+             d.scnsubconid::text AS lookup_val,
+             d.scnsubcondate AS doc_date, COALESCE(s.supp_name, '') AS party_name,
+             COALESCE(d.dcno, '') AS ref_no, 0::numeric AS total,
+             'Inspected' AS status, 'info' AS tone
+      FROM dcsubconincoming d
+      LEFT JOIN supplier s ON s.factory_id = d.factory_id AND s.year_label = d.year_label AND s.supp_id = d.suppid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND COALESCE(d.scnsubconid, 0) > 0
+        AND ($3 = '' OR d.scnsubconid::text LIKE $4 OR LOWER(COALESCE(d.dcno, '')) LIKE $4 OR LOWER(COALESCE(s.supp_name, '')) LIKE $4)
+      ORDER BY d.year_label DESC, d.scnsubconid DESC LIMIT 200
+    `
+  },
+  "subcon-invoice": {
+    printType: null,
+    sql: `
+      SELECT MIN(d.dcid) AS id, d.year_label, d.invno AS doc_no, d.invno AS lookup_val,
+             MAX(d.invdate) AS doc_date, MAX(COALESCE(s.supp_name, '')) AS party_name,
+             COALESCE(STRING_AGG(DISTINCT NULLIF(TRIM(COALESCE(d.dcno, '')), ''), ', '), '') AS ref_no,
+             MAX(COALESCE(d.totval, 0)) AS total,
+             'Invoiced' AS status, 'success' AS tone
+      FROM dcsubconincoming d
+      LEFT JOIN supplier s ON s.factory_id = d.factory_id AND s.year_label = d.year_label AND s.supp_id = d.suppid
+      WHERE d.factory_id = $1 AND ($2 = 'ALL' OR d.year_label = $2)
+        AND NULLIF(TRIM(COALESCE(d.invno, '')), '') IS NOT NULL AND LOWER(TRIM(d.invno)) <> 'nil'
+        AND ($3 = '' OR LOWER(COALESCE(d.invno, '')) LIKE $4 OR LOWER(COALESCE(s.supp_name, '')) LIKE $4 OR LOWER(COALESCE(d.dcno, '')) LIKE $4)
+      GROUP BY d.year_label, d.invno, d.suppid
+      ORDER BY d.year_label DESC, MAX(d.dcid) DESC LIMIT 200
+    `
+  },
+  payments: {
+    printType: "payment-voucher",
+    sql: `
+      SELECT f.p_r_a AS id, f.year_label, ('PAY #' || f.p_r_a::text) AS doc_no,
+             f.p_r_a::text AS lookup_val,
+             f.datet AS doc_date, COALESCE(f.party_name, f.code, '') AS party_name,
+             CONCAT_WS(' · ', NULLIF(TRIM(COALESCE(f.p_r_a_src_dst, '')), ''), NULLIF(TRIM(COALESCE(f.track_bill, '')), '')) AS ref_no,
+             COALESCE(f.amount, 0) AS total,
+             COALESCE(f.p_r_a_src_dst, 'CASH') AS status, 'info' AS tone
+      FROM fund_trans f
+      WHERE f.factory_id = $1 AND ($2 = 'ALL' OR f.year_label = $2)
+        AND f.is_expense = true
+        AND ($3 = '' OR f.p_r_a::text LIKE $4 OR LOWER(COALESCE(f.party_name, '')) LIKE $4 OR LOWER(COALESCE(f.track_bill, '')) LIKE $4)
+      ORDER BY f.year_label DESC, f.p_r_a DESC LIMIT 200
+    `
+  },
+  receipts: {
+    printType: "receipt-voucher",
+    sql: `
+      SELECT f.p_r_a AS id, f.year_label, ('RCPT #' || f.p_r_a::text) AS doc_no,
+             f.p_r_a::text AS lookup_val,
+             f.datet AS doc_date, COALESCE(f.party_name, f.code, '') AS party_name,
+             CONCAT_WS(' · ', NULLIF(TRIM(COALESCE(f.p_r_a_src_dst, '')), ''), NULLIF(TRIM(COALESCE(f.track_bill, '')), '')) AS ref_no,
+             COALESCE(f.amount, 0) AS total,
+             COALESCE(f.p_r_a_src_dst, 'CASH') AS status, 'success' AS tone
+      FROM fund_trans f
+      WHERE f.factory_id = $1 AND ($2 = 'ALL' OR f.year_label = $2)
+        AND f.is_expense = false
+        AND ($3 = '' OR f.p_r_a::text LIKE $4 OR LOWER(COALESCE(f.party_name, '')) LIKE $4 OR LOWER(COALESCE(f.track_bill, '')) LIKE $4)
+      ORDER BY f.year_label DESC, f.p_r_a DESC LIMIT 200
+    `
+  },
+  iwo: {
+    printType: "iwo",
+    sql: `
+      SELECT h.dc_id AS id, h.year_label, COALESCE(NULLIF(TRIM(h.dc_no), ''), h.dc_id::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(h.dc_no), ''), h.dc_id::text) AS lookup_val,
+             h.dc_date AS doc_date, COALESCE(c.cust_name, h.to_whom, '') AS party_name,
+             COALESCE(h.dc_rem, '') AS ref_no, 0::numeric AS total,
+             'Work Order' AS status, 'info' AS tone
+      FROM prodn_iwo_iss h
+      LEFT JOIN customer c ON c.factory_id = h.factory_id AND c.year_label = h.year_label AND c.cust_id = h.cust_id
+      WHERE h.factory_id = $1 AND ($2 = 'ALL' OR h.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(h.dc_no, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(h.to_whom, '')) LIKE $4)
+      ORDER BY h.year_label DESC, h.dc_id DESC LIMIT 200
+    `
+  },
+  issue: {
+    printType: "material-issue",
+    sql: `
+      SELECT m.id, m.year_label, COALESCE(NULLIF(TRIM(m.issue_no), ''), m.id::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(m.issue_no), ''), m.id::text) AS lookup_val,
+             m.issue_date AS doc_date, COALESCE(m.to_whom, '') AS party_name,
+             COALESCE(m.remark, '') AS ref_no, 0::numeric AS total,
+             'Issued' AS status, 'info' AS tone
+      FROM matl_iss_note m
+      WHERE m.factory_id = $1 AND ($2 = 'ALL' OR m.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(m.issue_no, '')) LIKE $4 OR LOWER(COALESCE(m.to_whom, '')) LIKE $4 OR LOWER(COALESCE(m.remark, '')) LIKE $4)
+      ORDER BY m.year_label DESC, m.id DESC LIMIT 200
+    `
+  },
+  scngen: {
+    printType: "scngen",
+    sql: `
+      SELECT g.id, g.year_label, COALESCE(NULLIF(TRIM(g.scn_no), ''), g.id::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(g.scn_no), ''), g.id::text) AS lookup_val,
+             g.scn_date AS doc_date, COALESCE(g.prep_by, '') AS party_name,
+             COALESCE(g.rem_any, '') AS ref_no, 0::numeric AS total,
+             'SCN Gen' AS status, 'info' AS tone
+      FROM scn_gen g
+      WHERE g.factory_id = $1 AND ($2 = 'ALL' OR g.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(g.scn_no, '')) LIKE $4 OR LOWER(COALESCE(g.prep_by, '')) LIKE $4 OR LOWER(COALESCE(g.rem_any, '')) LIKE $4)
+      ORDER BY g.year_label DESC, g.id DESC LIMIT 200
+    `
+  },
+  ist: {
+    printType: "ist",
+    sql: `
+      SELECT t.id, t.year_label, COALESCE(NULLIF(TRIM(t.ist_no), ''), t.id::text) AS doc_no,
+             COALESCE(NULLIF(TRIM(t.ist_no), ''), t.id::text) AS lookup_val,
+             t.ist_date AS doc_date,
+             CONCAT_WS(' -> ', NULLIF(s1.store_name, ''), NULLIF(s2.store_name, '')) AS party_name,
+             COALESCE(t.prep_by, '') AS ref_no, 0::numeric AS total,
+             'Transferred' AS status, 'info' AS tone
+      FROM store_inter_trans t
+      LEFT JOIN store s1 ON s1.factory_id = t.factory_id AND s1.year_label = t.year_label AND s1.store_id = t.store_sour_id
+      LEFT JOIN store s2 ON s2.factory_id = t.factory_id AND s2.year_label = t.year_label AND s2.store_id = t.store_dest_id
+      WHERE t.factory_id = $1 AND ($2 = 'ALL' OR t.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(t.ist_no, '')) LIKE $4 OR LOWER(COALESCE(s1.store_name, '')) LIKE $4 OR LOWER(COALESCE(s2.store_name, '')) LIKE $4)
+      ORDER BY t.year_label DESC, t.id DESC LIMIT 200
+    `
+  },
+  esti: {
+    printType: "esti",
+    sql: `
+      SELECT e.id, e.year_label, COALESCE(NULLIF(TRIM(e.sno), ''), 'EST #' || e.id::text) AS doc_no,
+             e.id::text AS lookup_val,
+             e.dat AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(i.item_code, '') AS ref_no, 0::numeric AS total,
+             'Estimate' AS status, 'info' AS tone
+      FROM estimate e
+      LEFT JOIN customer c ON c.factory_id = e.factory_id AND c.year_label = e.year_label AND c.cust_id = e.cust_id
+      LEFT JOIN item i ON i.factory_id = e.factory_id AND i.year_label = e.year_label AND i.item_id = e.item_id
+      WHERE e.factory_id = $1 AND ($2 = 'ALL' OR e.year_label = $2)
+        AND ($3 = '' OR e.id::text LIKE $4 OR LOWER(COALESCE(e.sno, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4 OR LOWER(COALESCE(i.item_code, '')) LIKE $4)
+      ORDER BY e.year_label DESC, e.id DESC LIMIT 200
+    `
+  },
+  "inspection-random": {
+    printType: "inspection-random",
+    sql: `
+      SELECT r.id, r.year_label, r.ins_no AS doc_no, r.ins_no AS lookup_val,
+             r.ins_date AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(r.dc_no, '') AS ref_no, 0::numeric AS total,
+             COALESCE(r.dc_type, 'QC') AS status, 'info' AS tone
+      FROM inspection r
+      LEFT JOIN customer c ON c.factory_id = r.factory_id AND c.year_label = r.year_label AND c.cust_id = r.cust_id
+      WHERE r.factory_id = $1 AND ($2 = 'ALL' OR r.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(r.ins_no, '')) LIKE $4 OR LOWER(COALESCE(r.dc_no, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4)
+      ORDER BY r.year_label DESC, r.id DESC LIMIT 200
+    `
+  },
+  "inspection-inde": {
+    printType: "inspection-inde",
+    sql: `
+      SELECT r.id, r.year_label, r.sheet_no AS doc_no, r.sheet_no AS lookup_val,
+             r.sheet_date AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(r.dc_no, '') AS ref_no, 0::numeric AS total,
+             'Detailed QC' AS status, 'info' AS tone
+      FROM inspection_inde r
+      LEFT JOIN customer c ON c.factory_id = r.factory_id AND c.year_label = r.year_label AND c.cust_id = r.cust_id
+      WHERE r.factory_id = $1 AND ($2 = 'ALL' OR r.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(r.sheet_no, '')) LIKE $4 OR LOWER(COALESCE(r.dc_no, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4)
+      ORDER BY r.year_label DESC, r.id DESC LIMIT 200
+    `
+  },
+  "inspection-sc": {
+    printType: "inspection-sc",
+    sql: `
+      SELECT r.id, r.year_label, r.ins_no AS doc_no, r.ins_no AS lookup_val,
+             r.ins_date AS doc_date, COALESCE(s.supp_name, '') AS party_name,
+             COALESCE(r.dc_no, '') AS ref_no, 0::numeric AS total,
+             'Subcon QC' AS status, 'info' AS tone
+      FROM inspection_sc r
+      LEFT JOIN supplier s ON s.factory_id = r.factory_id AND s.year_label = r.year_label AND s.supp_id = r.supp_id
+      WHERE r.factory_id = $1 AND ($2 = 'ALL' OR r.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(r.ins_no, '')) LIKE $4 OR LOWER(COALESCE(r.dc_no, '')) LIKE $4 OR LOWER(COALESCE(s.supp_name, '')) LIKE $4)
+      ORDER BY r.year_label DESC, r.id DESC LIMIT 200
+    `
+  },
+  "inspection-in": {
+    printType: "inspection-common",
+    sql: `
+      SELECT r.id, r.year_label, r.ins_no AS doc_no, r.ins_no AS lookup_val,
+             r.ins_date AS doc_date, COALESCE(c.cust_name, '') AS party_name,
+             COALESCE(r.ins_by, '') AS ref_no, 0::numeric AS total,
+             'Incoming QC' AS status, 'info' AS tone
+      FROM inspection_in r
+      LEFT JOIN customer c ON c.factory_id = r.factory_id AND c.year_label = r.year_label AND c.cust_id = r.cust_id
+      WHERE r.factory_id = $1 AND ($2 = 'ALL' OR r.year_label = $2)
+        AND ($3 = '' OR LOWER(COALESCE(r.ins_no, '')) LIKE $4 OR LOWER(COALESCE(c.cust_name, '')) LIKE $4)
+      ORDER BY r.year_label DESC, r.id DESC LIMIT 200
+    `
+  }
 };
 
 async function handleDocRegister(req, res, url) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
   const type = String(url.searchParams.get("type") || "").trim().toLowerCase();
-  const sql = DOC_REGISTER_QUERIES[type];
-  if (!sql) return sendJson(res, 400, { error: "Unsupported document register type." });
+  const cfg = DOC_REGISTER_QUERIES[type];
+  if (!cfg) return sendJson(res, 400, { error: "Unsupported document register type." });
+  const sql = typeof cfg === "string" ? cfg : cfg.sql;
+  const printType = typeof cfg === "string" ? null : cfg.printType;
+  const reqYear = String(url.searchParams.get("year") || session.year_label || "").trim();
+  const selectedYear = reqYear.toUpperCase() === "ALL" ? "ALL" : (reqYear || session.year_label);
   const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
   const like = `%${q}%`;
-  const result = await pool.query(sql, [session.factory_id, session.year_label, q, like]);
+  const [result, yearsQ] = await Promise.all([
+    pool.query(sql, [session.factory_id, selectedYear, q, like]),
+    pool.query(
+      "SELECT DISTINCT year_label FROM misc WHERE factory_id = $1 AND NULLIF(TRIM(year_label), '') IS NOT NULL ORDER BY year_label DESC",
+      [session.factory_id]
+    )
+  ]);
+  const yearsSet = new Set([session.year_label, ...yearsQ.rows.map((r) => r.year_label)].filter(Boolean));
   sendJson(res, 200, {
     ok: true,
+    activeYear: session.year_label,
+    selectedYear,
+    availableYears: [...yearsSet],
     rows: result.rows.map((r) => ({
       id: Number(r.id) || 0,
+      yearLabel: String(r.year_label || session.year_label || ""),
       docNo: String(r.doc_no || ""),
       lookupValue: String(r.lookup_val || r.doc_no || ""),
       date: docRegDay(r.doc_date),
@@ -10505,7 +10914,8 @@ async function handleDocRegister(req, res, url) {
       refNo: String(r.ref_no || ""),
       total: Number(r.total) || 0,
       status: String(r.status || ""),
-      tone: String(r.tone || "neutral")
+      tone: String(r.tone || "neutral"),
+      printUrl: printType ? `/api/print?type=${encodeURIComponent(printType)}&id=${encodeURIComponent(r.id)}` : null
     }))
   });
 }

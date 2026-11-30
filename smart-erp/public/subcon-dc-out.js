@@ -726,85 +726,90 @@
     }
   }
 
-  function onPrint() {
+  async function onPrint() {
     if (!currentNote) {
       alert("Please select a DC to print.");
       return;
     }
+    const PK = window.PrintKit;
+    let compRaw = { head: "Tamba ERP" };
+    try {
+      const resp = await fetch("/api/print-head");
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.head) compRaw = d;
+      }
+    } catch (e) {}
+    const comp = PK.companyContext(compRaw);
 
     const rowsHtml = (currentNote.lines || []).map(l => `
       <tr>
-        <td style="border: 1px solid #333; padding: 4px; text-align: center;">${l.slNo}</td>
-        <td style="border: 1px solid #333; padding: 4px;">${escapeHtml(l.itemCodeOut)} - ${escapeHtml(l.itemNameOut || '')}</td>
-        <td style="border: 1px solid #333; padding: 4px; text-align: right;">${fmt4(l.qtyOut)} ${escapeHtml(l.uomOut || '')}</td>
-        <td style="border: 1px solid #333; padding: 4px;">${escapeHtml(l.itemCodeIn)} - ${escapeHtml(l.itemNameIn || '')}</td>
-        <td style="border: 1px solid #333; padding: 4px; text-align: right;">${fmt4(l.qtyIn)} ${escapeHtml(l.uomIn || '')}</td>
-        <td style="border: 1px solid #333; padding: 4px;">${escapeHtml(l.dcRowRem || '')}</td>
+        <td class="doc-center">${l.slNo}</td>
+        <td><div class="doc-item-code">${PK.esc(l.itemCodeOut)}</div><div class="doc-item-desc">${PK.esc(l.itemNameOut || "")}</div></td>
+        <td class="doc-num"><strong>${fmt4(l.qtyOut)}</strong> ${PK.esc(l.uomOut || "")}</td>
+        <td><div class="doc-item-code">${PK.esc(l.itemCodeIn)}</div><div class="doc-item-desc">${PK.esc(l.itemNameIn || "")}</div></td>
+        <td class="doc-num"><strong>${fmt4(l.qtyIn)}</strong> ${PK.esc(l.uomIn || "")}</td>
+        <td>${PK.esc(l.dcRowRem || "")}</td>
       </tr>
     `).join("");
 
     const docHtml = `
-      <div style="font-family: Arial, sans-serif; font-size: 11px; padding: 10px; color: #000;">
-        <div style="text-align: center; font-weight: bold; font-size: 16px; margin-bottom: 8px;">SUB-CONTRACT DELIVERY CHALLAN (OUTWARD)</div>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; vertical-align: top; border: 1px solid #ccc; padding: 6px;">
-              <strong>Supplier:</strong> ${escapeHtml(currentNote.suppName)}<br>${escapeHtml(currentNote.suppAddr || '')}
-            </td>
-            <td style="width: 50%; vertical-align: top; border: 1px solid #ccc; padding: 6px;">
-              <strong>DC No:</strong> ${escapeHtml(currentNote.dcNo)}<br><strong>DC Date:</strong> ${escapeHtml(currentNote.dcDate)}<br><strong>WO No:</strong> ${escapeHtml(currentNote.poNo || 'Direct')}
-            </td>
-          </tr>
-          <tr>
-            <td style="border: 1px solid #ccc; padding: 6px;"><strong>Store:</strong> ${escapeHtml(currentNote.storeName || '')}<br><strong>Cost Center:</strong> ${escapeHtml(currentNote.costCntr || '')}</td>
-            <td style="border: 1px solid #ccc; padding: 6px;"><strong>Transport:</strong> ${escapeHtml(currentNote.transport || '')}<br><strong>Vehicle No:</strong> ${escapeHtml(currentNote.vehicleNo || '')}</td>
-          </tr>
-        </table>
-
-        <table style="width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11px;">
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Sub-Contract Job Work Removal", title: "SUB-CONTRACT DELIVERY CHALLAN (OUTWARD)", subtitle: currentNote.dcNo, copyLabel: "ORIGINAL FOR SUB-CONTRACTOR" })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("Supplier / Sub-Contractor", {
+            name: currentNote.suppName || "-",
+            address: currentNote.suppAddr || ""
+          })}
+          ${PK.metaCard("Challan & Dispatch Info", [
+            ["DC No.", currentNote.dcNo, true],
+            ["DC Date", PK.fmtDate(currentNote.dcDate)],
+            ["Work Order No.", currentNote.poNo || "Direct"],
+            ["Issuing Store", currentNote.storeName || ""],
+            ["Cost Center", currentNote.costCntr || ""],
+            ["Transport / Veh", `${currentNote.transport || "-"}${currentNote.vehicleNo ? " (" + currentNote.vehicleNo + ")" : ""}`]
+          ])}
+        </div>
+        <table class="doc-table">
           <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="border: 1px solid #333; padding: 5px; width: 35px;">SlNo</th>
-              <th style="border: 1px solid #333; padding: 5px;">Material Sent (OUT)</th>
-              <th style="border: 1px solid #333; padding: 5px; width: 90px; text-align: right;">Qty OUT</th>
-              <th style="border: 1px solid #333; padding: 5px;">To be Processed into (IN)</th>
-              <th style="border: 1px solid #333; padding: 5px; width: 90px; text-align: right;">Expected IN</th>
-              <th style="border: 1px solid #333; padding: 5px;">Remarks</th>
+            <tr>
+              <th class="doc-center" style="width:30px;">Sl</th>
+              <th>Material Sent (OUT)</th>
+              <th class="doc-num" style="width:86px;">Qty OUT</th>
+              <th>Processed Part Expected (IN)</th>
+              <th class="doc-num" style="width:86px;">Expected IN</th>
+              <th style="width:110px;">Remarks</th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="6" style="text-align: center; padding: 8px;">No items</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="6" class="doc-center">No items recorded</td></tr>`}
           </tbody>
         </table>
-
         ${currentNote.annexNo ? `
-        <div style="margin-top: 12px; border: 1px dashed #666; padding: 8px; font-size: 10px;">
-          <div style="font-weight: bold; margin-bottom: 5px;">ANNEXURE II DETAILS</div>
-          <div><strong>Annexure No:</strong> ${escapeHtml(currentNote.annexNo)} &nbsp; | &nbsp; <strong>Nature of Processing:</strong> ${escapeHtml(currentNote.annexNature || '')}</div>
-          <div><strong>Goods Desc:</strong> ${escapeHtml(currentNote.annexGoodsDesc || '')} &nbsp; | &nbsp; <strong>Tariff:</strong> ${escapeHtml(currentNote.annexTariff || '')}</div>
-        </div>
-        ` : ''}
-
-        <div style="margin-top: 35px; display: flex; justify-content: space-between; font-size: 11px;">
-          <div>Prepared By: _________________</div>
-          <div>Authorised Signatory: _________________</div>
-        </div>
+          <div class="doc-card doc-card--tinted" style="margin-bottom:8px;">
+            <div class="doc-card-label">Annexure II Statutory Details</div>
+            <table class="doc-kv-table">
+              ${PK.kvRows([
+                ["Annexure No.", currentNote.annexNo],
+                ["Nature of Processing", currentNote.annexNature],
+                ["Goods Description", currentNote.annexGoodsDesc],
+                ["Tariff / HSN", currentNote.annexTariff]
+              ])}
+            </table>
+          </div>
+        ` : ""}
+        ${PK.signatures(comp, { leftLabel: "Prepared By", middleLabel: "Carrier / Receiver", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`DC Outwards - ${currentNote.dcNo}`, docHtml);
-    } else {
-      const printWindow = window.open("", "_blank");
-      if (!printWindow) {
-        alert("Pop-up blocked. Please allow pop-ups for this site.");
-        return;
-      }
-      printWindow.document.write(`<!DOCTYPE html><html><head><title>DC Outwards - ${escapeHtml(currentNote.dcNo)}</title></head><body>${docHtml}</body></html>`);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => { printWindow.print(); }, 250);
-    }
+    window.openPrintPreview({
+      title: `Sub-Contract DC Outwards - ${currentNote.dcNo}`,
+      html: docHtml,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "ORIGINAL FOR SUB-CONTRACTOR"
+    });
   }
 
   // Annexure II Modal handlers

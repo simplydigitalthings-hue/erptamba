@@ -732,53 +732,9 @@
     return c ? (c.name || c.curr_name || "Rupees") : "Rupees";
   }
 
-  function openPrintPreview(title, html) {
-    const modal = document.getElementById("print-preview-modal");
-    const titleEl = document.getElementById("print-preview-title");
-    const sheet = document.getElementById("print-preview-sheet");
-    const btnPrint = document.getElementById("print-preview-btn-print");
-    const btnClose = document.getElementById("print-preview-btn-close");
-    const btnX = document.getElementById("print-preview-btn-x");
-
-    let root = document.getElementById("print-root");
-    if (!root) {
-      root = document.createElement("div");
-      root.id = "print-root";
-      document.body.appendChild(root);
-    }
-    root.innerHTML = html;
-
-    if (modal && sheet) {
-      if (titleEl) titleEl.textContent = title || "Print Preview";
-      sheet.innerHTML = html;
-      modal.hidden = false;
-
-      btnPrint.onclick = () => {
-        window.print();
-      };
-      const close = () => {
-        modal.hidden = true;
-      };
-      btnClose.onclick = close;
-      btnX.onclick = close;
-    } else {
-      window.print();
-    }
-  }
-
-  window.openPrintPreview = openPrintPreview;
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      const modal = document.getElementById("print-preview-modal");
-      if (modal && !modal.hidden) modal.hidden = true;
-    }
-  });
-
-  function printTaxInvoice(note, comp) {
-    const headLines = splitCompanyHead(comp.head);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+  function printTaxInvoice(note, compRaw) {
+    const PK = window.PrintKit;
+    const comp = PK.companyContext(compRaw);
     const currName = getCurrencyName(note.currId);
 
     const basicSum = (note.lines || []).reduce((acc, l) => acc + Number(l.amount || 0), 0);
@@ -788,7 +744,7 @@
     const assessable = basicSum + pfAmt;
 
     const isInter = (note.posState && note.posState !== factoryState) || (note.igstAmt > 0);
-    const posState = note.posState || "29";
+    const posState = note.posState || comp.stateCode || "29";
     const taxableAmt = note.taxableAmt != null ? Number(note.taxableAmt) : assessable;
     const cgstAmt = note.cgstAmt != null ? Number(note.cgstAmt) : (!isInter ? Math.round(taxableAmt * 9) / 100 : 0);
     const sgstAmt = note.sgstAmt != null ? Number(note.sgstAmt) : (!isInter ? Math.round(taxableAmt * 9) / 100 : 0);
@@ -796,162 +752,114 @@
     const totalGst = note.totalGst != null ? Number(note.totalGst) : (cgstAmt + sgstAmt + igstAmt);
     const roundOff = Number(note.roundOff || 0);
     const otherChrg = Number(note.anyOtherChrg || 0);
-    const grandTotal = note.totVal || Math.round(taxableAmt + totalGst + otherChrg);
+    const grandTotal = Number(note.totVal || Math.round(taxableAmt + totalGst + otherChrg));
 
     const dcNosStr = (note.dcNos && note.dcNos.length) ? note.dcNos.join(", ") : "-";
     const dcDatesStr = (note.dcDates && note.dcDates.length) ? note.dcDates.map(formatDate).join(", ") : "-";
 
     const html = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 4px;">
-        <div style="text-align: center; border: 2px solid #000; border-bottom: none; padding: 6px; background: #fafafa;">
-          <div style="font-size: 16px; font-weight: bold; text-transform: uppercase;">TAX INVOICE</div>
-          <div style="font-size: 10px; font-style: italic;">(Issued under Section 31 of CGST Act, 2017 &amp; State/UT GST Rules)</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Section 31 CGST Act · Rule 46", title: "TAX INVOICE", subtitle: note.invNo, copyLabel: "ORIGINAL FOR RECIPIENT" })}
+        <div class="doc-meta-grid doc-meta-grid--3">
+          ${PK.partyCard("Consignee (Ship To)", {
+            name: note.custName,
+            address: note.custAddr,
+            gstin: note.custGstin || note.gstin || "",
+            code: note.vendCode || ""
+          })}
+          ${PK.partyCard("Buyer (Bill To)", {
+            name: note.altCustName || note.custName,
+            address: note.altCustName ? (note.altCustAddr || "") : "Same as Consignee",
+            gstin: note.custGstin || note.gstin || ""
+          })}
+          ${PK.metaCard("Invoice & Dispatch Info", [
+            ["Invoice No.", note.invNo, true],
+            ["Invoice Date", PK.fmtDate(note.invDate)],
+            ["Place of Supply", `State Code ${posState}`],
+            ["Removal Time", note.invDateT ? note.invDateT.slice(11, 16) : ""],
+            ["Challan No(s)", `${dcNosStr}${dcDatesStr !== "-" ? " (" + dcDatesStr + ")" : ""}`],
+            ["Buyer PO Ref", note.poNo ? `${note.poNo}${note.poDate ? " Dt " + PK.fmtDate(note.poDate) : ""}` : ""],
+            ["Transport / Veh", `${note.transport || "-"}${note.vehicleNo ? " (" + note.vehicleNo + ")" : ""}`]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; border-right: 1px solid #000; padding: 6px; vertical-align: top;">
-              <div style="font-size: 14px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-              <div style="margin-top: 3px; line-height: 1.3;">${compAddr}</div>
-              <div style="margin-top: 6px; font-size: 10px;">
-                <b>GSTIN / UIN:</b> ${escapeHtml(comp.gstin || "29AABCB1234F1Z5")}<br>
-                <b>State:</b> Karnataka &nbsp;&nbsp; <b>State Code:</b> 29<br>
-                ${comp.pan ? `<b>PAN:</b> ${escapeHtml(comp.pan)}&nbsp;&nbsp;` : ''}
-              </div>
-            </td>
-            <td style="width: 50%; padding: 6px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="width: 45%; font-weight: bold; padding: 2px;">Invoice No:</td><td style="padding: 2px; font-weight: bold; font-size: 13px;">${escapeHtml(note.invNo)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Invoice Date:</td><td style="padding: 2px;">${formatDate(note.invDate)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Place of Supply (POS):</td><td style="padding: 2px; font-weight: bold;">State Code ${escapeHtml(posState)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Time of Removal:</td><td style="padding: 2px;">${escapeHtml(note.invDateT ? note.invDateT.slice(11, 16) : '')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">D.C. No(s) &amp; Date:</td><td style="padding: 2px;">${escapeHtml(dcNosStr)} (${escapeHtml(dcDatesStr)})</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Buyer's P.O. No &amp; Dt:</td><td style="padding: 2px;">${escapeHtml(note.poNo || '-')} ${note.poDate ? '(' + formatDate(note.poDate) + ')' : ''}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Payment Terms:</td><td style="padding: 2px;">${escapeHtml(note.payTerm || '-')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Mode of Transport:</td><td style="padding: 2px;">${escapeHtml(note.transport || '-')} ${note.vehicleNo ? '(' + escapeHtml(note.vehicleNo) + ')' : ''}</td></tr>
-              </table>
-            </td>
-          </tr>
-          <tr style="border-top: 1px solid #000;">
-            <td style="width: 50%; border-right: 1px solid #000; padding: 6px; vertical-align: top;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">Consignee (Ship To):</div>
-              <div style="font-weight: bold;">${escapeHtml(note.custName)}</div>
-              <div style="white-space: pre-wrap; line-height: 1.3;">${escapeHtml(note.custAddr)}</div>
-              <div><b>GSTIN / UIN:</b> ${escapeHtml(note.custGstin || note.gstin || "29AABCB1234F1Z5")}</div>
-              ${note.vendCode ? `<div><b>Vendor Code:</b> ${escapeHtml(note.vendCode)}</div>` : ''}
-            </td>
-            <td style="width: 50%; padding: 6px; vertical-align: top;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">Buyer (if other than Consignee):</div>
-              ${note.altCustName ? `
-                <div style="font-weight: bold;">${escapeHtml(note.altCustName)}</div>
-                <div style="white-space: pre-wrap; line-height: 1.3;">${escapeHtml(note.altCustAddr)}</div>
-              ` : `
-                <div style="color: #555; font-style: italic;">Same as Consignee</div>
-              `}
-              ${note.areNo ? `
-                <div style="margin-top: 6px; padding: 4px; border: 1px dashed #666; background: #f9f9f9;">
-                  <b>${escapeHtml(note.areType || 'ARE-1')}:</b> ${escapeHtml(note.areNo)} &nbsp; <b>Dt:</b> ${formatDate(note.areDate)}
-                  ${note.d3SalesNo ? `<br><b>D-3 Sales No:</b> ${escapeHtml(note.d3SalesNo)} &nbsp; <b>Dt:</b> ${formatDate(note.d3SalesDate)}` : ''}
-                </div>
-              ` : ''}
-            </td>
-          </tr>
-        </table>
-
-        <!-- Lines Table -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
+        ${note.areNo ? `<div class="doc-note-alert">${PK.esc(note.areType || "ARE-1")}: ${PK.esc(note.areNo)} Dt ${PK.fmtDate(note.areDate)}${note.d3SalesNo ? ` | D-3 Sales: ${PK.esc(note.d3SalesNo)} Dt ${PK.fmtDate(note.d3SalesDate)}` : ""}</div>` : ""}
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e8e8e8; border-bottom: 1px solid #000;">
-              <th style="width: 35px; border-right: 1px solid #000; padding: 4px; text-align: center;">Sl.</th>
-              <th style="border-right: 1px solid #000; padding: 4px; text-align: left;">Description of Goods / Part No.</th>
-              <th style="width: 65px; border-right: 1px solid #000; padding: 4px; text-align: right;">Quantity</th>
-              <th style="width: 50px; border-right: 1px solid #000; padding: 4px; text-align: center;">UOM</th>
-              <th style="width: 75px; border-right: 1px solid #000; padding: 4px; text-align: right;">Rate (Rs)</th>
-              <th style="width: 55px; border-right: 1px solid #000; padding: 4px; text-align: right;">Disc %</th>
-              <th style="width: 95px; padding: 4px; text-align: right;">Amount (Rs)</th>
+            <tr>
+              <th class="doc-center" style="width:30px;">Sl</th>
+              <th>Description of Goods / Part No.</th>
+              <th class="doc-center" style="width:52px;">HSN</th>
+              <th class="doc-num" style="width:60px;">Qty</th>
+              <th class="doc-center" style="width:44px;">UOM</th>
+              <th class="doc-num" style="width:70px;">Rate</th>
+              <th class="doc-num" style="width:46px;">Disc%</th>
+              <th class="doc-num" style="width:86px;">Taxable Amt</th>
             </tr>
           </thead>
           <tbody>
             ${(note.lines || []).map((l, i) => `
-              <tr style="border-bottom: 1px dotted #ccc;">
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: center;">${i + 1}</td>
-                <td style="border-right: 1px solid #000; padding: 4px;">
-                  <b>${escapeHtml(l.code || '')}</b> - ${escapeHtml(l.name || '')}
-                  ${l.dcNo ? `<div style="font-size: 9px; color: #555;">(DC: ${escapeHtml(l.dcNo)})</div>` : ''}
+              <tr>
+                <td class="doc-center">${i + 1}</td>
+                <td>
+                  <div class="doc-item-code">${PK.esc(l.code || "")}</div>
+                  <div class="doc-item-desc">${PK.esc(l.name || "")}</div>
+                  ${l.dcNo ? `<div class="doc-item-meta">DC: ${PK.esc(l.dcNo)}</div>` : ""}
                 </td>
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.qty)}</td>
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: center;">${escapeHtml(l.uom || 'Nos')}</td>
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.rate)}</td>
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.discount)}</td>
-                <td style="padding: 4px; text-align: right; font-weight: bold;">${fmt2(l.amount)}</td>
+                <td class="doc-center">${PK.esc(l.hsnCode || "8481.80")}</td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+                <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
+                <td class="doc-num">${PK.fmtNum(l.rate, 2)}</td>
+                <td class="doc-num">${Number(l.discount || 0) ? PK.fmtNum(l.discount, 2) + "%" : "-"}</td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.amount, 2)}</strong></td>
               </tr>
-            `).join('')}
+            `).join("")}
           </tbody>
         </table>
-
-        <!-- Totals & Taxes Breakdown -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 55%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-              <div style="font-weight: bold; margin-bottom: 4px;">Amount in Words:</div>
-              <div style="font-weight: bold; font-size: 12px; color: #000080; margin-bottom: 10px; line-height: 1.3;">
-                ${escapeHtml(rupeesInWords(grandTotal, currName))}
-              </div>
-
-              ${note.invRem ? `
-                <div style="margin-top: 6px; font-size: 10px;">
-                  <b>Remarks / Notes:</b> ${escapeHtml(note.invRem)}
-                </div>
-              ` : ''}
-
-              <div style="margin-top: 14px; padding: 6px; border: 1px solid #999; font-size: 9px; line-height: 1.3; background: #fff;">
-                <b>Declaration:</b> We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
-              </div>
-            </td>
-            <td style="width: 45%; padding: 6px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="padding: 2px;">Sub Total (Basic):</td><td style="padding: 2px; text-align: right;">${fmt2(basicSum)}</td></tr>
-                ${pfAmt > 0 ? `<tr><td style="padding: 2px;">P &amp; F ${pfPerc > 0 ? '@ ' + pfPerc + '%' : ''}:</td><td style="padding: 2px; text-align: right;">${fmt2(pfAmt)}</td></tr>` : ''}
-                <tr style="border-top: 1px dotted #999;"><td style="padding: 2px; font-weight: bold;">Taxable Value:</td><td style="padding: 2px; text-align: right; font-weight: bold;">${fmt2(taxableAmt)}</td></tr>
-                ${!isInter ? `
-                  <tr><td style="padding: 2px;">CGST @ 9%:</td><td style="padding: 2px; text-align: right;">${fmt2(cgstAmt)}</td></tr>
-                  <tr><td style="padding: 2px;">SGST @ 9%:</td><td style="padding: 2px; text-align: right;">${fmt2(sgstAmt)}</td></tr>
-                ` : `
-                  <tr><td style="padding: 2px;">IGST @ 18%:</td><td style="padding: 2px; text-align: right;">${fmt2(igstAmt)}</td></tr>
-                `}
-                <tr><td style="padding: 2px; font-weight: bold;">Total GST:</td><td style="padding: 2px; text-align: right; font-weight: bold; color: #006600;">${fmt2(totalGst)}</td></tr>
-                ${otherChrg > 0 ? `<tr><td style="padding: 2px;">Other Charges:</td><td style="padding: 2px; text-align: right;">${fmt2(otherChrg)}</td></tr>` : ''}
-                ${roundOff !== 0 ? `<tr><td style="padding: 2px;">Round Off:</td><td style="padding: 2px; text-align: right;">${fmt2(roundOff)}</td></tr>` : ''}
-                <tr style="border-top: 2px solid #000; font-size: 13px; font-weight: bold; background: #e8e8e8;">
-                  <td style="padding: 4px;">Total Invoice Value:</td>
-                  <td style="padding: 4px; text-align: right; color: #000080;">Rs. ${fmt2(grandTotal)}</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <!-- Signatory Footer -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; padding: 8px; vertical-align: bottom;">
-              <div style="font-size: 10px; color: #555;">Customer's Acceptance Signature</div>
-            </td>
-            <td style="width: 50%; padding: 8px; text-align: right; vertical-align: bottom;">
-              <div style="font-weight: bold; margin-bottom: 35px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight: bold; font-size: 10px;">Authorised Signatory</div>
-            </td>
-          </tr>
-        </table>
+        <div class="doc-summary-grid doc-avoid-break">
+          <div>
+            <div class="doc-words-bar">
+              <strong>Total Invoice Value in Words</strong>
+              ${PK.esc(PK.wordsINR(grandTotal, currName))}
+            </div>
+            ${note.invRem ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(note.invRem)}</div></div>` : ""}
+            <div class="doc-card">
+              <div class="doc-card-label">GST Declaration</div>
+              <div class="doc-terms-list">We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
+            </div>
+          </div>
+          <div class="doc-summary-box">
+            <table class="doc-summary-table">
+              <tr><td>Sub Total (Basic)</td><td class="doc-num">${PK.fmtRs(basicSum)}</td></tr>
+              ${pfAmt > 0 ? `<tr><td>Packing &amp; Forwarding ${pfPerc > 0 ? "(" + pfPerc + "%)" : ""}</td><td class="doc-num">${PK.fmtRs(pfAmt)}</td></tr>` : ""}
+              <tr><td><strong>Taxable Value</strong></td><td class="doc-num"><strong>${PK.fmtRs(taxableAmt)}</strong></td></tr>
+              ${!isInter ? `
+                <tr><td>CGST @ 9%</td><td class="doc-num">${PK.fmtRs(cgstAmt)}</td></tr>
+                <tr><td>SGST @ 9%</td><td class="doc-num">${PK.fmtRs(sgstAmt)}</td></tr>
+              ` : `<tr><td>IGST @ 18%</td><td class="doc-num">${PK.fmtRs(igstAmt)}</td></tr>`}
+              <tr><td><strong>Total GST</strong></td><td class="doc-num"><strong>${PK.fmtRs(totalGst)}</strong></td></tr>
+              ${otherChrg > 0 ? `<tr><td>Other Charges</td><td class="doc-num">${PK.fmtRs(otherChrg)}</td></tr>` : ""}
+              ${roundOff !== 0 ? `<tr><td>Round Off</td><td class="doc-num">${PK.fmtRs(roundOff)}</td></tr>` : ""}
+              <tr class="doc-grand-total"><td>Grand Invoice Value</td><td class="doc-num">${PK.fmtRs(grandTotal)}</td></tr>
+            </table>
+          </div>
+        </div>
+        ${PK.bankBox(comp) ? `<div style="margin-bottom:8px;">${PK.bankBox(comp)}</div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Customer's Acceptance Signature", rightLabel: "Authorised Signatory" })}
       </div>
     `;
-    openPrintPreview(`Print Preview - Tax Invoice (${note.invNo})`, html);
+    window.openPrintPreview({
+      title: `Tax Invoice - ${note.invNo}`,
+      html,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "ORIGINAL FOR RECIPIENT"
+    });
   }
 
-  function printExciseInvoice(note, comp) {
-    const headLines = splitCompanyHead(comp.head);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+  function printExciseInvoice(note, compRaw) {
+    const PK = window.PrintKit;
+    const comp = PK.companyContext(compRaw);
 
     const basicSum = (note.lines || []).reduce((acc, l) => acc + Number(l.amount || 0), 0);
     const pfPerc = Number(note.packForwd || 0);
@@ -966,80 +874,35 @@
     const highCessPerc = Number(note.highCessOnED || 0);
     const highCessAmt = exciseAmt * highCessPerc / 100;
     const totalDuty = exciseAmt + cessAmt + highCessAmt;
-
     const dcNosStr = (note.dcNos && note.dcNos.length) ? note.dcNos.join(", ") : "-";
 
     const html = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 4px;">
-        <div style="text-align: center; border: 2px solid #000; border-bottom: none; padding: 6px; background: #fafafa;">
-          <div style="font-size: 13px; font-weight: bold; text-transform: uppercase;">
-            INVOICE FOR REMOVAL OF EXCISABLE GOODS FROM A FACTORY OR WAREHOUSE ON PAYMENT OF DUTY
-          </div>
-          <div style="font-size: 10px; font-weight: bold;">(Rule 11 of Central Excise (No. 2) Rules, 2002)</div>
+      <div class="doc-sheet doc-sheet--compact">
+        ${PK.masthead(comp, { kicker: "Rule 11 Central Excise Rules, 2002", title: "EXCISE INVOICE", subtitle: note.invNo, copyLabel: "ORIGINAL FOR BUYER" })}
+        <div class="doc-meta-grid doc-meta-grid--3">
+          ${PK.partyCard("Consignee", { name: note.custName, address: note.custAddr, gstin: note.custTin || "" })}
+          ${PK.partyCard("Buyer (If Different)", { name: note.altCustName || "Same as Consignee", address: note.altCustName ? note.altCustAddr : "" })}
+          ${PK.metaCard("Excise & Removal Info", [
+            ["Invoice No.", note.invNo, true],
+            ["Issue Date / Time", `${PK.fmtDate(note.invDate)} ${note.invDateT ? note.invDateT.slice(11, 16) : ""}`],
+            ["CE Reg No.", compRaw.ce || "-"],
+            ["Range / Div", `${compRaw.rng || "-"} / ${compRaw.divi || "-"}`],
+            ["Transport / Veh", `${note.transport || "-"} / ${note.vehicleNo || "-"}`],
+            ["DC No(s)", dcNosStr]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; border-right: 1px solid #000; padding: 6px; vertical-align: top;">
-              <div style="font-size: 13px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-              <div style="margin-top: 3px; line-height: 1.3;">${compAddr}</div>
-              <div style="margin-top: 6px; font-size: 10px;">
-                <b>Central Excise Reg. No.:</b> ${escapeHtml(comp.ce || '-')}<br>
-                <b>Commissionerate:</b> ${escapeHtml(comp.commission || '-')}<br>
-                <b>Division:</b> ${escapeHtml(comp.divi || '-')}&nbsp;&nbsp; <b>Range:</b> ${escapeHtml(comp.rng || '-')}
-              </div>
-            </td>
-            <td style="width: 50%; padding: 6px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="width: 50%; font-weight: bold; padding: 2px;">Excise Invoice No:</td><td style="padding: 2px;">${escapeHtml(note.invNo)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Date of Issue:</td><td style="padding: 2px;">${formatDate(note.invDate)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Time of Issue:</td><td style="padding: 2px;">${escapeHtml(note.invDateT ? note.invDateT.slice(11, 16) : '')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Date of Removal:</td><td style="padding: 2px;">${formatDate(note.invDate)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Time of Removal:</td><td style="padding: 2px;">${escapeHtml(note.invDateT ? note.invDateT.slice(11, 16) : '')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Mode of Transport:</td><td style="padding: 2px;">${escapeHtml(note.transport || '-')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Vehicle Regn. No:</td><td style="padding: 2px;">${escapeHtml(note.vehicleNo || '-')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Delivery Challan No:</td><td style="padding: 2px;">${escapeHtml(dcNosStr)}</td></tr>
-              </table>
-            </td>
-          </tr>
-          <tr style="border-top: 1px solid #000;">
-            <td style="width: 50%; border-right: 1px solid #000; padding: 6px; vertical-align: top;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">Name &amp; Address of Consignee:</div>
-              <div style="font-weight: bold;">${escapeHtml(note.custName)}</div>
-              <div style="white-space: pre-wrap; line-height: 1.3;">${escapeHtml(note.custAddr)}</div>
-              ${note.custTin ? `<div><b>TIN / ECC No:</b> ${escapeHtml(note.custTin)}</div>` : ''}
-              ${note.custCst ? `<div><b>CST No:</b> ${escapeHtml(note.custCst)}</div>` : ''}
-            </td>
-            <td style="width: 50%; padding: 6px; vertical-align: top;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">Name &amp; Address of Buyer (if different):</div>
-              ${note.altCustName ? `
-                <div style="font-weight: bold;">${escapeHtml(note.altCustName)}</div>
-                <div style="white-space: pre-wrap; line-height: 1.3;">${escapeHtml(note.altCustAddr)}</div>
-              ` : `
-                <div style="color: #555; font-style: italic;">Same as Consignee</div>
-              `}
-              ${note.areNo ? `
-                <div style="margin-top: 6px; padding: 4px; border: 1px dashed #666; font-size: 10px;">
-                  <b>Procurement / ARE:</b> ${escapeHtml(note.areType || 'ARE-1')} No: ${escapeHtml(note.areNo)} Dt: ${formatDate(note.areDate)}
-                </div>
-              ` : ''}
-            </td>
-          </tr>
-        </table>
-
-        <!-- Grid of Excisable Goods -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 10px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e8e8e8; border-bottom: 1px solid #000;">
-              <th style="width: 30px; border-right: 1px solid #000; padding: 4px; text-align: center;">Sl.</th>
-              <th style="border-right: 1px solid #000; padding: 4px; text-align: left;">Description of Excisable Goods</th>
-              <th style="width: 70px; border-right: 1px solid #000; padding: 4px; text-align: center;">Chapter / Tariff Head</th>
-              <th style="width: 55px; border-right: 1px solid #000; padding: 4px; text-align: right;">Quantity</th>
-              <th style="width: 80px; border-right: 1px solid #000; padding: 4px; text-align: right;">Assessable Value (Rs)</th>
-              <th style="width: 75px; border-right: 1px solid #000; padding: 4px; text-align: right;">C.E. Duty</th>
-              <th style="width: 65px; border-right: 1px solid #000; padding: 4px; text-align: right;">ED Cess</th>
-              <th style="width: 65px; border-right: 1px solid #000; padding: 4px; text-align: right;">H.ED Cess</th>
-              <th style="width: 85px; padding: 4px; text-align: right;">Total Duty (Rs)</th>
+            <tr>
+              <th class="doc-center" style="width:28px;">Sl</th>
+              <th>Description of Excisable Goods</th>
+              <th class="doc-center" style="width:62px;">Tariff Head</th>
+              <th class="doc-num" style="width:62px;">Qty</th>
+              <th class="doc-num" style="width:76px;">Assessable</th>
+              <th class="doc-num" style="width:66px;">CE Duty</th>
+              <th class="doc-num" style="width:56px;">ED Cess</th>
+              <th class="doc-num" style="width:56px;">H.ED Cess</th>
+              <th class="doc-num" style="width:78px;">Total Duty</th>
             </tr>
           </thead>
           <tbody>
@@ -1048,174 +911,119 @@
               const lineExcise = lineAssessable * excisePerc / 100;
               const lineCess = lineExcise * cessPerc / 100;
               const lineHCess = lineExcise * highCessPerc / 100;
-              const lineTotDuty = lineExcise + lineCess + lineHCess;
               return `
-                <tr style="border-bottom: 1px dotted #ccc;">
-                  <td style="border-right: 1px solid #000; padding: 4px; text-align: center;">${i + 1}</td>
-                  <td style="border-right: 1px solid #000; padding: 4px;"><b>${escapeHtml(l.code || '')}</b> - ${escapeHtml(l.name || '')}</td>
-                  <td style="border-right: 1px solid #000; padding: 4px; text-align: center;">8481.80</td>
-                  <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.qty)} ${escapeHtml(l.uom || '')}</td>
-                  <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(lineAssessable)}</td>
-                  <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(lineExcise)}<br><span style="font-size: 8px;">(${excisePerc}%)</span></td>
-                  <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(lineCess)}<br><span style="font-size: 8px;">(${cessPerc}%)</span></td>
-                  <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(lineHCess)}<br><span style="font-size: 8px;">(${highCessPerc}%)</span></td>
-                  <td style="padding: 4px; text-align: right; font-weight: bold;">${fmt2(lineTotDuty)}</td>
+                <tr>
+                  <td class="doc-center">${i + 1}</td>
+                  <td><div class="doc-item-code">${PK.esc(l.code || "")}</div><div class="doc-item-desc">${PK.esc(l.name || "")}</div></td>
+                  <td class="doc-center">8481.80</td>
+                  <td class="doc-num">${PK.fmtNum(l.qty, 2)} ${PK.esc(l.uom || "")}</td>
+                  <td class="doc-num">${PK.fmtNum(lineAssessable, 2)}</td>
+                  <td class="doc-num">${PK.fmtNum(lineExcise, 2)}<div class="doc-item-meta">${excisePerc}%</div></td>
+                  <td class="doc-num">${PK.fmtNum(lineCess, 2)}<div class="doc-item-meta">${cessPerc}%</div></td>
+                  <td class="doc-num">${PK.fmtNum(lineHCess, 2)}<div class="doc-item-meta">${highCessPerc}%</div></td>
+                  <td class="doc-num"><strong>${PK.fmtNum(lineExcise + lineCess + lineHCess, 2)}</strong></td>
                 </tr>
               `;
-            }).join('')}
-            <tr style="background: #f0f0f0; border-top: 1px solid #000; font-weight: bold;">
-              <td colspan="4" style="border-right: 1px solid #000; padding: 4px; text-align: right;">Totals:</td>
-              <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(assessable)}</td>
-              <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(exciseAmt)}</td>
-              <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(cessAmt)}</td>
-              <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(highCessAmt)}</td>
-              <td style="padding: 4px; text-align: right; color: #000080;">${fmt2(totalDuty)}</td>
-            </tr>
+            }).join("")}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="doc-num">Totals</td>
+              <td class="doc-num">${PK.fmtNum(assessable, 2)}</td>
+              <td class="doc-num">${PK.fmtNum(exciseAmt, 2)}</td>
+              <td class="doc-num">${PK.fmtNum(cessAmt, 2)}</td>
+              <td class="doc-num">${PK.fmtNum(highCessAmt, 2)}</td>
+              <td class="doc-num">${PK.fmtRs(totalDuty)}</td>
+            </tr>
+          </tfoot>
         </table>
-
-        <!-- Excise Certification & Sign -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 60%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-              <div><b>Total Duty Payable (in words):</b></div>
-              <div style="font-weight: bold; color: #000080; margin: 4px 0 8px 0;">${escapeHtml(rupeesInWords(totalDuty))}</div>
-              <div><b>Total Invoice Value:</b> Rs. ${fmt2(note.totVal)} (${escapeHtml(rupeesInWords(note.totVal))})</div>
-              <div style="margin-top: 8px; font-size: 9px; line-height: 1.3;">
-                <b>Certification:</b> Certified that the particulars mentioned above are true and correct and the amount indicated represents the price actually charged by us and there is no flow of additional consideration directly or indirectly from the buyer.
-              </div>
-            </td>
-            <td style="width: 40%; padding: 8px; text-align: right; vertical-align: bottom;">
-              <div style="font-weight: bold; margin-bottom: 35px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight: bold; font-size: 10px;">Authorised Signatory</div>
-            </td>
-          </tr>
-        </table>
+        <div class="doc-words-bar">
+          <strong>Total Duty Payable in Words | Invoice Value: ${PK.fmtRs(note.totVal)}</strong>
+          ${PK.esc(PK.wordsINR(totalDuty))}
+        </div>
+        ${PK.signatures(comp, { leftLabel: "Consignee Receipt", rightLabel: "Authorised Signatory" })}
       </div>
     `;
-    openPrintPreview(`Print Preview - Rule 11 Central Excise Invoice (${note.invNo})`, html);
+    window.openPrintPreview({
+      title: `Rule 11 Central Excise Invoice - ${note.invNo}`,
+      html,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "ORIGINAL FOR BUYER"
+    });
   }
 
-  function printExportInvoice(note, comp) {
-    const headLines = splitCompanyHead(comp.head);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+  function printExportInvoice(note, compRaw) {
+    const PK = window.PrintKit;
+    const comp = PK.companyContext(compRaw);
     const currName = getCurrencyName(note.currId);
-
     const totalQty = (note.lines || []).reduce((acc, l) => acc + Number(l.qty || 0), 0);
-    const grandTotal = note.totVal || 0;
+    const grandTotal = Number(note.totVal || 0);
 
     const html = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 4px;">
-        <div style="text-align: center; border: 2px solid #000; border-bottom: none; padding: 6px; background: #fafafa;">
-          <div style="font-size: 14px; font-weight: bold; text-transform: uppercase;">
-            COMMERCIAL / EXPORT INVOICE
-          </div>
-          <div style="font-size: 10px; font-style: italic;">(Export Under Central Excise Rule 19 / ARE-1 / ARE-3 / EOU Scheme)</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Rule 19 / ARE-1 / EOU Export", title: "COMMERCIAL EXPORT INVOICE", subtitle: note.invNo, copyLabel: "EXPORT ORIGINAL" })}
+        <div class="doc-meta-grid doc-meta-grid--3">
+          ${PK.partyCard("Consignee / Importer", { name: note.custName, address: note.custAddr })}
+          ${PK.partyCard("Buyer (If Other)", { name: note.altCustName || "Same as Consignee", address: note.altCustName ? note.altCustAddr : "" })}
+          ${PK.metaCard("Export & Customs Details", [
+            ["Export Inv No.", note.invNo, true],
+            ["Invoice Date", PK.fmtDate(note.invDate)],
+            ["Buyer Order / PO", note.poNo ? `${note.poNo}${note.poDate ? " Dt " + PK.fmtDate(note.poDate) : ""}` : ""],
+            ["ARE Type / No.", `${note.areType || "ARE-1"} - ${note.areNo || "N/A"}`],
+            ["Country of Origin", "INDIA"],
+            ["Destination", note.transTo || "OVERSEAS"],
+            ["Terms", note.payTerm || "LC / TT"]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; border-right: 1px solid #000; padding: 6px; vertical-align: top;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">Exporter / Manufacturer:</div>
-              <div style="font-size: 13px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-              <div style="margin-top: 3px; line-height: 1.3;">${compAddr}</div>
-              <div style="margin-top: 6px; font-size: 10px;">
-                <b>Country of Origin:</b> INDIA<br>
-                ${comp.ce ? `<b>C.E. Reg No:</b> ${escapeHtml(comp.ce)}<br>` : ''}
-                ${comp.vat ? `<b>TIN:</b> ${escapeHtml(comp.vat)}` : ''}
-              </div>
-            </td>
-            <td style="width: 50%; padding: 6px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="width: 45%; font-weight: bold; padding: 2px;">Export Invoice No:</td><td style="padding: 2px;">${escapeHtml(note.invNo)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Invoice Date:</td><td style="padding: 2px;">${formatDate(note.invDate)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Buyer's Order / PO:</td><td style="padding: 2px;">${escapeHtml(note.poNo || '-')} ${note.poDate ? '(' + formatDate(note.poDate) + ')' : ''}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">ARE Type &amp; No:</td><td style="padding: 2px;">${escapeHtml(note.areType || 'ARE-1')} - ${escapeHtml(note.areNo || 'N/A')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">ARE Date:</td><td style="padding: 2px;">${formatDate(note.areDate) || '-'}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Country of Destination:</td><td style="padding: 2px;">${escapeHtml(note.transTo || 'OVERSEAS')}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px;">Terms of Delivery/Pay:</td><td style="padding: 2px;">${escapeHtml(note.payTerm || 'Letter of Credit / TT')}</td></tr>
-              </table>
-            </td>
-          </tr>
-          <tr style="border-top: 1px solid #000;">
-            <td style="width: 50%; border-right: 1px solid #000; padding: 6px; vertical-align: top;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">Consignee / Importer:</div>
-              <div style="font-weight: bold;">${escapeHtml(note.custName)}</div>
-              <div style="white-space: pre-wrap; line-height: 1.3;">${escapeHtml(note.custAddr)}</div>
-            </td>
-            <td style="width: 50%; padding: 6px; vertical-align: top;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">Buyer (if other than Consignee):</div>
-              ${note.altCustName ? `
-                <div style="font-weight: bold;">${escapeHtml(note.altCustName)}</div>
-                <div style="white-space: pre-wrap; line-height: 1.3;">${escapeHtml(note.altCustAddr)}</div>
-              ` : `
-                <div style="color: #555; font-style: italic;">Same as Consignee</div>
-              `}
-              ${note.d3SalesNo ? `
-                <div style="margin-top: 6px; font-size: 10px;">
-                  <b>Annexure D-3 Sales No:</b> ${escapeHtml(note.d3SalesNo)} &nbsp; <b>Dt:</b> ${formatDate(note.d3SalesDate)}
-                </div>
-              ` : ''}
-            </td>
-          </tr>
-        </table>
-
-        <!-- Item Grid -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e8e8e8; border-bottom: 1px solid #000;">
-              <th style="width: 35px; border-right: 1px solid #000; padding: 4px; text-align: center;">Sl.</th>
-              <th style="border-right: 1px solid #000; padding: 4px; text-align: left;">Item Code &amp; Description of Goods</th>
-              <th style="width: 75px; border-right: 1px solid #000; padding: 4px; text-align: right;">Quantity</th>
-              <th style="width: 55px; border-right: 1px solid #000; padding: 4px; text-align: center;">UOM</th>
-              <th style="width: 85px; border-right: 1px solid #000; padding: 4px; text-align: right;">Rate (${escapeHtml(currName)})</th>
-              <th style="width: 105px; padding: 4px; text-align: right;">Amount (${escapeHtml(currName)})</th>
+            <tr>
+              <th class="doc-center" style="width:32px;">Sl</th>
+              <th>Item Code &amp; Description of Goods</th>
+              <th class="doc-num" style="width:72px;">Quantity</th>
+              <th class="doc-center" style="width:48px;">UOM</th>
+              <th class="doc-num" style="width:86px;">Rate (${PK.esc(currName)})</th>
+              <th class="doc-num" style="width:98px;">Amount (${PK.esc(currName)})</th>
             </tr>
           </thead>
           <tbody>
             ${(note.lines || []).map((l, i) => `
-              <tr style="border-bottom: 1px dotted #ccc;">
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: center;">${i + 1}</td>
-                <td style="border-right: 1px solid #000; padding: 4px;">
-                  <b>${escapeHtml(l.code || '')}</b> - ${escapeHtml(l.name || '')}
-                </td>
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.qty)}</td>
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: center;">${escapeHtml(l.uom || 'Nos')}</td>
-                <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.rate)}</td>
-                <td style="padding: 4px; text-align: right; font-weight: bold;">${fmt2(l.amount)}</td>
+              <tr>
+                <td class="doc-center">${i + 1}</td>
+                <td><div class="doc-item-code">${PK.esc(l.code || "")}</div><div class="doc-item-desc">${PK.esc(l.name || "")}</div></td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+                <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
+                <td class="doc-num">${PK.fmtNum(l.rate, 2)}</td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.amount, 2)}</strong></td>
               </tr>
-            `).join('')}
-            <tr style="background: #f0f0f0; border-top: 1px solid #000; font-weight: bold;">
-              <td colspan="2" style="border-right: 1px solid #000; padding: 4px; text-align: right;">Total Quantity:</td>
-              <td style="border-right: 1px solid #000; padding: 4px; text-align: right;">${fmt2(totalQty)}</td>
-              <td colspan="2" style="border-right: 1px solid #000; padding: 4px; text-align: right;">Total FOB / Invoice Value:</td>
-              <td style="padding: 4px; text-align: right; color: #000080; font-size: 12px;">${escapeHtml(currName)} ${fmt2(grandTotal)}</td>
-            </tr>
+            `).join("")}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2" class="doc-num">Total Quantity</td>
+              <td class="doc-num">${PK.fmtNum(totalQty, 2)}</td>
+              <td colspan="2" class="doc-num">Total FOB / Export Value</td>
+              <td class="doc-num">${PK.esc(currName)} ${PK.fmtNum(grandTotal, 2)}</td>
+            </tr>
+          </tfoot>
         </table>
-
-        <!-- Sign-off & Declaration -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 60%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-              <div><b>Amount Chargeable in Words:</b></div>
-              <div style="font-weight: bold; color: #000080; margin: 4px 0 8px 0; font-size: 12px;">
-                ${escapeHtml(rupeesInWords(grandTotal, currName))}
-              </div>
-              <div style="font-size: 9px; line-height: 1.3; margin-top: 10px;">
-                <b>Declaration:</b> We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
-              </div>
-            </td>
-            <td style="width: 40%; padding: 8px; text-align: right; vertical-align: bottom;">
-              <div style="font-weight: bold; margin-bottom: 35px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight: bold; font-size: 10px;">${escapeHtml(note.areAuthorisedSign || 'Authorised Signatory')}</div>
-            </td>
-          </tr>
-        </table>
+        <div class="doc-words-bar">
+          <strong>Amount Chargeable in Words</strong>
+          ${PK.esc(PK.wordsINR(grandTotal, currName))}
+        </div>
+        ${PK.signatures(comp, { leftLabel: "Exporter Declaration", rightLabel: note.areAuthorisedSign || "Authorised Signatory" })}
       </div>
     `;
-    openPrintPreview(`Print Preview - Commercial / Export Invoice (${note.invNo})`, html);
+    window.openPrintPreview({
+      title: `Commercial Export Invoice - ${note.invNo}`,
+      html,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "EXPORT ORIGINAL"
+    });
   }
 
   // EOU Handlers
@@ -1447,7 +1255,12 @@
         heat = prompt("Enter Heat Number for MTC 3.1 Certificate:", "HT-BRASS-701");
       }
       if (heat && heat.trim()) {
-        window.open(`/api/print?type=mtc&heat_no=${encodeURIComponent(heat.trim())}`, "_blank");
+        const url = `/api/print?type=mtc&heat_no=${encodeURIComponent(heat.trim())}`;
+        if (typeof window.openServerPrintPreview === "function") {
+          window.openServerPrintPreview(url, { title: `EN 10204 3.1 MTC (${heat.trim()})`, size: "a4", orientation: "portrait" });
+        } else {
+          window.open(url, "_blank");
+        }
       }
     });
   }

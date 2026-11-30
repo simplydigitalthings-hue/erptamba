@@ -402,7 +402,12 @@
       alert("Cheque printing is only applicable for Bank payments.");
       return;
     }
-    window.open(`/api/print?type=cheque-leaf&no=${payNo}`, "_blank");
+    const url = `/api/print?type=cheque-leaf&no=${payNo}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: `Cheque Leaf #${payNo}`, size: "thermal", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function handleVoucherPrint() {
@@ -411,7 +416,12 @@
       alert("Please load a Payment Voucher first.");
       return;
     }
-    window.open(`/api/print?type=payment-voucher&no=${payNo}`, "_blank");
+    const url = `/api/print?type=payment-voucher&no=${payNo}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: `Payment Voucher #${payNo}`, size: "a5", orientation: "landscape" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function initEvents() {

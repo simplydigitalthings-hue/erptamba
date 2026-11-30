@@ -473,11 +473,21 @@
       showToast("Select an employee first.", "error");
       return;
     }
-    window.open(`/api/print?type=salary&year=${state.year}&month=${state.month}&staffId=${state.currentStaffId}`, "_blank");
+    const url = `/api/print?type=salary&year=${state.year}&month=${state.month}&staffId=${state.currentStaffId}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Salary Payslip", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function handlePrintAll() {
-    window.open(`/api/print?type=salary-register&year=${state.year}&month=${state.month}`, "_blank");
+    const url = `/api/print?type=salary-register&year=${state.year}&month=${state.month}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Salary Register", size: "a4", orientation: "landscape" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function showToast(msg, type = "info") {

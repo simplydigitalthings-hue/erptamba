@@ -539,7 +539,12 @@
           alert("Please enter a Heat Number before printing.");
           return;
         }
-        window.open(`/api/print?type=mtc&heat_no=${encodeURIComponent(heatNo)}`, "_blank");
+        const url = `/api/print?type=mtc&heat_no=${encodeURIComponent(heatNo)}`;
+        if (typeof window.openServerPrintPreview === "function") {
+          window.openServerPrintPreview(url, { title: `EN 10204 3.1 MTC (${heatNo})`, size: "a4", orientation: "portrait" });
+        } else {
+          window.open(url, "_blank");
+        }
       });
     }
 

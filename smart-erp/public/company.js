@@ -60,10 +60,32 @@ function setGroup(name, value) {
   paintGroup(name);
 }
 
+let companyLogoData = "";
+
+function setLogoPreview(dataUrl) {
+  companyLogoData = String(dataUrl || "").trim();
+  const img = document.querySelector("#company-logo-preview");
+  if (!img) return;
+  if (companyLogoData) {
+    img.src = companyLogoData;
+    img.hidden = false;
+  } else {
+    img.removeAttribute("src");
+    img.hidden = true;
+  }
+}
+
 function fillCompany(data) {
   document.querySelector("#print-head").value = data.printHead;
   document.querySelector("#print-addr").value = data.printShortAddr;
   if (document.querySelector("#my-gstin")) document.querySelector("#my-gstin").value = data.gstin || data.myGstin || "";
+  if (document.querySelector("#company-phone")) document.querySelector("#company-phone").value = data.companyPhone || "";
+  if (document.querySelector("#company-email")) document.querySelector("#company-email").value = data.companyEmail || "";
+  if (document.querySelector("#company-bank-name")) document.querySelector("#company-bank-name").value = data.bankName || "";
+  if (document.querySelector("#company-bank-ac")) document.querySelector("#company-bank-ac").value = data.bankAcNo || "";
+  if (document.querySelector("#company-bank-ifsc")) document.querySelector("#company-bank-ifsc").value = data.bankIfsc || "";
+  if (document.querySelector("#company-bank-branch")) document.querySelector("#company-bank-branch").value = data.bankBranch || "";
+  setLogoPreview(data.printLogoData || "");
   document.querySelector("#my-kst").value = data.myKst;
   document.querySelector("#my-cst").value = data.myCst;
   document.querySelector("#my-vat").value = data.myVat;
@@ -211,11 +233,37 @@ document.querySelector("#company-close").addEventListener("click", () => {
   window.closeCompany();
 });
 
+document.querySelector("#company-logo-input")?.addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  if (file.size > 150000) {
+    companyStatus.textContent = "Logo image should be smaller than 150 KB.";
+    event.target.value = "";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => setLogoPreview(reader.result);
+  reader.readAsDataURL(file);
+});
+
+document.querySelector("#company-logo-clear")?.addEventListener("click", () => {
+  const input = document.querySelector("#company-logo-input");
+  if (input) input.value = "";
+  setLogoPreview("");
+});
+
 companyModify.addEventListener("click", async () => {
   const body = {
     printHead: document.querySelector("#print-head").value,
     printShortAddr: document.querySelector("#print-addr").value,
     gstin: document.querySelector("#my-gstin")?.value || "",
+    companyPhone: document.querySelector("#company-phone")?.value || "",
+    companyEmail: document.querySelector("#company-email")?.value || "",
+    bankName: document.querySelector("#company-bank-name")?.value || "",
+    bankAcNo: document.querySelector("#company-bank-ac")?.value || "",
+    bankIfsc: document.querySelector("#company-bank-ifsc")?.value || "",
+    bankBranch: document.querySelector("#company-bank-branch")?.value || "",
+    printLogoData: companyLogoData,
     myKst: document.querySelector("#my-kst").value,
     myCst: document.querySelector("#my-cst").value,
     myVat: document.querySelector("#my-vat").value,

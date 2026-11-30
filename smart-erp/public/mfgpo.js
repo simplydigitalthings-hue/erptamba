@@ -921,117 +921,94 @@
       alert("No Customer PO loaded to print.");
       return;
     }
+    const PK = window.PrintKit;
     const note = currentNote;
     const cust = (meta.customers || []).find((c) => Number(c.id) === Number(note.custId)) || {};
-    let comp = { head: "SMART ENTERPRISES" };
+    let compRaw = { head: "Tamba ERP" };
     try {
       const resp = await fetch("/api/print-head");
       if (resp.ok) {
         const d = await resp.json();
-        if (d && d.head) comp = d;
+        if (d && d.head) compRaw = d;
       }
     } catch (e) {}
+    const comp = PK.companyContext(compRaw);
 
-    const headLines = String(comp.head || "SMART ENTERPRISES").split(/\r\n|\n|\r/).filter(Boolean);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+    const rowsHtml = (lines || []).filter(l => l.itemCode || l.itemName).map((l, i) => {
+      const amt = Number(l.amount || (Number(l.qty || 0) * Number(l.rate || 0)));
+      return `
+        <tr>
+          <td class="doc-center">${i + 1}</td>
+          <td>
+            <div class="doc-item-code">${PK.esc(l.itemCode || "")}</div>
+            <div class="doc-item-desc">${PK.esc(l.itemName || "")}</div>
+          </td>
+          <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
+          <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+          <td class="doc-num">${PK.fmtNum(l.rate, 2)}</td>
+          <td class="doc-num"><strong>${PK.fmtNum(amt, 2)}</strong></td>
+          <td class="doc-center">${l.dueDate ? PK.esc(PK.fmtDate(l.dueDate)) : "-"}</td>
+        </tr>
+      `;
+    }).join("");
 
-    const rowsHtml = (lines || []).filter(l => l.itemCode || l.itemName).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.itemCode || "")}</b><br><small>${escapeHtml(l.itemName || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${fmt2(l.qty)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px;">${fmt2(l.rate)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${fmt2(l.amount || (Number(l.qty || 0) * Number(l.rate || 0)))}</td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${l.dueDate ? escapeHtml(l.dueDate) : "-"}</td>
-      </tr>
-    `).join("");
-
-    const totalVal = note.totalVal || (lines || []).reduce((acc, l) => acc + (Number(l.amount) || 0), 0);
+    const totalVal = Number(note.totalVal || (lines || []).reduce((acc, l) => acc + (Number(l.amount) || 0), 0));
 
     const docHtml = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 8px;">
-        <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-          <div style="font-size: 16px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-          <div style="font-size: 11px; line-height: 1.3; margin-top: 3px;">${compAddr}</div>
-          <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">CUSTOMER ORDER / PURCHASE ORDER</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Sales Order Confirmation", title: "CUSTOMER PURCHASE ORDER", subtitle: note.poNo })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("Customer / Client", {
+            name: cust.name || dom.cust.selectedOptions[0]?.textContent?.trim() || "-",
+            address: cust.address || dom.custAddr.value || "",
+            gstin: cust.gstin || "",
+            attn: note.kindAttn || ""
+          })}
+          ${PK.metaCard("Order Details", [
+            ["Customer PO No.", note.poNo, true],
+            ["PO Date", PK.fmtDate(note.poDate)],
+            ["Cost Center", note.costCenter || ""],
+            ["Currency", "INR (Rs.)"]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-              <b>Customer / Client:</b><br>
-              <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(cust.name || dom.cust.selectedOptions[0]?.textContent || "")}</div>
-              <div style="margin-top: 4px;">${escapeHtml(cust.address || dom.custAddr.value || "")}</div>
-              ${note.kindAttn ? `<div style="margin-top: 4px;"><b>Kind Attn:</b> ${escapeHtml(note.kindAttn)}</div>` : ""}
-            </td>
-            <td style="width: 50%; padding: 8px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="padding: 2px 0;"><b>Customer PO No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(note.poNo)}</td></tr>
-                <tr><td style="padding: 2px 0;"><b>PO Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.poDate || "")}</td></tr>
-                ${note.costCenter ? `<tr><td style="padding: 2px 0;"><b>Cost Center:</b></td><td style="padding: 2px 0;">${escapeHtml(note.costCenter)}</td></tr>` : ""}
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-              <th style="padding: 4px; border-right: 1px solid #777; width: 30px;">Sl</th>
-              <th style="padding: 4px; border-right: 1px solid #777;">Item Code / Description</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 45px; text-align: center;">UOM</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 60px; text-align: right;">Ordered Qty</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 65px; text-align: right;">Unit Rate</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 80px; text-align: right;">Amount</th>
-              <th style="padding: 4px; width: 75px; text-align: center;">Due Date</th>
+            <tr>
+              <th class="doc-center" style="width:32px;">Sl</th>
+              <th>Item Code / Specification</th>
+              <th class="doc-center" style="width:48px;">UOM</th>
+              <th class="doc-num" style="width:72px;">Ordered Qty</th>
+              <th class="doc-num" style="width:76px;">Unit Rate</th>
+              <th class="doc-num" style="width:88px;">Amount</th>
+              <th class="doc-center" style="width:76px;">Due Date</th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="7" style="text-align: center; padding: 10px;">No items recorded in order</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="7" class="doc-center">No items recorded in order</td></tr>`}
           </tbody>
           <tfoot>
-            <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-              <td colspan="5" style="padding: 6px; text-align: right; border-right: 1px solid #777;">Total Order Value:</td>
-              <td style="padding: 6px; text-align: right; color: #000080; border-right: 1px solid #777;">Rs. ${fmt2(totalVal)}</td>
+            <tr>
+              <td colspan="5" class="doc-num">Total Order Value</td>
+              <td class="doc-num">${PK.fmtRs(totalVal)}</td>
               <td></td>
             </tr>
           </tfoot>
         </table>
-
-        ${note.remarks ? `
-          <div style="border: 2px solid #000; border-top: none; padding: 6px; font-size: 10px;">
-            <b>Remarks:</b> ${escapeHtml(note.remarks)}
-          </div>
-        ` : ""}
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; padding: 12px 8px; vertical-align: bottom;">
-              <div>Accepted by Client</div>
-            </td>
-            <td style="width: 50%; padding: 12px 8px; text-align: right; vertical-align: bottom;">
-              <div style="font-weight: bold; margin-bottom: 30px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight: bold;">Authorised Signatory</div>
-            </td>
-          </tr>
-        </table>
+        <div class="doc-words-bar">
+          <strong>Order Value in Words</strong>
+          ${PK.esc(PK.wordsINR(totalVal))}
+        </div>
+        ${note.remarks ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(note.remarks)}</div></div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Accepted by Client", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`Customer PO - ${note.poNo}`, docHtml);
-    } else {
-      let root = document.getElementById("print-root");
-      if (!root) {
-        root = document.createElement("div");
-        root.id = "print-root";
-        document.body.appendChild(root);
-      }
-      root.innerHTML = docHtml;
-      window.print();
-    }
+    window.openPrintPreview({
+      title: `Customer PO - ${note.poNo}`,
+      html: docHtml,
+      size: "a4",
+      orientation: "portrait"
+    });
   }
 
   dom.btnPrint.addEventListener("click", () => {

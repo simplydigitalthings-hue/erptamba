@@ -1,0 +1,855 @@
+/* ==========================================================================
+   TAMBA ERP — Executive Crisp Editorial Print Design System & Preview Studio
+   Shared by In-App Print Preview Studio, /api/print standalone templates,
+   and Puppeteer Vector PDF rendering.
+   ========================================================================== */
+
+:root {
+  --p-ink: #0f172a;
+  --p-ink-soft: #334155;
+  --p-muted: #64748b;
+  --p-accent: #0f4f42;
+  --p-accent-light: #ecfdf5;
+  --p-accent-border: #99d5c9;
+  --p-rule: #cbd5e1;
+  --p-rule-strong: #475569;
+  --p-surface: #ffffff;
+  --p-surface-alt: #f8fafc;
+  --p-danger: #991b1b;
+  --p-warn: #92400e;
+  --p-font: "Segoe UI", "Inter", system-ui, -apple-system, Arial, sans-serif;
+  --p-mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+}
+
+/* --------------------------------------------------------------------------
+   1. Print Preview Studio Modal (Screen Only)
+   -------------------------------------------------------------------------- */
+#print-preview-modal.ask {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+#print-preview-modal[hidden] {
+  display: none !important;
+}
+
+.print-studio-shell {
+  display: flex;
+  flex-direction: column;
+  width: min(1160px, 97vw);
+  height: 94vh;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  font-family: var(--p-font);
+}
+
+.print-studio-bar {
+  background: linear-gradient(180deg, #0f172a 0%, #162235 100%);
+  color: #f8fafc;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #334155;
+  user-select: none;
+}
+
+.print-studio-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.print-studio-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #6ee7b7;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+#print-preview-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+
+.print-studio-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.print-studio-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  padding: 3px 7px;
+}
+
+.print-studio-field label {
+  font-weight: 600;
+  color: #94a3b8;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0;
+}
+
+.print-studio-field select {
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.print-studio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #475569;
+  background: #334155;
+  color: #f8fafc;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.print-studio-btn:hover {
+  background: #475569;
+  border-color: #64748b;
+}
+
+.print-studio-btn--primary {
+  background: #0f4f42;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.print-studio-btn--primary:hover {
+  background: #136756;
+  border-color: #16a34a;
+}
+
+.print-studio-btn--pdf {
+  background: #7f1d1d;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.print-studio-btn--pdf:hover {
+  background: #991b1b;
+}
+
+#print-preview-btn-close.window-close-btn-top {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#print-preview-btn-close.window-close-btn-top:hover {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #fff;
+}
+
+.print-studio-stage {
+  flex: 1;
+  overflow: auto;
+  padding: 22px;
+  background: #334155;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 18px 18px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+#print-preview-sheet {
+  background: #ffffff;
+  color: var(--p-ink);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  box-sizing: border-box;
+  font-family: var(--p-font);
+  transform-origin: top center;
+  transition: width 0.15s ease;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 11mm 12mm;
+}
+
+#print-preview-sheet[data-size="a4"][data-orientation="landscape"] {
+  width: 297mm;
+  min-height: 210mm;
+  padding: 9mm 11mm;
+}
+
+#print-preview-sheet[data-size="a5"][data-orientation="portrait"] {
+  width: 148mm;
+  min-height: 210mm;
+  padding: 8mm 9mm;
+}
+
+#print-preview-sheet[data-size="a5"][data-orientation="landscape"] {
+  width: 210mm;
+  min-height: 148mm;
+  padding: 8mm 10mm;
+}
+
+#print-preview-sheet[data-size="thermal"] {
+  width: auto;
+  min-width: 110mm;
+  max-width: 210mm;
+  min-height: auto;
+  padding: 10mm;
+}
+
+/* --------------------------------------------------------------------------
+   2. Core Executive Crisp Editorial Document Primitives
+   -------------------------------------------------------------------------- */
+.doc-sheet {
+  font-family: var(--p-font);
+  color: var(--p-ink);
+  font-size: 9.2pt;
+  line-height: 1.38;
+  box-sizing: border-box;
+  width: 100%;
+  background: #fff;
+}
+
+.doc-sheet *,
+.doc-sheet *::before,
+.doc-sheet *::after {
+  box-sizing: border-box;
+}
+
+.doc-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.doc-center {
+  text-align: center;
+}
+
+.doc-mono {
+  font-family: var(--p-mono);
+  font-size: 0.92em;
+}
+
+.doc-avoid-break {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Masthead Header */
+.doc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 9px;
+  border-bottom: 2px solid var(--p-accent);
+  margin-bottom: 10px;
+}
+
+.doc-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+}
+
+.doc-logo-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid var(--p-rule);
+  background: var(--p-surface-alt);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.doc-logo-box img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.doc-monogram {
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  background: var(--p-accent);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 16pt;
+  letter-spacing: -0.03em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.doc-company-name {
+  font-size: 14.5pt;
+  font-weight: 800;
+  color: var(--p-ink);
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  margin: 0 0 2px;
+}
+
+.doc-company-addr {
+  font-size: 8.3pt;
+  color: var(--p-ink-soft);
+  line-height: 1.35;
+}
+
+.doc-company-tax {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 8pt;
+  color: var(--p-ink);
+}
+
+.doc-company-tax span strong {
+  color: var(--p-muted);
+  font-weight: 600;
+}
+
+.doc-title-block {
+  text-align: right;
+  flex-shrink: 0;
+  max-width: 42%;
+}
+
+.doc-type-kicker {
+  display: inline-block;
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--p-accent);
+  margin-bottom: 2px;
+}
+
+.doc-title {
+  font-size: 15pt;
+  font-weight: 800;
+  color: var(--p-accent);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.doc-subtitle {
+  font-size: 8pt;
+  color: var(--p-muted);
+  margin-top: 2px;
+}
+
+.doc-copy-pill {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--p-rule-strong);
+  border-radius: 3px;
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-ink);
+  background: var(--p-surface-alt);
+}
+
+.doc-copy-pill[hidden] {
+  display: none !important;
+}
+
+/* Metadata & Party Split Cards */
+.doc-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.doc-meta-grid--3 {
+  grid-template-columns: 1.1fr 1.1fr 0.95fr;
+}
+
+.doc-card {
+  border: 0.75pt solid var(--p-rule);
+  border-radius: 4px;
+  padding: 7px 9px;
+  background: #ffffff;
+}
+
+.doc-card--tinted {
+  background: var(--p-surface-alt);
+}
+
+.doc-card-label {
+  font-size: 7.4pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--p-accent);
+  border-bottom: 0.75pt solid var(--p-rule);
+  padding-bottom: 3px;
+  margin-bottom: 5px;
+}
+
+.doc-party-name {
+  font-size: 10pt;
+  font-weight: 700;
+  color: var(--p-ink);
+  margin-bottom: 2px;
+}
+
+.doc-party-addr {
+  font-size: 8.3pt;
+  color: var(--p-ink-soft);
+  white-space: pre-line;
+  line-height: 1.35;
+}
+
+.doc-kv-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.doc-kv-table td {
+  border: none !important;
+  padding: 1.5px 0 !important;
+  font-size: 8.4pt;
+  vertical-align: top;
+  background: transparent !important;
+}
+
+.doc-kv-key {
+  color: var(--p-muted);
+  font-weight: 600;
+  width: 44%;
+  padding-right: 6px !important;
+}
+
+.doc-kv-val {
+  color: var(--p-ink);
+  font-weight: 600;
+}
+
+.doc-kv-val--highlight {
+  color: var(--p-accent);
+  font-weight: 800;
+}
+
+/* Primary Line Item & Data Tables */
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 10px;
+  font-size: 8.6pt;
+}
+
+.doc-table thead {
+  display: table-header-group;
+}
+
+.doc-table th {
+  background: #f1f5f9 !important;
+  color: var(--p-ink) !important;
+  border-top: 1.25pt solid var(--p-rule-strong) !important;
+  border-bottom: 1.25pt solid var(--p-rule-strong) !important;
+  border-left: 0.75pt solid var(--p-rule) !important;
+  border-right: 0.75pt solid var(--p-rule) !important;
+  padding: 5px 6px !important;
+  font-size: 7.7pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: left;
+}
+
+.doc-table th.doc-num {
+  text-align: right;
+}
+
+.doc-table th.doc-center {
+  text-align: center;
+}
+
+.doc-table td {
+  border: 0.75pt solid var(--p-rule) !important;
+  padding: 5px 6px !important;
+  vertical-align: top;
+  color: var(--p-ink);
+  background: #ffffff !important;
+}
+
+.doc-table tbody tr:nth-child(even) td {
+  background: #fafbfc !important;
+}
+
+.doc-table tbody tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.doc-table tfoot td {
+  background: #f1f5f9 !important;
+  border-top: 1.25pt solid var(--p-rule-strong) !important;
+  border-bottom: 1.25pt solid var(--p-rule-strong) !important;
+  font-weight: 700;
+  padding: 5px 6px !important;
+}
+
+.doc-item-code {
+  font-weight: 700;
+  color: var(--p-ink);
+  font-size: 8.7pt;
+}
+
+.doc-item-desc {
+  font-size: 8.1pt;
+  color: var(--p-ink-soft);
+  margin-top: 1px;
+}
+
+.doc-item-meta {
+  font-size: 7.5pt;
+  color: var(--p-muted);
+  margin-top: 1px;
+}
+
+/* Status Badges */
+.doc-pill {
+  display: inline-block;
+  padding: 1.5px 6px;
+  border-radius: 3px;
+  font-size: 7.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border: 0.75pt solid var(--p-rule);
+  background: var(--p-surface-alt);
+  color: var(--p-ink);
+}
+
+.doc-pill--pass {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.doc-pill--fail {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.doc-pill--warn {
+  border-color: #d97706;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+/* Bottom Summary, Words, Tax Breakdown & Bank/Terms */
+.doc-summary-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 0.95fr;
+  gap: 10px;
+  margin-bottom: 10px;
+  align-items: start;
+}
+
+.doc-summary-box {
+  border: 0.75pt solid var(--p-rule);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.doc-summary-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.doc-summary-table td {
+  border: none !important;
+  border-bottom: 0.75pt solid #e2e8f0 !important;
+  padding: 4px 8px !important;
+  font-size: 8.5pt;
+}
+
+.doc-summary-table tr:last-child td {
+  border-bottom: none !important;
+}
+
+.doc-summary-table tr.doc-grand-total td {
+  background: var(--p-accent) !important;
+  color: #ffffff !important;
+  font-size: 9.8pt;
+  font-weight: 800;
+  padding: 6px 8px !important;
+  border-top: 1pt solid var(--p-accent) !important;
+}
+
+.doc-words-bar {
+  border: 0.75pt solid var(--p-rule);
+  background: var(--p-surface-alt);
+  border-left: 3px solid var(--p-accent);
+  border-radius: 3px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+  font-size: 8.3pt;
+}
+
+.doc-words-bar strong {
+  color: var(--p-muted);
+  text-transform: uppercase;
+  font-size: 7.4pt;
+  letter-spacing: 0.04em;
+  display: block;
+}
+
+.doc-bank-terms-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.doc-terms-list {
+  font-size: 8pt;
+  color: var(--p-ink-soft);
+  white-space: pre-wrap;
+  line-height: 1.35;
+}
+
+.doc-note-alert {
+  border: 0.75pt solid #f59e0b;
+  background: #fffbeb;
+  color: #78350f;
+  padding: 5px 8px;
+  border-radius: 3px;
+  font-size: 8pt;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+/* Signature & Declaration Footer */
+.doc-footer {
+  border-top: 1pt solid var(--p-rule-strong);
+  padding-top: 8px;
+  margin-top: 10px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.doc-sign-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.doc-sign-row--2 {
+  grid-template-columns: 1.1fr 0.9fr;
+}
+
+.doc-sign-cell {
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  font-size: 8.2pt;
+}
+
+.doc-sign-cell--right {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.doc-sign-cell--center {
+  text-align: center;
+  align-items: center;
+}
+
+.doc-sign-line {
+  width: 100%;
+  max-width: 175px;
+  border-top: 0.75pt solid var(--p-rule-strong);
+  padding-top: 3px;
+  font-weight: 700;
+  color: var(--p-ink);
+}
+
+.doc-sign-for {
+  font-size: 8.2pt;
+  font-weight: 700;
+  color: var(--p-ink);
+  margin-bottom: 28px;
+}
+
+.doc-sys-foot {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 0.5pt dashed var(--p-rule);
+  display: flex;
+  justify-content: space-between;
+  font-size: 7.3pt;
+  color: var(--p-muted);
+}
+
+/* Voucher, Payslip & Register Variants */
+.doc-voucher-amount-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1.25pt solid var(--p-accent);
+  background: var(--p-accent-light);
+  border-radius: 4px;
+  font-size: 13pt;
+  font-weight: 800;
+  color: var(--p-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-payslip-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.doc-netpay-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  background: var(--p-accent);
+  color: #ffffff;
+  border-radius: 4px;
+  margin-bottom: 8px;
+}
+
+.doc-netpay-banner .val {
+  font-size: 14pt;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-sheet--compact {
+  font-size: 8.4pt;
+}
+
+.doc-sheet--compact .doc-table th,
+.doc-sheet--compact .doc-table td {
+  padding: 3.5px 5px !important;
+  font-size: 8pt;
+}
+
+/* --------------------------------------------------------------------------
+   3. Browser Print Rules (@media print)
+   -------------------------------------------------------------------------- */
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body, html {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body:not(.standalone-print-body) > *:not(#print-root) {
+    display: none !important;
+  }
+
+  body.standalone-print-body > .no-print {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  #print-root .no-print,
+  .no-print {
+    display: none !important;
+  }
+
+  #print-root .doc-table th {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+  }
+
+  #print-root .doc-summary-table tr.doc-grand-total td,
+  #print-root .doc-netpay-banner,
+  #print-root .doc-monogram {
+    background: #0f4f42 !important;
+    color: #ffffff !important;
+  }
+}

@@ -547,95 +547,76 @@
   });
 
   // --- Print Preview ---
-  dom.btnPrint.addEventListener("click", () => {
+  dom.btnPrint.addEventListener("click", async () => {
     if (!currentNote) {
       alert("No Delivery Challan to print.");
       return;
     }
-
+    const PK = window.PrintKit;
+    let compRaw = { head: "Tamba ERP" };
+    try {
+      const resp = await fetch("/api/print-head");
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.head) compRaw = d;
+      }
+    } catch (e) {}
+    const comp = PK.companyContext(compRaw);
     const custObj = meta.customers.find((c) => Number(c.cust_id) === Number(currentNote.custid));
     const storeObj = meta.stores.find((s) => Number(s.store_id) === Number(currentNote.storeid));
 
-    let rowsHtml = "";
-    lines.forEach((l, i) => {
-      rowsHtml += `
-        <tr>
-          <td style="text-align: center; border: 1px solid #444; padding: 6px;">${i + 1}</td>
-          <td style="border: 1px solid #444; padding: 6px;"><b>${escapeHtml(l.itemcode_in || "-")}</b><br><small>${escapeHtml(l.itemname_in || "")}</small></td>
-          <td style="text-align: right; border: 1px solid #444; padding: 6px;">${fmt2(l.qtyin)} ${escapeHtml(l.uom_in || "")}</td>
-          <td style="border: 1px solid #444; padding: 6px;"><b>${escapeHtml(l.itemcode_out || "-")}</b><br><small>${escapeHtml(l.itemname_out || "")}</small></td>
-          <td style="text-align: right; border: 1px solid #444; padding: 6px;">${fmt2(l.qty)} ${escapeHtml(l.uom_out || "")}</td>
-          <td style="border: 1px solid #444; padding: 6px;">${escapeHtml(l.dcrowrem || "")}</td>
-        </tr>
-      `;
-    });
+    const rowsHtml = lines.map((l, i) => `
+      <tr>
+        <td class="doc-center">${i + 1}</td>
+        <td><div class="doc-item-code">${PK.esc(l.itemcode_in || "-")}</div><div class="doc-item-desc">${PK.esc(l.itemname_in || "")}</div></td>
+        <td class="doc-num"><strong>${PK.fmtNum(l.qtyin, 2)}</strong> ${PK.esc(l.uom_in || "")}</td>
+        <td><div class="doc-item-code">${PK.esc(l.itemcode_out || "-")}</div><div class="doc-item-desc">${PK.esc(l.itemname_out || "")}</div></td>
+        <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong> ${PK.esc(l.uom_out || "")}</td>
+        <td>${PK.esc(l.dcrowrem || "")}</td>
+      </tr>
+    `).join("");
 
     const printHtml = `
-      <div style="font-family: Arial, sans-serif; color: #111; line-height: 1.4;">
-        <div style="text-align: center; border-bottom: 2px solid #222; padding-bottom: 8px; margin-bottom: 12px;">
-          <h2 style="margin: 0; font-size: 20px; text-transform: uppercase; letter-spacing: 1px;">DELIVERY CHALLAN - INWARDS</h2>
-          <div style="font-size: 13px; font-weight: bold; color: #444;">(Job Work / Labour Process Material Receipt)</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Job Work Material Receipt", title: "DELIVERY CHALLAN - INWARDS", subtitle: currentNote.dcno })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("From Customer", {
+            name: custObj?.cust_name || "-",
+            address: custObj?.cust_addr || "",
+            phone: custObj?.contact || ""
+          })}
+          ${PK.metaCard("Receipt & Store Details", [
+            ["Customer DC No.", currentNote.dcno || "-", true],
+            ["DC Date", PK.fmtDate(currentNote.dcdate)],
+            ["Add To Store", storeObj?.store_name || "-"],
+            ["Customer PO", currentNote.pono ? `${currentNote.pono}${currentNote.podate ? " Dt " + PK.fmtDate(currentNote.podate) : ""}` : ""],
+            ["Transport / Veh", `${currentNote.transport || "-"}${currentNote.vehicleno ? " (" + currentNote.vehicleno + ")" : ""}`]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 12px;">
-          <tr>
-            <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-              <b>From Customer:</b><br>
-              <div style="font-size: 14px; font-weight: bold; margin: 4px 0;">${escapeHtml(custObj?.cust_name || "-")}</div>
-              <div>${escapeHtml(custObj?.cust_addr || "")}</div>
-              <div>Contact: ${escapeHtml(custObj?.contact || "-")}</div>
-              <div style="margin-top: 6px;"><b>Add To Store:</b> ${escapeHtml(storeObj?.store_name || "-")}</div>
-            </td>
-            <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-              <table style="width: 100%; font-size: 12px;">
-                <tr><td style="font-weight: bold; width: 45%;">Customer DC No.:</td><td>${escapeHtml(currentNote.dcno || "-")}</td></tr>
-                <tr><td style="font-weight: bold;">DC Date:</td><td>${currentNote.dcdate ? String(currentNote.dcdate).slice(0, 10) : "-"}</td></tr>
-                <tr><td style="font-weight: bold;">Customer PO No.:</td><td>${escapeHtml(currentNote.pono || "-")}</td></tr>
-                <tr><td style="font-weight: bold;">PO Date:</td><td>${currentNote.podate ? String(currentNote.podate).slice(0, 10) : "-"}</td></tr>
-                <tr><td style="font-weight: bold;">Mode of Transport:</td><td>${escapeHtml(currentNote.transport || "-")}</td></tr>
-                <tr><td style="font-weight: bold;">Vehicle Number:</td><td>${escapeHtml(currentNote.vehicleno || "-")}</td></tr>
-                <tr><td style="font-weight: bold;">From / To:</td><td>${escapeHtml(currentNote.transfrom || "-")} / ${escapeHtml(currentNote.transto || "-")}</td></tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 12px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #eee;">
-              <th style="width: 40px; border: 1px solid #444; padding: 6px;">SlNo</th>
-              <th style="border: 1px solid #444; padding: 6px; text-align: left;">Raw Material / Part (IN)</th>
-              <th style="width: 90px; border: 1px solid #444; padding: 6px; text-align: right;">Qty (IN)</th>
-              <th style="border: 1px solid #444; padding: 6px; text-align: left;">Processed Part (OUT)</th>
-              <th style="width: 90px; border: 1px solid #444; padding: 6px; text-align: right;">Qty (OUT)</th>
-              <th style="border: 1px solid #444; padding: 6px; text-align: left;">Remarks</th>
+            <tr>
+              <th class="doc-center" style="width:32px;">Sl</th>
+              <th>Raw Material / Part (IN)</th>
+              <th class="doc-num" style="width:82px;">Qty (IN)</th>
+              <th>Processed Part (OUT)</th>
+              <th class="doc-num" style="width:82px;">Qty (OUT)</th>
+              <th style="width:120px;">Remarks</th>
             </tr>
           </thead>
-          <tbody>
-            ${rowsHtml}
-          </tbody>
+          <tbody>${rowsHtml || `<tr><td colspan="6" class="doc-center">No items recorded</td></tr>`}</tbody>
         </table>
-
-        ${currentNote.dcrem ? `<div style="font-size: 12px; margin-bottom: 16px;"><b>Remarks:</b> ${escapeHtml(currentNote.dcrem)}</div>` : ""}
-
-        <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 12px;">
-          <div style="text-align: center; width: 200px; border-top: 1px solid #666; padding-top: 4px;">
-            Receiver's Signature
-          </div>
-          <div style="text-align: center; width: 200px; border-top: 1px solid #666; padding-top: 4px;">
-            Authorized Signatory
-          </div>
-        </div>
+        ${currentNote.dcrem ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(currentNote.dcrem)}</div></div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Receiver's Signature", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview("Delivery Challan - Inwards", printHtml);
-    } else {
-      const w = window.open("", "_blank");
-      w.document.write(`<html><head><title>Print Preview</title></head><body style="padding: 20px;">${printHtml}</body></html>`);
-      w.document.close();
-    }
+    window.openPrintPreview({
+      title: `Delivery Challan Inwards - ${currentNote.dcno || ""}`,
+      html: printHtml,
+      size: "a4",
+      orientation: "portrait"
+    });
   });
 
   function closeWindow() {

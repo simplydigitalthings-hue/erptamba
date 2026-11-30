@@ -614,96 +614,80 @@
       alert("No data to Print...");
       return;
     }
-
+    const PK = window.PrintKit;
     const headRes = await apiGet("/api/print-head");
-    const headText = headRes.head || "";
+    const comp = PK.companyContext(headRes || {});
 
     const html = `
-      <div style="font-family: Arial, sans-serif; font-size: 12px; color: #000; padding: 20px;">
-        <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h2 style="margin: 0; font-size: 18px;">${headText.split("\n")[0] || "COMPANY NAME"}</h2>
-          <p style="margin: 2px 0; font-size: 11px;">${headText.split("\n").slice(1).join(" | ")}</p>
-          <h3 style="margin: 6px 0 0 0; text-decoration: underline; font-size: 14px;">WORK ORDER - OUTWARDS</h3>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Sub-Contract Processing Order", title: "WORK ORDER - OUTWARDS", subtitle: currentNote.poNo, copyLabel: "ORIGINAL FOR SUB-CONTRACTOR" })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("To Sub-Contractor / Supplier", {
+            name: currentNote.suppName || "-",
+            address: currentNote.suppAddr || "",
+            gstin: currentNote.gstin || currentNote.kstNo || "",
+            attn: currentNote.kindAttn || ""
+          })}
+          ${PK.metaCard("Work Order Details", [
+            ["Work Order No.", currentNote.poNo, true],
+            ["Order Date", PK.fmtDate(currentNote.poDate)],
+            ["Cost Center", currentNote.costCntr || "-"],
+            ["Ref. Quote", currentNote.refQuoteNo ? `${currentNote.refQuoteNo} (${PK.fmtDate(currentNote.refQuoteDate)})` : ""],
+            ["Valid Period", currentNote.validFrom ? `${PK.fmtDate(currentNote.validFrom)} to ${PK.fmtDate(currentNote.validTo)}` : ""],
+            ["Remarks", currentNote.remark || ""]
+          ])}
         </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 15px; font-size: 11px;">
-          <div style="border: 1px solid #777; padding: 8px;">
-            <b>To Supplier:</b><br>
-            <span style="font-size: 12px; font-weight: bold;">${escapeHtml(currentNote.suppName)}</span><br>
-            <span>${escapeHtml(currentNote.suppAddr).replace(/\n/g, "<br>")}</span><br>
-            ${currentNote.gstin ? `<b>GSTIN:</b> ${escapeHtml(currentNote.gstin)}<br>` : (currentNote.kstNo ? `<b>GSTIN:</b> ${escapeHtml(currentNote.kstNo)}<br>` : "")}
-            ${currentNote.kindAttn ? `Kind Attn: <b>${escapeHtml(currentNote.kindAttn)}</b><br>` : ""}
-          </div>
-          <div style="border: 1px solid #777; padding: 8px;">
-            <b>Work Order No:</b> <span style="font-weight:bold; font-size:12px;">${escapeHtml(currentNote.poNo)}</span><br>
-            <b>Date:</b> ${escapeHtml(currentNote.poDate)}<br>
-            <b>Cost Center:</b> ${escapeHtml(currentNote.costCntr || "-")}<br>
-            ${currentNote.refQuoteNo ? `<b>Ref Quote:</b> ${escapeHtml(currentNote.refQuoteNo)} (${escapeHtml(currentNote.refQuoteDate || "")})<br>` : ""}
-            ${currentNote.validFrom ? `<b>Valid Period:</b> ${escapeHtml(currentNote.validFrom)} to ${escapeHtml(currentNote.validTo || "")}<br>` : ""}
-            <b>Remarks:</b> ${escapeHtml(currentNote.remark || "-")}
-          </div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 11px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="border: 1px solid #000; padding: 5px; width: 30px;">Sl</th>
-              <th style="border: 1px solid #000; padding: 5px; width: 100px;">Part No</th>
-              <th style="border: 1px solid #000; padding: 5px;">Description</th>
-              <th style="border: 1px solid #000; padding: 5px; width: 50px;">UOM</th>
-              <th style="border: 1px solid #000; padding: 5px; width: 80px;">Delivery</th>
-              <th style="border: 1px solid #000; padding: 5px; width: 60px;">Qty</th>
-              <th style="border: 1px solid #000; padding: 5px; width: 70px;">Rate</th>
-              <th style="border: 1px solid #000; padding: 5px; width: 50px;">Disc %</th>
-              <th style="border: 1px solid #000; padding: 5px; width: 80px;">Amount</th>
+            <tr>
+              <th class="doc-center" style="width:28px;">Sl</th>
+              <th>Part No. / Description</th>
+              <th class="doc-center" style="width:46px;">UOM</th>
+              <th class="doc-center" style="width:72px;">Delivery</th>
+              <th class="doc-num" style="width:58px;">Qty</th>
+              <th class="doc-num" style="width:66px;">Rate</th>
+              <th class="doc-num" style="width:48px;">Disc%</th>
+              <th class="doc-num" style="width:82px;">Amount</th>
             </tr>
           </thead>
           <tbody>
             ${lines.map((l, i) => `
               <tr>
-                <td style="border: 1px solid #000; padding: 4px; text-align: center;">${i + 1}</td>
-                <td style="border: 1px solid #000; padding: 4px;"><b>${escapeHtml(l.itemCode)}</b></td>
-                <td style="border: 1px solid #000; padding: 4px;">${escapeHtml(l.itemName)}</td>
-                <td style="border: 1px solid #000; padding: 4px; text-align: center;">${escapeHtml(l.uom)}</td>
-                <td style="border: 1px solid #000; padding: 4px; text-align: center;">${escapeHtml(l.dueDate)}</td>
-                <td style="border: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.qty)}</td>
-                <td style="border: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.rate)}</td>
-                <td style="border: 1px solid #000; padding: 4px; text-align: right;">${fmt2(l.discount)}</td>
-                <td style="border: 1px solid #000; padding: 4px; text-align: right; font-weight: bold;">${fmt2(l.amount)}</td>
+                <td class="doc-center">${i + 1}</td>
+                <td><div class="doc-item-code">${PK.esc(l.itemCode)}</div><div class="doc-item-desc">${PK.esc(l.itemName)}</div></td>
+                <td class="doc-center">${PK.esc(l.uom)}</td>
+                <td class="doc-center">${PK.esc(PK.fmtDate(l.dueDate))}</td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+                <td class="doc-num">${PK.fmtNum(l.rate, 2)}</td>
+                <td class="doc-num">${Number(l.discount || 0) ? PK.fmtNum(l.discount, 2) + "%" : "-"}</td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.amount, 2)}</strong></td>
               </tr>
             `).join("")}
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="8" style="border: 1px solid #000; padding: 5px; text-align: right; font-weight: bold;">TOTAL VALUE:</td>
-              <td style="border: 1px solid #000; padding: 5px; text-align: right; font-weight: bold; font-size: 12px;">Rs. ${fmt2(currentNote.totVal)}</td>
+              <td colspan="7" class="doc-num">Total Work Order Value</td>
+              <td class="doc-num">${PK.fmtRs(currentNote.totVal)}</td>
             </tr>
           </tfoot>
         </table>
-
-        ${currentNote.body ? `
-          <div style="border: 1px solid #777; padding: 8px; font-size: 10px; margin-bottom: 25px;">
-            <b>Terms & Conditions:</b><br>
-            ${escapeHtml(currentNote.body).replace(/\n/g, "<br>")}
-          </div>
-        ` : ""}
-
-        <div style="display: flex; justify-content: space-between; margin-top: 40px; font-size: 11px;">
-          <div>Prepared By</div>
-          <div>Verified By</div>
-          <div style="text-align: right;">Authorised Signatory</div>
+        <div class="doc-words-bar">
+          <strong>Work Order Value in Words</strong>
+          ${PK.esc(PK.wordsINR(currentNote.totVal))}
         </div>
+        ${currentNote.body ? `<div class="doc-card" style="margin-bottom:8px;"><div class="doc-card-label">Terms &amp; Conditions</div><div class="doc-terms-list">${PK.esc(currentNote.body)}</div></div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Prepared By", middleLabel: "Verified By", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview("Work Order - Outwards", html);
-    } else {
-      const w = window.open("", "_blank");
-      w.document.write(html);
-      w.document.close();
-      w.print();
-    }
+    window.openPrintPreview({
+      title: `Work Order Outwards - ${currentNote.poNo}`,
+      html,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "ORIGINAL FOR SUB-CONTRACTOR"
+    });
   });
 
   // Window openers & closers

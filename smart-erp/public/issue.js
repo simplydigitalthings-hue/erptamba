@@ -260,7 +260,12 @@
       await showInfo("No data to Print...");
       return;
     }
-    window.open(`/api/print?type=material-issue&id=${data.note.id}`, "_blank");
+    const url = `/api/print?type=material-issue&id=${data.note.id}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Material Issue Note", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
   document.querySelector("#issue-close").addEventListener("click", () => { panel.hidden = true; });
 

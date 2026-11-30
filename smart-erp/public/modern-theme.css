@@ -3472,7 +3472,9 @@ select[size] option:checked, .name-list option:checked {
   body, .workspace, .stage { color: #192625 !important; background: #fff !important; }
   .workspace, .stage, .dashboard-cockpit, .dash-table-wrap, .status-table-wrap { overflow: visible !important; }
   .main-bar, .sidebar, .tamba-app-footer, .actions, .floating-action-toolbar { box-shadow: none !important; }
-  table, th, td { color: #192625 !important; border-color: #aebbb4 !important; background: #fff !important; }
+  body > *:not(#print-root) table,
+  body > *:not(#print-root) th,
+  body > *:not(#print-root) td { color: #192625 !important; border-color: #aebbb4 !important; background: #fff !important; }
 }
 
 

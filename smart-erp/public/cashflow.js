@@ -328,8 +328,135 @@
     link.click();
   }
 
-  function printBook() {
-    window.print();
+  async function printBook() {
+    const b = state.book;
+    if (!b || !b.entries) {
+      alert("Please load the Cash & Bank Book first before printing.");
+      return;
+    }
+    const PK = window.PrintKit;
+    let compRaw = { head: "Tamba ERP" };
+    try {
+      const resp = await fetch("/api/print-head");
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.head) compRaw = d;
+      }
+    } catch (e) {}
+    const comp = PK.companyContext(compRaw);
+
+    const rowsHtml = (b.entries || []).map((r) => `
+      <tr>
+        <td>${PK.esc(PK.fmtDate(r.date))}</td>
+        <td><strong>#${PK.esc(r.voucherNo)}</strong></td>
+        <td><span class="doc-pill ${r.inflow > 0 ? "doc-pill--pass" : "doc-pill--warn"}">${r.inflow > 0 ? "Receipt" : "Payment"}</span></td>
+        <td>${PK.esc(r.account)}</td>
+        <td><strong>${PK.esc(r.party)}</strong></td>
+        <td>${PK.esc(r.refNo || "-")}</td>
+        <td class="doc-num">${r.inflow > 0 ? PK.fmtNum(r.inflow, 2) : "-"}</td>
+        <td class="doc-num">${r.outflow > 0 ? PK.fmtNum(r.outflow, 2) : "-"}</td>
+        <td class="doc-num"><strong>${PK.fmtNum(r.runningBalance, 2)}</strong></td>
+        <td>${PK.esc(r.narration || "-")}</td>
+      </tr>
+    `).join("");
+
+    const docHtml = `
+      <div class="doc-sheet doc-sheet--compact">
+        ${PK.masthead(comp, { kicker: "Treasury Ledger", title: "CASH & BANK BOOK", subtitle: `${PK.fmtDate(b.from)} to ${PK.fmtDate(b.to)}` })}
+        <div class="doc-card doc-card--tinted" style="margin-bottom:8px;">
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;">
+            <div><div style="font-size:7.5pt;color:#64748b;font-weight:700;text-transform:uppercase;">Opening Balance</div><div style="font-size:10.5pt;font-weight:800;">${PK.fmtRs(b.openingBalance)}</div></div>
+            <div><div style="font-size:7.5pt;color:#166534;font-weight:700;text-transform:uppercase;">Total Inflow</div><div style="font-size:10.5pt;font-weight:800;color:#166534;">+${PK.fmtRs(b.totalInflow)}</div></div>
+            <div><div style="font-size:7.5pt;color:#991b1b;font-weight:700;text-transform:uppercase;">Total Outflow</div><div style="font-size:10.5pt;font-weight:800;color:#991b1b;">-${PK.fmtRs(b.totalOutflow)}</div></div>
+            <div><div style="font-size:7.5pt;color:#0f4f42;font-weight:700;text-transform:uppercase;">Closing Balance</div><div style="font-size:10.5pt;font-weight:800;color:#0f4f42;">${PK.fmtRs(b.closingBalance)}</div></div>
+          </div>
+        </div>
+        <table class="doc-table">
+          <thead>
+            <tr>
+              <th style="width:68px;">Date</th>
+              <th style="width:62px;">Voucher</th>
+              <th style="width:62px;">Type</th>
+              <th style="width:92px;">Account</th>
+              <th>Party</th>
+              <th style="width:78px;">Ref / UTR</th>
+              <th class="doc-num" style="width:74px;">Inflow</th>
+              <th class="doc-num" style="width:74px;">Outflow</th>
+              <th class="doc-num" style="width:80px;">Balance</th>
+              <th>Narration</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || `<tr><td colspan="10" class="doc-center">No entries for selected period</td></tr>`}
+          </tbody>
+        </table>
+        ${PK.signatures(comp, { leftLabel: "Prepared By (Accounts)", rightLabel: "Authorised Signatory" })}
+      </div>
+    `;
+
+    window.openPrintPreview({
+      title: `Cash & Bank Book (${b.from} to ${b.to})`,
+      html: docHtml,
+      size: "a4",
+      orientation: "landscape"
+    });
+  }
+
+  async function printSingleVoucher(savedNo) {
+    const PK = window.PrintKit;
+    let compRaw = { head: "Tamba ERP" };
+    try {
+      const resp = await fetch("/api/print-head");
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.head) compRaw = d;
+      }
+    } catch (e) {}
+    const comp = PK.companyContext(compRaw);
+    const type = el("cf-sv-type")?.value || "Payment";
+    const date = el("cf-sv-date")?.value || todayStr();
+    const accType = el("cf-sv-account-type")?.value || "Cash";
+    const bankName = el("cf-sv-bank")?.selectedOptions[0]?.text || "Bank";
+    const party = el("cf-sv-party-name")?.value || "Party";
+    const mode = el("cf-sv-mode")?.value || "NEFT / RTGS";
+    const refNo = el("cf-sv-refno")?.value || "-";
+    const amt = parseFloat(el("cf-sv-amount")?.value || 0) || 0;
+    const narration = el("cf-sv-narration")?.value || "-";
+    const vNo = savedNo || (el("cf-pv-no")?.textContent || "").replace("#", "") || "DRAFT";
+
+    const docHtml = `
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Treasury Voucher", title: `${type.toUpperCase()} VOUCHER`, subtitle: `#${vNo}` })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard(type === "Receipt" ? "Received From" : "Paid To", { name: party })}
+          ${PK.metaCard("Voucher Metadata", [
+            ["Voucher No.", `#${vNo}`, true],
+            ["Voucher Date", PK.fmtDate(date)],
+            ["Account", accType === "Bank" ? bankName : "Cash in Hand"],
+            ["Payment Mode", mode],
+            ["Ref / UTR / Chq", refNo]
+          ])}
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div class="doc-card" style="flex:1;margin-right:10px;">
+            <div class="doc-card-label">Narration / Particulars</div>
+            <div class="doc-terms-list">${PK.esc(narration)}</div>
+          </div>
+          <div class="doc-voucher-amount-badge">${PK.fmtRs(amt)}</div>
+        </div>
+        <div class="doc-words-bar">
+          <strong>Amount in Words</strong>
+          ${PK.esc(PK.wordsINR(amt))}
+        </div>
+        ${PK.signatures(comp, { leftLabel: "Prepared By", middleLabel: "Receiver's Signature", rightLabel: "Passed / Authorised By" })}
+      </div>
+    `;
+    window.openPrintPreview({
+      title: `${type} Voucher - #${vNo}`,
+      html: docHtml,
+      size: "a5",
+      orientation: "landscape"
+    });
   }
 
   /* --------------------------------------------------------------------------
@@ -740,7 +867,7 @@
       if (el("cf-pv-no")) el("cf-pv-no").textContent = `#${savedNo}`;
 
       alert(`Voucher #${savedNo} saved successfully! Opening printable view.`);
-      window.print();
+      printSingleVoucher(savedNo);
 
       // Clear fields
       if (el("cf-sv-party-name")) el("cf-sv-party-name").value = "";
@@ -833,7 +960,7 @@
     });
 
     el("cf-sv-btn-save")?.addEventListener("click", saveSingleVoucher);
-    el("cf-sv-btn-preview")?.addEventListener("click", () => window.print());
+    el("cf-sv-btn-preview")?.addEventListener("click", () => printSingleVoucher());
 
     // Advance Adjustment Tab
     el("cf-aa-btn-load")?.addEventListener("click", async () => {

@@ -513,21 +513,19 @@
   }
 
   async function printReport() {
-    let comp = { head: "SMART ENTERPRISES" };
+    const PK = window.PrintKit;
+    let compRaw = { head: "Tamba ERP" };
     try {
       const resp = await fetch("/api/print-head");
       if (resp.ok) {
         const d = await resp.json();
-        if (d && d.head) comp = d;
+        if (d && d.head) compRaw = d;
       }
     } catch (e) {}
-
-    const headLines = String(comp.head || "SMART ENTERPRISES").split(/\r\n|\n|\r/).filter(Boolean);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+    const comp = PK.companyContext(compRaw);
 
     const periodStr = (fromDateInput && fromDateInput.value && toDateInput && toDateInput.value)
-      ? `Period: ${fromDateInput.value} to ${toDateInput.value}`
+      ? `Period: ${PK.fmtDate(fromDateInput.value)} to ${PK.fmtDate(toDateInput.value)}`
       : "Period: Full Financial Year";
 
     let reportTitle = "GSTR-1 (OUTWARD SUPPLIES)";
@@ -538,54 +536,31 @@
     const tbHtml = tableBody.innerHTML;
 
     const docHtml = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 8px;">
-        <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-          <div style="font-size: 16px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-          <div style="font-size: 11px; line-height: 1.3; margin-top: 3px;">${compAddr}</div>
-          <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">GST STATUTORY REPORT - ${reportTitle}</div>
-          <div style="font-size: 11px; margin-top: 4px;"><b>${periodStr}</b></div>
+      <div class="doc-sheet doc-sheet--compact">
+        ${PK.masthead(comp, { kicker: "GST Compliance Return", title: reportTitle, subtitle: periodStr })}
+        <div class="doc-card doc-card--tinted" style="margin-bottom:10px;">
+          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center;">
+            <div><div style="font-size:7.5pt;color:#64748b;font-weight:700;text-transform:uppercase;">Taxable / Base</div><div style="font-size:10.5pt;font-weight:800;">${PK.esc(cardTaxable.textContent)}</div></div>
+            <div><div style="font-size:7.5pt;color:#64748b;font-weight:700;text-transform:uppercase;">CGST</div><div style="font-size:10.5pt;font-weight:700;">${PK.esc(cardCgst.textContent)}</div></div>
+            <div><div style="font-size:7.5pt;color:#64748b;font-weight:700;text-transform:uppercase;">SGST</div><div style="font-size:10.5pt;font-weight:700;">${PK.esc(cardSgst.textContent)}</div></div>
+            <div><div style="font-size:7.5pt;color:#64748b;font-weight:700;text-transform:uppercase;">IGST</div><div style="font-size:10.5pt;font-weight:700;">${PK.esc(cardIgst.textContent)}</div></div>
+            <div><div style="font-size:7.5pt;color:#0f4f42;font-weight:700;text-transform:uppercase;">${PK.esc(cardTotalLbl.textContent)}</div><div style="font-size:11pt;font-weight:800;color:#0f4f42;">${PK.esc(cardTotal.textContent)}</div></div>
+          </div>
         </div>
-
-        <!-- Summary KPIs -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px; background: #f5f5f5; text-align: center;">
-          <tr>
-            <td style="padding: 6px; border-right: 1px solid #ccc;"><b>Metric 1:</b><br><span style="font-size: 13px; font-weight: bold; color: #000080;">${cardTaxable.textContent}</span></td>
-            <td style="padding: 6px; border-right: 1px solid #ccc;"><b>Metric 2:</b><br><span style="font-size: 13px; font-weight: bold;">${cardCgst.textContent}</span></td>
-            <td style="padding: 6px; border-right: 1px solid #ccc;"><b>Metric 3:</b><br><span style="font-size: 13px; font-weight: bold;">${cardSgst.textContent}</span></td>
-            <td style="padding: 6px; border-right: 1px solid #ccc;"><b>Metric 4:</b><br><span style="font-size: 13px; font-weight: bold;">${cardIgst.textContent}</span></td>
-            <td style="padding: 6px;"><b>${cardTotalLbl.textContent}:</b><br><span style="font-size: 14px; font-weight: bold; color: #006600;">${cardTotal.textContent}</span></td>
-          </tr>
+        <table class="doc-table">
+          <thead>${thHtml}</thead>
+          <tbody>${tbHtml}</tbody>
         </table>
-
-        <!-- Table Details -->
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 10px; margin-top: 0;">
-          <thead>
-            ${thHtml}
-          </thead>
-          <tbody>
-            ${tbHtml}
-          </tbody>
-        </table>
-
-        <div style="margin-top: 30px; display: flex; justify-content: space-between; font-size: 11px;">
-          <div>Printed on: ${new Date().toLocaleString()}</div>
-          <div style="font-weight: bold; text-align: right;">For ${escapeHtml(compName)}<br><br><br>Authorised Signatory</div>
-        </div>
+        ${PK.signatures(comp, { leftLabel: "Prepared By (Accounts)", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`GST Report - ${reportTitle}`, docHtml);
-    } else {
-      let root = document.getElementById("print-root");
-      if (!root) {
-        root = document.createElement("div");
-        root.id = "print-root";
-        document.body.appendChild(root);
-      }
-      root.innerHTML = docHtml;
-      window.print();
-    }
+    window.openPrintPreview({
+      title: `GST Report - ${reportTitle}`,
+      html: docHtml,
+      size: "a4",
+      orientation: "landscape"
+    });
   }
 
   tabGstr1.addEventListener("click", () => setActiveTab("gstr1"));

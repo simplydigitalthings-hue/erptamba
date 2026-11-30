@@ -687,7 +687,12 @@
     const btnPrint = getEl('recipe-btn-print-sheet');
     if (btnPrint) {
       btnPrint.addEventListener('click', () => {
-        window.open(`/api/print?type=setup_sheet&id=${recipe.recipe_id}`, '_blank', 'width=1000,height=800');
+        const url = `/api/print?type=setup_sheet&id=${recipe.recipe_id}`;
+        if (typeof window.openServerPrintPreview === 'function') {
+          window.openServerPrintPreview(url, { title: 'Machine Setup & Parameter Sheet', size: 'a4', orientation: 'portrait' });
+        } else {
+          window.open(url, '_blank', 'width=1000,height=800');
+        }
       });
     }
 

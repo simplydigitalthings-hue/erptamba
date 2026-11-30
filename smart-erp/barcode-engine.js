@@ -278,17 +278,18 @@ async function generateLabelHtml(labelData, template = 'A4-24UP', copies = 24) {
     .no-print-toolbar {
       position: sticky;
       top: 0;
-      background: #1e293b;
+      background: #0f172a;
       color: #fff;
       padding: 10px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      border-bottom: 2px solid #0f4f42;
       box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
       z-index: 1000;
     }
     .toolbar-btn {
-      background: #2563eb;
+      background: #0f4f42;
       color: #fff;
       border: none;
       padding: 8px 16px;
@@ -297,7 +298,7 @@ async function generateLabelHtml(labelData, template = 'A4-24UP', copies = 24) {
       cursor: pointer;
       font-size: 13px;
     }
-    .toolbar-btn:hover { background: #1d4ed8; }
+    .toolbar-btn:hover { background: #136f5d; }
     .sheet-container {
       width: 198mm;
       min-height: 281mm;
@@ -401,7 +402,7 @@ async function generateLabelHtml(labelData, template = 'A4-24UP', copies = 24) {
   <div class="no-print-toolbar">
     <div><strong>A4 Sticker Sheet (24-Up: 3x8 Grid)</strong> &mdash; ${totalStickers} stickers for <code>${escapeXml(itemCode)}</code></div>
     <div>
-      <button class="toolbar-btn" onclick="window.print()">🖨️ Print Sheet</button>
+      <button class="toolbar-btn" onclick="window.print()">Print Sheet</button>
       <button class="toolbar-btn" style="background:#475569; margin-left:8px;" onclick="window.close()">Close</button>
     </div>
   </div>
@@ -524,7 +525,7 @@ async function generateLabelHtml(labelData, template = 'A4-24UP', copies = 24) {
   <div class="no-print-toolbar">
     <div><strong>Thermal Label (50mm x 25mm)</strong> &mdash; <code>${escapeXml(itemCode)}</code></div>
     <div>
-      <button class="toolbar-btn" onclick="window.print()">🖨️ Print Thermal</button>
+      <button class="toolbar-btn" onclick="window.print()">Print Thermal</button>
       <button class="toolbar-btn" style="background:#475569; margin-left:8px;" onclick="window.close()">Close</button>
     </div>
   </div>
@@ -719,7 +720,7 @@ async function generateLabelHtml(labelData, template = 'A4-24UP', copies = 24) {
   <div class="no-print-toolbar">
     <div><strong>Industrial Thermal Label (100mm x 50mm)</strong> &mdash; <code>${escapeXml(itemCode)}</code></div>
     <div>
-      <button class="toolbar-btn" onclick="window.print()">🖨️ Print Label</button>
+      <button class="toolbar-btn" onclick="window.print()">Print Label</button>
       <button class="toolbar-btn" style="background:#475569; margin-left:8px;" onclick="window.close()">Close</button>
     </div>
   </div>

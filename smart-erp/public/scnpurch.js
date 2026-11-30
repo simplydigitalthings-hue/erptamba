@@ -585,114 +585,79 @@
       alert("No Store Credit Note loaded to print.");
       return;
     }
+    const PK = window.PrintKit;
     const note = state.note;
-    let comp = { head: "SMART ENTERPRISES" };
+    let compRaw = { head: "Tamba ERP" };
     try {
       const resp = await fetch("/api/print-head");
       if (resp.ok) {
         const d = await resp.json();
-        if (d && d.head) comp = d;
+        if (d && d.head) compRaw = d;
       }
     } catch (e) {}
-
-    const headLines = String(comp.head || "SMART ENTERPRISES").split(/\r\n|\n|\r/).filter(Boolean);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+    const comp = PK.companyContext(compRaw);
 
     const rowsHtml = (state.lines || []).map((l, i) => `
       <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.itemCode || "")}</b><br><small>${escapeHtml(l.itemName || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${fmt2(l.qty)}</td>
-        <td style="border: 1px solid #777; padding: 4px;">${escapeHtml(l.remarks || "")}</td>
+        <td class="doc-center">${i + 1}</td>
+        <td>
+          <div class="doc-item-code">${PK.esc(l.itemCode || "")}</div>
+          <div class="doc-item-desc">${PK.esc(l.itemName || "")}</div>
+        </td>
+        <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
+        <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+        <td>${PK.esc(l.remarks || "")}</td>
       </tr>
     `).join("");
 
     const totalQty = (state.lines || []).reduce((acc, l) => acc + (Number(l.qty) || 0), 0);
 
     const docHtml = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 8px;">
-        <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-          <div style="font-size: 16px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-          <div style="font-size: 11px; line-height: 1.3; margin-top: 3px;">${compAddr}</div>
-          <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">STORE CREDIT NOTE (PURCHASE)</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Stores Credit Voucher", title: "STORE CREDIT NOTE (PURCHASE)", subtitle: `SCN #${note.scnPurchId}` })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("Vendor / Consignor", {
+            name: note.vendorName || cardVendor.textContent?.trim() || "-"
+          })}
+          ${PK.metaCard("Store Credit Metadata", [
+            ["SCN No.", note.scnPurchId, true],
+            ["SCN Date", PK.fmtDate(note.scnPurchDate || dtpDate.value)],
+            ["GRN Ref", note.purchId ? `${note.purchId}${note.grnDate ? " Dt " + PK.fmtDate(note.grnDate) : ""}` : ""],
+            ["Supplier DC / Inv", note.dcNo ? `${note.dcNo}${note.dcDate ? " Dt " + PK.fmtDate(note.dcDate) : ""}` : ""]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-              <b>Vendor:</b><br>
-              <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(note.vendorName || cardVendor.textContent || "")}</div>
-              ${note.dcNo ? `<div style="margin-top: 4px;"><b>Supplier DC / Inv:</b> ${escapeHtml(note.dcNo)} ${note.dcDate ? 'Dt: ' + escapeHtml(note.dcDate) : ''}</div>` : ""}
-            </td>
-            <td style="width: 50%; padding: 8px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="padding: 2px 0;"><b>SCN No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(note.scnPurchId)}</td></tr>
-                <tr><td style="padding: 2px 0;"><b>SCN Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.scnPurchDate || dtpDate.value || "")}</td></tr>
-                <tr><td style="padding: 2px 0;"><b>GRN Ref:</b></td><td style="padding: 2px 0;">${escapeHtml(note.purchId)} ${note.grnDate ? 'Dt: ' + escapeHtml(note.grnDate) : ''}</td></tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-              <th style="padding: 4px; border-right: 1px solid #777; width: 35px;">Sl</th>
-              <th style="padding: 4px; border-right: 1px solid #777;">Item Code / Description</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 50px; text-align: center;">UOM</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 80px; text-align: right;">Accepted Qty</th>
-              <th style="padding: 4px; width: 150px;">Remarks</th>
+            <tr>
+              <th class="doc-center" style="width:32px;">Sl</th>
+              <th>Item Code / Description</th>
+              <th class="doc-center" style="width:52px;">UOM</th>
+              <th class="doc-num" style="width:92px;">Accepted Qty</th>
+              <th style="width:160px;">Remarks</th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="5" style="text-align: center; padding: 10px;">No items in SCN</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="5" class="doc-center">No items in SCN</td></tr>`}
           </tbody>
           <tfoot>
-            <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-              <td colspan="3" style="padding: 6px; text-align: right; border-right: 1px solid #777;">Total Quantity Credited to Store:</td>
-              <td style="padding: 6px; text-align: right; color: #000080; border-right: 1px solid #777;">${fmt2(totalQty)}</td>
+            <tr>
+              <td colspan="3" class="doc-num">Total Quantity Credited to Store</td>
+              <td class="doc-num">${PK.fmtNum(totalQty, 2)}</td>
               <td></td>
             </tr>
           </tfoot>
         </table>
-
-        ${note.remarks ? `
-          <div style="border: 2px solid #000; border-top: none; padding: 6px; font-size: 10px;">
-            <b>Remarks:</b> ${escapeHtml(note.remarks)}
-          </div>
-        ` : ""}
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 33%; padding: 16px 8px; vertical-align: bottom;">
-              <div>Store Keeper</div>
-            </td>
-            <td style="width: 33%; padding: 16px 8px; text-align: center; vertical-align: bottom;">
-              <div>Received By</div>
-            </td>
-            <td style="width: 34%; padding: 16px 8px; text-align: right; vertical-align: bottom;">
-              <div style="font-weight: bold; margin-bottom: 30px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight: bold;">Authorised Signatory</div>
-            </td>
-          </tr>
-        </table>
+        ${note.remarks ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(note.remarks)}</div></div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Store Keeper", middleLabel: "Received By", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`SCN Purchase - ${note.scnPurchId}`, docHtml);
-    } else {
-      let root = document.getElementById("print-root");
-      if (!root) {
-        root = document.createElement("div");
-        root.id = "print-root";
-        document.body.appendChild(root);
-      }
-      root.innerHTML = docHtml;
-      window.print();
-    }
+    window.openPrintPreview({
+      title: `SCN Purchase - ${note.scnPurchId}`,
+      html: docHtml,
+      size: "a4",
+      orientation: "portrait"
+    });
   }
 
   btnPrint.addEventListener("click", () => {

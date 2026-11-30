@@ -6,6 +6,7 @@
  */
 
 const { generateQrCodeSvg, generateCode128Svg } = require('./barcode-engine');
+const printKit = require('./print-kit');
 
 function escapeHtml(text) {
   return String(text || '').replace(/[&<>"']/g, (m) => ({
@@ -360,17 +361,17 @@ async function deletePackingConsignment(pool, { factoryId, yearLabel, packingId 
 /**
  * Generates OEM 4" x 6" Thermal Carton Barcode Label HTML.
  */
-async function renderCartonLabelHtml(consignment, carton) {
+async function renderCartonLabelHtml(consignment, carton, company = {}) {
+  const compName = company.name || 'BHARANI BRASS INDUSTRIES';
+  const compSub = company.shortAddress || 'ISO 9001:2015 Precision Components';
   const ctnBarcode = carton.carton_barcode || `CTN-${consignment.packing_no}-B${String(carton.carton_no).padStart(2, '0')}`;
-  
-  // Barcode for carton tracking
+
   const barcodeSvg = generateCode128Svg(ctnBarcode, {
-    height: 38,
+    height: 36,
     moduleWidth: 1.5,
     fontSize: 10
   });
 
-  // 2D QR Code with compact OEM payload
   const qrPayload = JSON.stringify({
     box: carton.carton_no,
     of: consignment.total_cartons,
@@ -383,219 +384,175 @@ async function renderCartonLabelHtml(consignment, carton) {
     po: consignment.ref_doc_no
   });
 
-  const qrSvg = await generateQrCodeSvg(qrPayload, { width: 90, margin: 1 });
+  const qrSvg = await generateQrCodeSvg(qrPayload, { width: 88, margin: 1 });
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Carton Label - ${escapeHtml(ctnBarcode)}</title>
-<style>
-  @page {
-    size: 100mm 150mm;
-    margin: 4mm;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    color: #000;
-    background: #fff;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  .label-card {
-    width: 92mm;
-    height: 142mm;
-    border: 2px solid #000;
-    padding: 3mm;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .header {
-    border-bottom: 2px solid #000;
-    padding-bottom: 2mm;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .company-title {
-    font-size: 13pt;
-    font-weight: 900;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-  }
-  .box-badge {
-    background: #000;
-    color: #fff;
-    padding: 2mm 3mm;
-    font-size: 11pt;
-    font-weight: 800;
-    border-radius: 2px;
-    white-space: nowrap;
-  }
-  .part-block {
-    border-bottom: 1.5px solid #000;
-    padding: 2.5mm 0;
-  }
-  .part-label { font-size: 8pt; text-transform: uppercase; font-weight: 700; color: #444; }
-  .part-code { font-size: 17pt; font-weight: 900; font-family: monospace; }
-  .part-desc { font-size: 10pt; font-weight: 600; color: #222; }
+  const extraCss = `
+    .ctn-label-card {
+      width: 92mm;
+      height: 142mm;
+      border: 2px solid #000;
+      padding: 3mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #fff;
+      color: #000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    .ctn-header {
+      border-bottom: 2px solid #000;
+      padding-bottom: 2mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 2mm;
+    }
+    .ctn-comp { font-size: 11.5pt; font-weight: 900; letter-spacing: 0.4px; text-transform: uppercase; line-height: 1.1; }
+    .ctn-box-badge {
+      background: #000;
+      color: #fff;
+      padding: 1.5mm 3mm;
+      font-size: 10pt;
+      font-weight: 800;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+    .ctn-part-block { border-bottom: 1.5px solid #000; padding: 2mm 0; }
+    .ctn-part-label { font-size: 7.5pt; text-transform: uppercase; font-weight: 700; color: #334155; }
+    .ctn-part-code { font-size: 16pt; font-weight: 900; font-family: Consolas, monospace; }
+    .ctn-part-desc { font-size: 9.5pt; font-weight: 600; color: #0f172a; }
+    .ctn-qty-block {
+      border-bottom: 2px solid #000;
+      padding: 2mm 3mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f1f5f9;
+    }
+    .ctn-qty-val { font-size: 24pt; font-weight: 900; font-family: Consolas, monospace; }
+    .ctn-weights-grid {
+      border-bottom: 1.5px solid #000;
+      padding: 2mm 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2mm;
+      text-align: center;
+    }
+    .ctn-wt-cell { border: 1px solid #64748b; padding: 1.2mm; border-radius: 2px; }
+    .ctn-wt-lbl { font-size: 7pt; font-weight: 700; text-transform: uppercase; color: #475569; }
+    .ctn-wt-val { font-size: 11pt; font-weight: 800; font-family: Consolas, monospace; margin-top: 0.5mm; }
+    .ctn-trace-grid {
+      border-bottom: 1.5px solid #000;
+      padding: 2mm 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2mm;
+      font-size: 8pt;
+      line-height: 1.3;
+    }
+    .ctn-trace-grid b { font-family: Consolas, monospace; font-size: 8.5pt; }
+    .ctn-barcode-row {
+      padding-top: 2mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctn-footer-sub { font-size: 6.5pt; color: #475569; text-align: center; margin-top: 1mm; }
+  `;
 
-  .qty-block {
-    border-bottom: 2px solid #000;
-    padding: 3mm 0;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #f4f4f4;
-    padding: 2mm 3mm;
-  }
-  .qty-title { font-size: 9pt; font-weight: 800; text-transform: uppercase; }
-  .qty-val { font-size: 26pt; font-weight: 900; font-family: monospace; }
+  const bodyHtml = `
+    <div class="ctn-label-card">
+      <div class="ctn-header">
+        <div>
+          <div class="ctn-comp">${escapeHtml(compName)}</div>
+          <div style="font-size:7pt;color:#475569;">${escapeHtml(compSub.slice(0, 56))}</div>
+        </div>
+        <div class="ctn-box-badge">BOX ${carton.carton_no} OF ${consignment.total_cartons}</div>
+      </div>
 
-  .weights-grid {
-    border-bottom: 1.5px solid #000;
-    padding: 2mm 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 2mm;
-    text-align: center;
-  }
-  .weight-cell {
-    border: 1px solid #999;
-    padding: 1.5mm;
-    border-radius: 2px;
-  }
-  .wt-label { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; color: #555; }
-  .wt-val { font-size: 12pt; font-weight: 800; font-family: monospace; margin-top: 1mm; }
+      <div class="ctn-part-block">
+        <div class="ctn-part-label">Part / Item Identification</div>
+        <div class="ctn-part-code">${escapeHtml(consignment.part_code)}</div>
+        <div class="ctn-part-desc">${escapeHtml(consignment.part_name || 'Precision Brass Component')}</div>
+      </div>
 
-  .trace-grid {
-    border-bottom: 1.5px solid #000;
-    padding: 2mm 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2mm;
-    font-size: 8pt;
-  }
-  .trace-item { line-height: 1.3; }
-  .trace-item b { font-family: monospace; font-size: 9pt; }
+      <div class="ctn-qty-block">
+        <div>
+          <div style="font-size:9pt;font-weight:800;text-transform:uppercase;">Quantity (NOS)</div>
+          <div style="font-size:7.5pt;color:#475569;">Piece-Scale Verified</div>
+        </div>
+        <div class="ctn-qty-val">${carton.verified_qty || carton.calculated_qty} <span style="font-size:12pt;">PCS</span></div>
+      </div>
 
-  .barcode-section {
-    padding-top: 2mm;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .barcode-svg { max-width: 62mm; text-align: center; }
-  .qr-svg { width: 24mm; text-align: right; }
-  .footer-sub {
-    font-size: 6.5pt;
-    color: #555;
-    text-align: center;
-    margin-top: 1mm;
-  }
-</style>
-</head>
-<body onload="window.print()">
-<div class="label-card">
-  <!-- Header -->
-  <div class="header">
-    <div>
-      <div class="company-title">BHARANI BRASS INDUSTRIES</div>
-      <div style="font-size: 7pt; color: #444;">Jamnagar, Gujarat • ISO 9001:2015 Precision Components</div>
-    </div>
-    <div class="box-badge">
-      BOX ${carton.carton_no} OF ${consignment.total_cartons}
-    </div>
-  </div>
+      <div class="ctn-weights-grid">
+        <div class="ctn-wt-cell">
+          <div class="ctn-wt-lbl">Net Wt</div>
+          <div class="ctn-wt-val">${Number(carton.net_weight_kg).toFixed(3)} KG</div>
+        </div>
+        <div class="ctn-wt-cell">
+          <div class="ctn-wt-lbl">Tare Wt</div>
+          <div class="ctn-wt-val">${Number(carton.tare_weight_kg).toFixed(3)} KG</div>
+        </div>
+        <div class="ctn-wt-cell">
+          <div class="ctn-wt-lbl">Gross Wt</div>
+          <div class="ctn-wt-val">${Number(carton.gross_weight_kg).toFixed(3)} KG</div>
+        </div>
+      </div>
 
-  <!-- Part Details -->
-  <div class="part-block">
-    <div class="part-label">Part / Item Identification</div>
-    <div class="part-code">${escapeHtml(consignment.part_code)}</div>
-    <div class="part-desc">${escapeHtml(consignment.part_name || 'Precision Brass Turned Component')}</div>
-  </div>
+      <div class="ctn-trace-grid">
+        <div>
+          <div>Ref Doc / PO #:</div>
+          <b>${escapeHtml(consignment.ref_doc_no || '-')}</b>
+        </div>
+        <div>
+          <div>Customer:</div>
+          <b>${escapeHtml(consignment.customer_name || 'OEM Client')}</b>
+        </div>
+        <div>
+          <div>Raw Melt / Heat #:</div>
+          <b style="color:#7f1d1d;">${escapeHtml(consignment.heat_no || '-')}</b>
+        </div>
+        <div>
+          <div>Batch / Lot #:</div>
+          <b style="color:#064e3b;">${escapeHtml(consignment.batch_no || '-')}</b>
+        </div>
+      </div>
 
-  <!-- Big Quantity Box -->
-  <div class="qty-block">
-    <div>
-      <div class="qty-title">Quantity (NOS)</div>
-      <div style="font-size: 7.5pt; color: #555;">Piece-Scale Verified</div>
-    </div>
-    <div class="qty-val">${carton.verified_qty || carton.calculated_qty} <span style="font-size: 13pt;">PCS</span></div>
-  </div>
+      <div class="ctn-barcode-row">
+        <div style="max-width:62mm;text-align:center;">${barcodeSvg}</div>
+        <div style="width:24mm;text-align:right;">${qrSvg}</div>
+      </div>
 
-  <!-- Weights Breakdown -->
-  <div class="weights-grid">
-    <div class="weight-cell">
-      <div class="wt-label">Net Wt</div>
-      <div class="wt-val">${Number(carton.net_weight_kg).toFixed(3)} <span style="font-size: 8pt;">KG</span></div>
+      <div class="ctn-footer-sub">
+        Packer: ${escapeHtml(consignment.packer_name || '-')} · Date: ${consignment.packing_date || new Date().toISOString().slice(0, 10)} · APW: ${Number(consignment.apw_grams || 0).toFixed(3)}g/pc
+      </div>
     </div>
-    <div class="weight-cell">
-      <div class="wt-label">Tare Wt</div>
-      <div class="wt-val">${Number(carton.tare_weight_kg).toFixed(3)} <span style="font-size: 8pt;">KG</span></div>
-    </div>
-    <div class="weight-cell">
-      <div class="wt-label">Gross Wt</div>
-      <div class="wt-val">${Number(carton.gross_weight_kg).toFixed(3)} <span style="font-size: 8pt;">KG</span></div>
-    </div>
-  </div>
+  `;
 
-  <!-- Traceability Lineage -->
-  <div class="trace-grid">
-    <div class="trace-item">
-      <div>Ref Doc / PO #:</div>
-      <b>${escapeHtml(consignment.ref_doc_no || 'WO-2026-310')}</b>
-    </div>
-    <div class="trace-item">
-      <div>Customer:</div>
-      <b>${escapeHtml(consignment.customer_name || 'OEM Client')}</b>
-    </div>
-    <div class="trace-item">
-      <div>Raw Melt / Heat #:</div>
-      <b style="color: #600;">${escapeHtml(consignment.heat_no || 'HT-BRASS-704')}</b>
-    </div>
-    <div class="trace-item">
-      <div>Batch / Lot #:</div>
-      <b style="color: #040;">${escapeHtml(consignment.batch_no || 'BT-2026-421')}</b>
-    </div>
-  </div>
-
-  <!-- Barcode & QR Code Footer -->
-  <div class="barcode-section">
-    <div class="barcode-svg">
-      ${barcodeSvg}
-    </div>
-    <div class="qr-svg">
-      ${qrSvg}
-    </div>
-  </div>
-
-  <div class="footer-sub">
-    Packer: ${escapeHtml(consignment.packer_name)} • Packing Date: ${consignment.packing_date || new Date().toISOString().slice(0,10)} • APW: ${Number(consignment.apw_grams).toFixed(3)}g/pc
-  </div>
-</div>
-</body>
-</html>`;
+  return printKit.wrapStandaloneHtml({
+    title: `Carton Label - ${ctnBarcode}`,
+    bodyHtml,
+    size: '100mm 150mm',
+    margin: '4mm',
+    isThermal: true,
+    extraCss
+  });
 }
 
 /**
  * Generates Consolidated A4 Master Packing List HTML.
  */
-async function renderMasterPackingListHtml(consignment, cartons = []) {
-  const ctnRows = cartons.map((c, i) => `
-    <tr style="border-bottom: 1px solid #cbd5e1; ${i % 2 === 1 ? 'background: #f8fafc;' : ''}">
-      <td style="padding: 8px 10px; font-weight: bold; text-align: center;">${c.carton_no}</td>
-      <td style="padding: 8px 10px; font-family: monospace; font-weight: 600;">${escapeHtml(c.carton_barcode)}</td>
-      <td style="padding: 8px 10px; color: #475569;">${escapeHtml(c.box_type || '5-Ply Box')}</td>
-      <td style="padding: 8px 10px; text-align: right; font-family: monospace;">${Number(c.gross_weight_kg).toFixed(3)}</td>
-      <td style="padding: 8px 10px; text-align: right; font-family: monospace;">${Number(c.tare_weight_kg).toFixed(3)}</td>
-      <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: bold; color: #0f172a;">${Number(c.net_weight_kg).toFixed(3)}</td>
-      <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 800; font-size: 13px; color: #1c625a;">${c.verified_qty || c.calculated_qty}</td>
-      <td style="padding: 8px 10px; text-align: center;"><span style="background: #d1fae5; color: #065f46; font-size: 10px; padding: 2px 6px; border-radius: 3px; font-weight: bold;">VERIFIED</span></td>
+async function renderMasterPackingListHtml(consignment, cartons = [], company = {}) {
+  const ctnRows = cartons.map((c) => `
+    <tr>
+      <td class="doc-num" style="text-align:center;font-weight:700;">${c.carton_no}</td>
+      <td style="font-family:Consolas,monospace;font-weight:600;">${escapeHtml(c.carton_barcode)}</td>
+      <td>${escapeHtml(c.box_type || '5-Ply Box')}</td>
+      <td class="doc-num">${Number(c.gross_weight_kg).toFixed(3)}</td>
+      <td class="doc-num">${Number(c.tare_weight_kg).toFixed(3)}</td>
+      <td class="doc-num" style="font-weight:700;">${Number(c.net_weight_kg).toFixed(3)}</td>
+      <td class="doc-num" style="font-weight:800;color:#0f4f42;">${c.verified_qty || c.calculated_qty}</td>
+      <td style="text-align:center;"><span style="background:#dcfce7;color:#166534;font-size:8.5px;padding:1px 6px;border-radius:999px;font-weight:700;">VERIFIED</span></td>
     </tr>
   `).join('');
 
@@ -610,173 +567,124 @@ async function renderMasterPackingListHtml(consignment, cartons = []) {
     batch: consignment.batch_no
   });
 
-  const qrSvg = await generateQrCodeSvg(qrPayload, { width: 95, margin: 1 });
-  const pkgBarcode = generateCode128Svg(consignment.packing_no, { height: 32, moduleWidth: 1.4, fontSize: 9 });
+  const qrSvg = await generateQrCodeSvg(qrPayload, { width: 84, margin: 1 });
+  const pkgBarcode = generateCode128Svg(consignment.packing_no, { height: 28, moduleWidth: 1.3, fontSize: 9 });
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Packing List - ${escapeHtml(consignment.packing_no)}</title>
-<style>
-  @page { size: A4 portrait; margin: 12mm 15mm; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    color: #1e293b; font-size: 11.5px; line-height: 1.4;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact;
-  }
-  .container { max-width: 210mm; margin: 0 auto; }
-  .header-table { width: 100%; border-bottom: 2.5px solid #1c625a; padding-bottom: 12px; margin-bottom: 12px; }
-  .meta-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-    background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 6px;
-    padding: 12px 16px; margin-bottom: 16px;
-  }
-  .meta-line { margin-bottom: 4px; }
-  .meta-line span { color: #64748b; font-weight: 600; width: 130px; display: inline-block; }
-  .meta-line b { color: #0f172a; }
-  .grid-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-  .grid-table th {
-    background: #1c625a; color: #fff; padding: 8px 10px;
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;
-  }
-  .summary-cards {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
-    margin-bottom: 20px;
-  }
-  .scard {
-    background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px;
-    padding: 10px; text-align: center;
-  }
-  .scard-lbl { font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700; }
-  .scard-val { font-size: 16px; font-weight: 900; font-family: monospace; color: #0f172a; margin-top: 4px; }
-  .signatures {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;
-    margin-top: 40px; padding-top: 20px; border-top: 1px dashed #cbd5e1;
-    text-align: center;
-  }
-  .sig-line { border-top: 1px solid #0f172a; margin-top: 45px; padding-top: 4px; font-weight: bold; }
-</style>
-</head>
-<body onload="window.print()">
-<div class="container">
-  <!-- Title & Company Header -->
-  <table class="header-table">
-    <tr>
-      <td style="vertical-align: top;">
-        <h1 style="margin: 0; font-size: 20px; color: #1c625a; text-transform: uppercase; letter-spacing: 0.5px;">BHARANI BRASS INDUSTRIES</h1>
-        <p style="margin: 2px 0 0; color: #475569; font-size: 11px;">
-          Plot No. 34/B, GIDC Phase-II, Dared, Jamnagar - 361004, Gujarat, India<br>
-          GSTIN: 24AABCB1234F1Z5 • Email: dispatch@bharanibrassind.com
-        </p>
-      </td>
-      <td style="text-align: right; vertical-align: top; width: 180px;">
-        <div style="font-size: 16px; font-weight: 900; color: #0f172a;">MASTER PACKING LIST</div>
-        <div style="font-size: 12px; font-family: monospace; font-weight: bold; color: #1c625a; margin-top: 2px;">${escapeHtml(consignment.packing_no)}</div>
-        <div style="margin-top: 4px;">${pkgBarcode}</div>
-      </td>
-    </tr>
-  </table>
+  const bodyHtml = `
+    <div class="doc-sheet">
+      ${printKit.renderMasthead(company, {
+        kicker: 'DISPATCH & LOGISTICS',
+        title: 'MASTER PACKING LIST',
+        subtitle: consignment.packing_no
+      })}
 
-  <!-- Meta Data -->
-  <div class="meta-grid">
-    <div>
-      <div class="meta-line"><span>Customer Name:</span> <b>${escapeHtml(consignment.customer_name || 'OEM Customer')}</b></div>
-      <div class="meta-line"><span>Reference Doc / PO:</span> <b>${escapeHtml(consignment.ref_doc_no || 'WO-2026-310')}</b> (${escapeHtml(consignment.ref_doc_type || 'DC')})</div>
-      <div class="meta-line"><span>Part Code:</span> <b style="font-family: monospace; color: #003366;">${escapeHtml(consignment.part_code)}</b></div>
-      <div class="meta-line"><span>Part Description:</span> <b>${escapeHtml(consignment.part_name || 'Precision Brass Turned Component')}</b></div>
-    </div>
-    <div>
-      <div class="meta-line"><span>Packing Date:</span> <b>${consignment.packing_date || new Date().toISOString().slice(0,10)}</b></div>
-      <div class="meta-line"><span>Raw Melt / Heat #:</span> <b style="font-family: monospace; color: #800000;">${escapeHtml(consignment.heat_no || 'HT-BRASS-704')}</b></div>
-      <div class="meta-line"><span>Batch / Lot #:</span> <b style="font-family: monospace; color: #004d40;">${escapeHtml(consignment.batch_no || 'BT-2026-421')}</b></div>
-      <div class="meta-line"><span>Avg Piece Wt (APW):</span> <b>${Number(consignment.apw_grams).toFixed(3)} grams/piece</b></div>
-    </div>
-  </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:10px;">
+        <div>
+          <span style="font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;">Packing Slip Serial</span>
+          <div style="font-size:13px;font-weight:800;color:#0f4f42;font-family:Consolas,monospace;">${escapeHtml(consignment.packing_no)}</div>
+        </div>
+        <div>${pkgBarcode}</div>
+      </div>
 
-  <!-- Summary KPI Cards -->
-  <div class="summary-cards">
-    <div class="scard">
-      <div class="scard-lbl">Total Cartons</div>
-      <div class="scard-val">${consignment.total_cartons} Boxes</div>
-    </div>
-    <div class="scard">
-      <div class="scard-lbl">Total Quantity</div>
-      <div class="scard-val" style="color: #1c625a;">${consignment.total_qty_pieces} NOS</div>
-    </div>
-    <div class="scard">
-      <div class="scard-lbl">Total Net Weight</div>
-      <div class="scard-val">${Number(consignment.total_net_weight_kg).toFixed(3)} KG</div>
-    </div>
-    <div class="scard">
-      <div class="scard-lbl">Total Gross Weight</div>
-      <div class="scard-val">${Number(consignment.total_gross_weight_kg).toFixed(3)} KG</div>
-    </div>
-  </div>
+      <div class="doc-meta-grid">
+        <div class="doc-card doc-card--tinted">
+          <div class="doc-card-label">Consignee &amp; Part Details</div>
+          <table class="doc-kv-table">
+            ${printKit.renderKvRows([
+              ['Customer Name', consignment.customer_name || 'OEM Customer', true],
+              ['Ref Doc / PO', `${consignment.ref_doc_no || '-'} (${consignment.ref_doc_type || 'DC'})`],
+              ['Part Code', consignment.part_code || '-', true],
+              ['Description', consignment.part_name || 'Precision Brass Component']
+            ])}
+          </table>
+        </div>
+        <div class="doc-card">
+          <div class="doc-card-label">Batch Pedigree &amp; Calibration</div>
+          <table class="doc-kv-table">
+            ${printKit.renderKvRows([
+              ['Packing Date', printKit.fmtDate(consignment.packing_date || new Date().toISOString().slice(0, 10))],
+              ['Melt / Heat #', consignment.heat_no || '-', true],
+              ['Batch / Lot #', consignment.batch_no || '-', true],
+              ['Avg Piece Wt (APW)', `${Number(consignment.apw_grams || 0).toFixed(3)} g/pc`]
+            ])}
+          </table>
+        </div>
+      </div>
 
-  <!-- Itemized Carton Breakdown -->
-  <table class="grid-table">
-    <thead>
-      <tr>
-        <th style="width: 50px; text-align: center;">Box #</th>
-        <th>Carton Barcode Serial</th>
-        <th>Box Type</th>
-        <th style="text-align: right; width: 85px;">Gross (KG)</th>
-        <th style="text-align: right; width: 85px;">Tare (KG)</th>
-        <th style="text-align: right; width: 85px;">Net (KG)</th>
-        <th style="text-align: right; width: 95px;">Pieces (NOS)</th>
-        <th style="text-align: center; width: 80px;">Status</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${ctnRows}
-    </tbody>
-    <tfoot>
-      <tr style="background: #e2e8f0; font-weight: 900; border-top: 2px solid #0f172a;">
-        <td colspan="3" style="padding: 8px 10px; text-align: right; text-transform: uppercase;">Consignment Grand Totals:</td>
-        <td style="padding: 8px 10px; text-align: right; font-family: monospace;">${Number(consignment.total_gross_weight_kg).toFixed(3)}</td>
-        <td style="padding: 8px 10px; text-align: right; font-family: monospace;">${Number(consignment.total_tare_weight_kg).toFixed(3)}</td>
-        <td style="padding: 8px 10px; text-align: right; font-family: monospace;">${Number(consignment.total_net_weight_kg).toFixed(3)}</td>
-        <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-size: 13px; color: #1c625a;">${consignment.total_qty_pieces}</td>
-        <td style="padding: 8px 10px; text-align: center;">PASSED</td>
-      </tr>
-    </tfoot>
-  </table>
+      <div class="doc-avoid-break" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">
+        <div class="doc-card">
+          <div class="doc-card-label">Total Cartons</div>
+          <div style="font-size:15px;font-weight:800;color:#0f172a;font-family:Consolas,monospace;">${consignment.total_cartons} Boxes</div>
+        </div>
+        <div class="doc-card doc-card--tinted">
+          <div class="doc-card-label">Total Quantity</div>
+          <div style="font-size:15px;font-weight:800;color:#0f4f42;font-family:Consolas,monospace;">${consignment.total_qty_pieces} NOS</div>
+        </div>
+        <div class="doc-card">
+          <div class="doc-card-label">Total Net Wt</div>
+          <div style="font-size:15px;font-weight:800;color:#0f172a;font-family:Consolas,monospace;">${Number(consignment.total_net_weight_kg).toFixed(3)} KG</div>
+        </div>
+        <div class="doc-card">
+          <div class="doc-card-label">Total Gross Wt</div>
+          <div style="font-size:15px;font-weight:800;color:#0f172a;font-family:Consolas,monospace;">${Number(consignment.total_gross_weight_kg).toFixed(3)} KG</div>
+        </div>
+      </div>
 
-  <!-- Bottom QR & Remarks -->
-  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 10px;">
-    <div style="flex: 1; border: 1px solid #e2e8f0; border-radius: 4px; padding: 10px; background: #fff;">
-      <b style="color: #475569; font-size: 10px; text-transform: uppercase;">Quality &amp; Packing Certification Notes:</b>
-      <p style="margin: 4px 0 0; font-size: 11px; color: #334155;">
-        ${escapeHtml(consignment.remarks || 'Electronic piece-counting scale calibrated. Corrugated 5-ply cartons strapped and protected with moisture-barrier VCI polybag liner for precision brass components.')}
-      </p>
-    </div>
-    <div style="text-align: center; padding: 4px; border: 1px solid #e2e8f0; border-radius: 4px;">
-      ${qrSvg}
-      <div style="font-size: 8px; font-weight: bold; color: #64748b;">Scan Consignment QR</div>
-    </div>
-  </div>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width:45px;text-align:center;">Box #</th>
+            <th>Carton Barcode Serial</th>
+            <th>Box Type</th>
+            <th class="doc-num" style="width:76px;">Gross (KG)</th>
+            <th class="doc-num" style="width:70px;">Tare (KG)</th>
+            <th class="doc-num" style="width:76px;">Net (KG)</th>
+            <th class="doc-num" style="width:82px;">Pieces (NOS)</th>
+            <th style="width:72px;text-align:center;">Status</th>
+          </tr>
+        </thead>
+        <tbody>${ctnRows || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No cartons recorded.</td></tr>'}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3" style="text-align:right;text-transform:uppercase;">Consignment Grand Totals</td>
+            <td class="doc-num">${Number(consignment.total_gross_weight_kg).toFixed(3)}</td>
+            <td class="doc-num">${Number(consignment.total_tare_weight_kg).toFixed(3)}</td>
+            <td class="doc-num">${Number(consignment.total_net_weight_kg).toFixed(3)}</td>
+            <td class="doc-num" style="color:#0f4f42;">${consignment.total_qty_pieces}</td>
+            <td style="text-align:center;">PASSED</td>
+          </tr>
+        </tfoot>
+      </table>
 
-  <!-- Signatures -->
-  <div class="signatures">
-    <div>
-      <div style="font-size: 10px; color: #64748b;">Packed &amp; Weighed By</div>
-      <div class="sig-line">${escapeHtml(consignment.packer_name || 'Packing Scale Operator')}</div>
+      <div class="doc-avoid-break" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:8px;">
+        <div class="doc-card" style="flex:1;">
+          <div class="doc-card-label">Quality &amp; Packing Certification Notes</div>
+          <div style="font-size:9.5px;color:#334155;">
+            ${escapeHtml(consignment.remarks || 'Electronic piece-counting scale calibrated. Corrugated 5-ply cartons strapped and protected with moisture-barrier VCI polybag liner for precision brass components.')}
+          </div>
+        </div>
+        <div class="doc-card" style="text-align:center;padding:6px;">
+          ${qrSvg}
+          <div style="font-size:8px;font-weight:700;color:#64748b;margin-top:2px;">Scan Consignment QR</div>
+        </div>
+      </div>
+
+      ${printKit.renderSignatures(company, {
+        leftLabel: `Packed By (${consignment.packer_name || 'Scale Operator'})`,
+        middleLabel: 'QA Lead / Shift Inspector',
+        rightLabel: 'Dispatch Authorised Signatory',
+        footerNote: `Master Packing List ${consignment.packing_no}`
+      })}
     </div>
-    <div>
-      <div style="font-size: 10px; color: #64748b;">Quality Verification (QA)</div>
-      <div class="sig-line">QA Lead / Shift Inspector</div>
-    </div>
-    <div>
-      <div style="font-size: 10px; color: #64748b;">Customer Goods Receiving Gate</div>
-      <div class="sig-line">Receiver Signature &amp; Stamp</div>
-    </div>
-  </div>
-</div>
-</body>
-</html>`;
+  `;
+
+  return printKit.wrapStandaloneHtml({
+    title: `Packing List - ${consignment.packing_no}`,
+    bodyHtml,
+    size: 'A4',
+    orientation: 'portrait',
+    margin: '10mm 11mm'
+  });
 }
 
 module.exports = {

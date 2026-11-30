@@ -541,7 +541,12 @@
       return;
     }
     const param = id > 0 ? `id=${id}` : `insNo=${encodeURIComponent(insNo)}`;
-    window.open(`/api/print?type=inspection-random&${param}`, "_blank");
+    const url = `/api/print?type=inspection-random&${param}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Random Inspection Report", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function initEvents() {

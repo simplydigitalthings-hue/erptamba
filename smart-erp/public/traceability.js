@@ -262,117 +262,93 @@
     `;
   }
 
-  function printTraceabilityDossier() {
+  async function printTraceabilityDossier() {
     if (!currentTraceData) return;
+    const PK = window.PrintKit;
+    let compRaw = { head: "Tamba ERP Operating Factory" };
+    try {
+      const resp = await fetch("/api/print-head");
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.head) compRaw = d;
+      }
+    } catch (e) {}
+    const comp = PK.companyContext(compRaw);
 
     const data = currentTraceData;
-    const isBackward = data.direction === "backward";
     const title = `EN 10204 3.1 Inspection Dossier - ${data.heatNo}`;
 
     const dossierHtml = `
-      <div style="font-family: var(--font-sans, 'Inter', -apple-system, sans-serif); color: #000; font-size: 12px; line-height: 1.4;">
-        <!-- Company Header -->
-        <div style="border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start;">
-          <div>
-            <h2 style="margin: 0; font-family: var(--font-heading, sans-serif); font-size: 18px; color: #003366; text-transform: uppercase;">Tamba ERP Operating Factory</h2>
-            <div style="font-size: 11px; color: #333;">Precision Machined Components &amp; Industrial Valve Manufacturing</div>
-            <div style="font-size: 10px; color: #555;">Factory Industrial Area, Gujarat, India</div>
-          </div>
-          <div style="text-align: right;">
-            <div style="font-weight: bold; font-size: 13px; color: #800000; border: 1px solid #800000; padding: 4px 8px; border-radius: 3px;">EN 10204 Type 3.1 Inspection Certificate</div>
-            <div style="font-size: 10px; margin-top: 4px; color: #555;">Date of Issue: ${new Date().toLocaleDateString("en-IN")}</div>
-          </div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "EN 10204 Type 3.1 Compliance", title: "INSPECTION & TRACEABILITY DOSSIER", subtitle: `Heat / Melt #${data.heatNo}` })}
+        <div class="doc-meta-grid">
+          ${PK.metaCard("Heat & Material Genealogy", [
+            ["Raw Melt / Heat No.", data.heatNo, true],
+            ["Production Batch No.", data.batchNo],
+            ["Mill Test Cert (MTC)", data.mtcNo],
+            ["Specification", "IS 319 Gr. 1 Extruded Brass Rod"]
+          ])}
+          ${PK.metaCard("Certification Metadata", [
+            ["Dossier Standard", "EN 10204 Type 3.1"],
+            ["Date of Issue", new Date().toLocaleDateString("en-IN")],
+            ["Traceability Mode", String(data.direction || "backward").toUpperCase()],
+            ["Compliance Status", "VERIFIED PASS"]
+          ])}
         </div>
-
-        <!-- Material Genealogy Summary -->
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px; border: 1px solid #999;">
-          <tr style="background: #f0f4f8;">
-            <td style="padding: 6px; font-weight: bold; width: 25%; border: 1px solid #ccc;">Raw Melt / Heat No:</td>
-            <td style="padding: 6px; font-weight: bold; color: #000080; border: 1px solid #ccc;">${esc(data.heatNo)}</td>
-            <td style="padding: 6px; font-weight: bold; width: 25%; border: 1px solid #ccc;">Production Batch No:</td>
-            <td style="padding: 6px; font-weight: bold; border: 1px solid #ccc;">${esc(data.batchNo)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px; font-weight: bold; border: 1px solid #ccc;">Mill Test Cert (MTC) No:</td>
-            <td style="padding: 6px; color: #006600; font-weight: bold; border: 1px solid #ccc;">${esc(data.mtcNo)}</td>
-            <td style="padding: 6px; font-weight: bold; border: 1px solid #ccc;">Material Specification:</td>
-            <td style="padding: 6px; border: 1px solid #ccc;">IS 319 Gr. 1 Extruded Brass Rod</td>
-          </tr>
-        </table>
-
-        <!-- Step Breakdown Table -->
-        <h4 style="margin: 10px 0 4px 0; font-size: 12px; color: #003366; text-transform: uppercase;">Material Traceability Audit Trail</h4>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 10.5px; border: 1px solid #999;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e4edf5; border-bottom: 2px solid #7a98af;">
-              <th style="padding: 6px; text-align: left; border: 1px solid #ccc;">Stage</th>
-              <th style="padding: 6px; text-align: left; border: 1px solid #ccc;">Reference Document</th>
-              <th style="padding: 6px; text-align: left; border: 1px solid #ccc;">Party / Work Center</th>
-              <th style="padding: 6px; text-align: right; border: 1px solid #ccc;">Quantity</th>
-              <th style="padding: 6px; text-align: left; border: 1px solid #ccc;">Quality Disposition</th>
+            <tr>
+              <th style="width:155px;">Manufacturing Stage</th>
+              <th style="width:135px;">Reference Document</th>
+              <th>Party / Work Center</th>
+              <th class="doc-num" style="width:82px;">Quantity</th>
+              <th style="width:140px;">Quality Disposition</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td style="padding: 6px; font-weight: bold; border: 1px solid #ccc;">1. Inward Foundry Receipt</td>
-              <td style="padding: 6px; border: 1px solid #ccc;">GRN-8 / PO-2026-501</td>
-              <td style="padding: 6px; border: 1px solid #ccc;">Grey Industries (GSTIN: 29AABCV4321C1Z4)</td>
-              <td style="padding: 6px; text-align: right; border: 1px solid #ccc;">150 KG</td>
-              <td style="padding: 6px; color: #006600; font-weight: bold; border: 1px solid #ccc;">Accepted (EN 10204 3.1)</td>
+              <td><strong>1. Inward Foundry Receipt</strong></td>
+              <td>GRN-8 / PO-2026-501</td>
+              <td>Grey Industries (GSTIN: 29AABCV4321C1Z4)</td>
+              <td class="doc-num">150 KG</td>
+              <td><span class="doc-pill doc-pill--pass">Accepted (EN 10204 3.1)</span></td>
             </tr>
             <tr>
-              <td style="padding: 6px; font-weight: bold; border: 1px solid #ccc;">2. CNC Precision Machining</td>
-              <td style="padding: 6px; border: 1px solid #ccc;">WO-2026-092 / RC-${esc(data.batchNo)}</td>
-              <td style="padding: 6px; border: 1px solid #ccc;">HAAS CNC Turning &amp; Boring Cell</td>
-              <td style="padding: 6px; text-align: right; border: 1px solid #ccc;">450 NOS</td>
-              <td style="padding: 6px; color: #006600; font-weight: bold; border: 1px solid #ccc;">100% Dimensions OK</td>
+              <td><strong>2. CNC Precision Machining</strong></td>
+              <td>WO-2026-092 / RC-${PK.esc(data.batchNo)}</td>
+              <td>HAAS CNC Turning &amp; Boring Cell</td>
+              <td class="doc-num">450 NOS</td>
+              <td><span class="doc-pill doc-pill--pass">100% Dimensions OK</span></td>
             </tr>
             <tr>
-              <td style="padding: 6px; font-weight: bold; border: 1px solid #ccc;">3. Customer Dispatches</td>
-              <td style="padding: 6px; border: 1px solid #ccc;">Tax Inv 7047 / DC-4</td>
-              <td style="padding: 6px; border: 1px solid #ccc;">Karan (GSTIN: 29AABCC5678A1Z2)</td>
-              <td style="padding: 6px; text-align: right; border: 1px solid #ccc;">15000 NOS</td>
-              <td style="padding: 6px; color: #006600; font-weight: bold; border: 1px solid #ccc;">Dispatched with COA</td>
+              <td><strong>3. Customer Dispatches</strong></td>
+              <td>Tax Inv 7047 / DC-4</td>
+              <td>Karan (GSTIN: 29AABCC5678A1Z2)</td>
+              <td class="doc-num">15,000 NOS</td>
+              <td><span class="doc-pill doc-pill--pass">Dispatched with COA</span></td>
             </tr>
           </tbody>
         </table>
-
-        <!-- Chemical & Mechanical Properties Box -->
-        <div style="border: 1px solid #7a98af; border-radius: 4px; padding: 10px; margin-bottom: 20px; background: #fafafa;">
-          <h4 style="margin: 0 0 6px 0; font-size: 11px; color: #003366;">Mill Test Laboratory Analysis (EN 10204 Type 3.1)</h4>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 10.5px;">
-            <div>
-              <b>Chemical Composition (%):</b><br>
-              <code style="font-size: 11px; background: #eee; padding: 2px 4px; border-radius: 2px;">Cu: 58.4%, Zn: 39.1%, Pb: 2.1%, Fe: 0.32%</code>
-            </div>
-            <div>
-              <b>Mechanical Test Results:</b><br>
-              Tensile Strength: <b>445 MPa</b> | Hardness: <b>128 BHN</b> | Elongation: <b>22%</b>
-            </div>
+        <div class="doc-bank-terms-grid">
+          <div class="doc-card doc-card--tinted">
+            <div class="doc-card-label">Chemical Composition (%)</div>
+            <div class="doc-mono" style="font-size:8.6pt;">Cu: 58.4% | Zn: 39.1% | Pb: 2.1% | Fe: 0.32%</div>
+          </div>
+          <div class="doc-card doc-card--tinted">
+            <div class="doc-card-label">Mechanical Properties (EN 10204 3.1)</div>
+            <div style="font-size:8.6pt;">Tensile Strength: <strong>445 MPa</strong> | Hardness: <strong>128 BHN</strong> | Elongation: <strong>22%</strong></div>
           </div>
         </div>
-
-        <!-- Authorized Signature & Seal -->
-        <div style="margin-top: 30px; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 20px;">
-          <div style="text-align: center;">
-            <div style="border-top: 1px solid #333; width: 180px; padding-top: 4px; font-size: 11px;">Prepared By<br>Stores &amp; Quality Control</div>
-          </div>
-          <div style="text-align: center;">
-            <div style="border-top: 1px solid #333; width: 180px; padding-top: 4px; font-size: 11px; font-weight: bold;">Authorized QA Manager<br>Quality Assurance Department</div>
-          </div>
-        </div>
-
-        <div style="margin-top: 24px; text-align: center; font-size: 9px; color: #777; border-top: 1px dashed #ccc; padding-top: 6px;">
-          Tamba ERP developed by simplydigitalthings.com
-        </div>
+        ${PK.signatures(comp, { leftLabel: "Prepared By (Stores & QC)", rightLabel: "Authorized QA Manager" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(title, dossierHtml);
-    } else {
-      alert("Print preview system not loaded.");
-    }
+    window.openPrintPreview({
+      title,
+      html: dossierHtml,
+      size: "a4",
+      orientation: "portrait"
+    });
   }
 
   // Event Listeners

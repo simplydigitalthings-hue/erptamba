@@ -448,7 +448,12 @@
       showToast("Please select an employee first.", "error");
       return;
     }
-    window.open(`/api/print?type=staff-loan&staffId=${state.currentStaffId}`, "_blank");
+    const url = `/api/print?type=staff-loan&staffId=${state.currentStaffId}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Staff Loan Statement", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function openStaffLoan() {

@@ -302,7 +302,12 @@
       await showInfo("You should save the Record First in order to take print...");
       return;
     }
-    window.open(`/api/print?type=schd&id=${encodeURIComponent(idBox.value)}`, "_blank");
+    const url = `/api/print?type=schd&id=${encodeURIComponent(idBox.value)}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Production Schedule", size: "a4", orientation: "landscape" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
   document.querySelector("#schd-first").addEventListener("click", () => { move("first"); });
   document.querySelector("#schd-prev").addEventListener("click", () => { move("prev"); });

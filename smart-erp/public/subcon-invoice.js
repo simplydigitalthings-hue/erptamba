@@ -536,7 +536,12 @@
       alert("Please load an Invoice first.");
       return;
     }
-    window.open(`/api/print?type=subcon-invoice&invNo=${encodeURIComponent(invNo)}&suppId=${suppId}`, "_blank");
+    const url = `/api/print?type=subcon-invoice&invNo=${encodeURIComponent(invNo)}&suppId=${suppId}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: `Subcontract Invoice #${invNo}`, size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function handleSearch() {

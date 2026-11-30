@@ -376,7 +376,12 @@
     const btnPrint = document.getElementById("btn-print-traveler");
     if (btnPrint) {
       btnPrint.addEventListener("click", () => {
-        window.open(`/api/print?type=traveler&id=${traveler.traveler_id}`, "_blank");
+        const url = `/api/print?type=traveler&id=${traveler.traveler_id}`;
+        if (typeof window.openServerPrintPreview === "function") {
+          window.openServerPrintPreview(url, { title: "Digital Route Card / Shop Traveler", size: "a4", orientation: "portrait" });
+        } else {
+          window.open(url, "_blank");
+        }
       });
     }
 

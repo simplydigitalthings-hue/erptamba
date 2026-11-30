@@ -118,7 +118,12 @@
       return;
     }
     const qty = requiredQty() || 1;
-    window.open(`/api/print?type=assm-req&id=${encodeURIComponent(shown.id)}&qty=${encodeURIComponent(qty)}`, "_blank");
+    const url = `/api/print?type=assm-req&id=${encodeURIComponent(shown.id)}&qty=${encodeURIComponent(qty)}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Assembly Material Requirement", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
 
   document.querySelector("#assm-close").addEventListener("click", () => { panel.hidden = true; });

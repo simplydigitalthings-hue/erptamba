@@ -373,7 +373,12 @@
   }
 
   function openPrintWindow() {
-    window.open(`/api/print?type=attendance&year=${activeYear}&monthId=${activeMonthId}`, "_blank");
+    const url = `/api/print?type=attendance&year=${activeYear}&monthId=${activeMonthId}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Attendance Register", size: "a4", orientation: "landscape" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function openAttendance() {

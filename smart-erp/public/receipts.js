@@ -465,7 +465,12 @@
       alert("Please select a Receipt Voucher to print.");
       return;
     }
-    window.open(`/api/print?type=receipt-voucher&no=${state.currentReceiptNo}`, "_blank");
+    const url = `/api/print?type=receipt-voucher&no=${state.currentReceiptNo}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: `Receipt Voucher #${state.currentReceiptNo}`, size: "a5", orientation: "landscape" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function setupEvents() {

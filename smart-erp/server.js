@@ -75,12 +75,15 @@ const {
 } = require("./drawing-engine");
 const { calculateStockValuation } = require("./valuation-engine");
 const {
+  htmlToPdf,
   generateInvoicePdf,
   generateDcPdf,
   generatePoPdf,
   generateSalaryPdf,
   generateTraceabilityPdf
 } = require("./pdf-engine");
+const printKit = require("./print-kit");
+const printTemplates = require("./print-templates");
 const {
   exportStockExcel,
   exportInvoicesExcel,
@@ -460,12 +463,20 @@ async function currentSession(req) {
   return result.rows[0] || null;
 }
 
-function companyPayload(row, exists) {
+function companyPayload(row, exists, factoryRow) {
   const text = (value) => (value == null ? "" : trimText(value));
   return {
     exists,
     printHead: text(row && row.print_head),
     printShortAddr: text(row && row.print_short_addr),
+    gstin: text(factoryRow && factoryRow.gstin),
+    companyPhone: text(row && row.company_phone),
+    companyEmail: text(row && row.company_email),
+    printLogoData: text(row && row.print_logo_data),
+    bankName: text(row && row.bank_name),
+    bankAcNo: text(row && row.bank_ac_no),
+    bankIfsc: text(row && row.bank_ifsc),
+    bankBranch: text(row && row.bank_branch),
     myKst: text(row && row.my_kst),
     myCst: text(row && row.my_cst),
     myVat: text(row && row.my_vat_reg_no),
@@ -503,12 +514,13 @@ async function handleCompanyGet(req, res) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
   const rights = await loadRights(session);
   if (!rights || rights.mnuMisc === 0) return sendJson(res, 403, { ok: false });
-  const found = await pool.query(
-    "SELECT * FROM misc WHERE factory_id = $1 AND year_label = $2",
-    [session.factory_id, session.year_label]
-  );
-  if (found.rowCount === 0) return sendJson(res, 200, companyPayload(null, false));
-  return sendJson(res, 200, companyPayload(found.rows[0], true));
+  const [found, fac] = await Promise.all([
+    pool.query("SELECT * FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]),
+    pool.query("SELECT gstin, state_code, state_name FROM factories WHERE id = $1", [session.factory_id])
+  ]);
+  const factoryRow = fac.rows[0] || null;
+  if (found.rowCount === 0) return sendJson(res, 200, companyPayload(null, false, factoryRow));
+  return sendJson(res, 200, companyPayload(found.rows[0], true, factoryRow));
 }
 
 async function handleCompanySave(req, res) {
@@ -556,7 +568,14 @@ async function handleCompanySave(req, res) {
     !!body.stkSales,
     !!body.stkLabour,
     !!body.stkSub,
-    !!body.stkIwo
+    !!body.stkIwo,
+    String(body.printLogoData || "").slice(0, 200000),
+    trimmedSpace(body.bankName),
+    trimmedSpace(body.bankAcNo),
+    trimmedSpace(body.bankIfsc),
+    trimmedSpace(body.bankBranch),
+    trimmedSpace(body.companyPhone),
+    trimmedSpace(body.companyEmail)
   ];
   await pool.query(
     `INSERT INTO misc (
@@ -567,10 +586,12 @@ async function handleCompanySave(req, res) {
       book_type, book_type_inv,
       roff_purch, roff_sales, roff_labour, roff_sub_con,
       retrk_rej_purch, retrk_rej_mfg_sale,
-      red_stk_m, red_stk_l, red_stk_sc, red_stk_iwo
+      red_stk_m, red_stk_l, red_stk_sc, red_stk_iwo,
+      print_logo_data, bank_name, bank_ac_no, bank_ifsc, bank_branch,
+      company_phone, company_email
     ) VALUES (
       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-      $21,$22,$23,$24,$25,$26,$27,$28,$29,$30
+      $21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37
     )
     ON CONFLICT (factory_id, year_label) DO UPDATE SET
       print_head = EXCLUDED.print_head,
@@ -600,9 +621,20 @@ async function handleCompanySave(req, res) {
       red_stk_m = EXCLUDED.red_stk_m,
       red_stk_l = EXCLUDED.red_stk_l,
       red_stk_sc = EXCLUDED.red_stk_sc,
-      red_stk_iwo = EXCLUDED.red_stk_iwo`,
+      red_stk_iwo = EXCLUDED.red_stk_iwo,
+      print_logo_data = EXCLUDED.print_logo_data,
+      bank_name = EXCLUDED.bank_name,
+      bank_ac_no = EXCLUDED.bank_ac_no,
+      bank_ifsc = EXCLUDED.bank_ifsc,
+      bank_branch = EXCLUDED.bank_branch,
+      company_phone = EXCLUDED.company_phone,
+      company_email = EXCLUDED.company_email`,
     values
   );
+  if (typeof body.gstin === "string") {
+    const cleanGstin = body.gstin.trim().toUpperCase().slice(0, 15);
+    await pool.query("UPDATE factories SET gstin = $1 WHERE id = $2", [cleanGstin, session.factory_id]);
+  }
   if (bookType != null) {
     await pool.query("UPDATE sessions SET book_type = $1 WHERE id = $2", [bookType, session.id]);
   }
@@ -1234,6 +1266,46 @@ async function handleExportPdf(req, res, url) {
   } catch (err) {
     console.error("handleExportPdf error:", err);
     sendJson(res, 500, { error: err.message || "Failed to generate PDF." });
+  }
+}
+
+async function handleExportPdfPreview(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const bodyHtml = String(body.html || "");
+    const title = String(body.title || "Tamba_ERP_Document").trim();
+    const rawSize = String(body.size || "A4").toUpperCase();
+    const format = rawSize === "A5" ? "A5" : "A4";
+    const landscape = String(body.orientation || "portrait").toLowerCase() === "landscape";
+    const extraCss = String(body.extraCss || "");
+    if (!bodyHtml.trim()) return sendJson(res, 400, { error: "Missing document markup." });
+
+    const fullHtml = printKit.wrapStandaloneHtml({
+      title,
+      bodyHtml,
+      size: format,
+      orientation: landscape ? "landscape" : "portrait",
+      extraCss,
+      autoToolbar: false
+    });
+    const pdfBuffer = await htmlToPdf(fullHtml, {
+      format,
+      landscape,
+      margin: { top: "9mm", right: "10mm", bottom: "9mm", left: "10mm" }
+    });
+    const safeName = title.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "Document";
+    res.writeHead(200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${safeName}.pdf"`,
+      "Content-Length": pdfBuffer.length,
+      "Cache-Control": "no-cache"
+    });
+    res.end(pdfBuffer);
+  } catch (err) {
+    console.error("handleExportPdfPreview error:", err.message);
+    sendJson(res, 503, { error: err.message || "PDF renderer unavailable.", fallback: "browser-print" });
   }
 }
 
@@ -9884,23 +9956,43 @@ async function handlePrintHead(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
   const row = await pool.query(
-    `SELECT print_head, my_kst, my_cst, my_vat_reg_no, my_ce_reg_no, rng, divi, commission
+    `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_ce_reg_no, my_pan_no,
+            rng, divi, commission, authorised_sign, authorised_contact,
+            print_logo_data, bank_name, bank_ac_no, bank_ifsc, bank_branch,
+            company_phone, company_email
      FROM misc WHERE factory_id = $1 AND year_label = $2`,
     [session.factory_id, session.year_label]
   );
   if (!row.rowCount) {
     return sendJson(res, 200, { error: "You have to enter your Company Details First in order to take Print Outs!!!\r\n\r\n GoTo :  Master -->My Company Details " });
   }
+  const facRow = await pool.query("SELECT name, gstin, state_code, state_name FROM factories WHERE id = $1 LIMIT 1", [session.factory_id]);
   const found = row.rows[0];
+  const fac = facRow.rows[0] || {};
   sendJson(res, 200, {
-    head: found.print_head || "",
+    head: found.print_head || fac.name || "",
+    shortAddr: String(found.print_short_addr || "").trim(),
+    gstin: String(fac.gstin || found.my_vat_reg_no || "").trim(),
+    pan: String(found.my_pan_no || "").trim(),
+    myPan: String(found.my_pan_no || "").trim(),
+    stateName: String(fac.state_name || "").trim(),
+    stateCode: String(fac.state_code || "").trim(),
+    phone: String(found.company_phone || found.authorised_contact || "").trim(),
+    email: String(found.company_email || "").trim(),
+    authorisedSign: String(found.authorised_sign || "").trim(),
+    logoData: String(found.print_logo_data || "").trim(),
+    bankName: String(found.bank_name || "").trim(),
+    bankAcNo: String(found.bank_ac_no || "").trim(),
+    bankIfsc: String(found.bank_ifsc || "").trim(),
+    bankBranch: String(found.bank_branch || "").trim(),
     kst: String(found.my_kst || "").trim(),
     cst: String(found.my_cst || "").trim(),
     vat: String(found.my_vat_reg_no || "").trim(),
     ce: String(found.my_ce_reg_no || "").trim(),
     rng: String(found.rng || "").trim(),
     divi: String(found.divi || "").trim(),
-    commission: String(found.commission || "").trim()
+    commission: String(found.commission || "").trim(),
+    yearLabel: session.year_label
   });
 }
 
@@ -25494,6 +25586,12 @@ async function handlePrintRoute(req, res, url) {
     return;
   }
 
+  const replyHtml = (html, status = 200) => {
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(html);
+  };
+  const getCompany = () => printKit.getFullCompanyPrintContext(pool, session.factory_id, session.year_label);
+
   const type = url.searchParams.get("type");
   const id = Number(url.searchParams.get("id") || 0);
 
@@ -25501,13 +25599,6 @@ async function handlePrintRoute(req, res, url) {
     const year = Number(url.searchParams.get("year"));
     const month = Number(url.searchParams.get("month"));
     const staffId = Number(url.searchParams.get("staffId"));
-
-    const compRow = await pool.query(
-      `SELECT print_head, print_short_addr, factory_name FROM misc WHERE factory_id = $1 LIMIT 1`,
-      [session.factory_id]
-    );
-    const compName = compRow.rows[0]?.print_head || compRow.rows[0]?.factory_name || "BHARANI BRASS INDUSTRIES";
-    const compAddr = compRow.rows[0]?.print_short_addr || "";
 
     const salQ = await pool.query(
       `SELECT s.*, st.staff_name, st.desig, st.pf_code, st.esi_code, m.monthname
@@ -25518,396 +25609,15 @@ async function handlePrintRoute(req, res, url) {
       [session.factory_id, year, month, staffId]
     );
     if (salQ.rowCount === 0) {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<script>alert("No Salary record found for this employee and period.");window.close();</script>`);
-      return;
+      return replyHtml(`<script>alert("No Salary record found for this employee and period.");window.close();</script><h3>No Salary record found for this employee and period.</h3>`, 404);
     }
-    const r = salQ.rows[0];
-
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Payslip - ${escapeHtml(r.staff_name)} - ${escapeHtml(r.monthname)} ${r.salyear}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    body {
-      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 12px;
-      color: #0f172a;
-      background: #f8fafc;
-      margin: 0;
-      padding: 24px;
-      line-height: 1.4;
-    }
-    .payslip-container {
-      max-width: 760px;
-      margin: 0 auto;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 4px;
-      padding: 28px 32px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    }
-    .action-bar {
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-    .btn {
-      padding: 6px 16px;
-      font-size: 12px;
-      font-weight: 600;
-      border-radius: 4px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      cursor: pointer;
-      color: #0f172a;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-family: inherit;
-    }
-    .btn-primary {
-      background: #1c625a;
-      color: #ffffff;
-      border-color: #1c625a;
-    }
-    .btn-primary:hover {
-      background: #144943;
-    }
-    .header {
-      text-align: center;
-      border-bottom: 2px solid #0f172a;
-      padding-bottom: 14px;
-      margin-bottom: 16px;
-    }
-    .company-title {
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      color: #0f172a;
-      margin: 0 0 4px 0;
-    }
-    .company-addr {
-      font-size: 11px;
-      color: #475569;
-      margin: 0 0 8px 0;
-    }
-    .doc-badge {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: #1c625a;
-      background: #e6f4f1;
-      padding: 3px 12px;
-      border-radius: 3px;
-    }
-    .meta-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px 24px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 4px;
-      padding: 12px 16px;
-      margin-bottom: 18px;
-    }
-    .meta-item {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11.5px;
-    }
-    .meta-label {
-      color: #64748b;
-      font-weight: 500;
-    }
-    .meta-value {
-      font-weight: 600;
-      color: #0f172a;
-    }
-    .ledger-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      border: 1px solid #cbd5e1;
-      border-radius: 4px;
-      margin-bottom: 18px;
-      overflow: hidden;
-    }
-    .ledger-col {
-      display: flex;
-      flex-direction: column;
-    }
-    .ledger-col:first-child {
-      border-right: 1px solid #cbd5e1;
-    }
-    .col-header {
-      background: #f1f5f9;
-      padding: 8px 12px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #334155;
-      border-bottom: 1px solid #cbd5e1;
-      display: flex;
-      justify-content: space-between;
-    }
-    .ledger-rows {
-      padding: 8px 12px;
-      flex: 1;
-      min-height: 160px;
-    }
-    .ledger-row {
-      display: flex;
-      justify-content: space-between;
-      padding: 4px 0;
-      font-size: 11.5px;
-      border-bottom: 1px dashed #f1f5f9;
-    }
-    .ledger-row:last-child {
-      border-bottom: none;
-    }
-    .amt {
-      font-family: 'DM Mono', monospace;
-      font-weight: 500;
-    }
-    .col-footer {
-      background: #f8fafc;
-      padding: 8px 12px;
-      font-size: 12px;
-      font-weight: 700;
-      color: #0f172a;
-      border-top: 1px solid #cbd5e1;
-      display: flex;
-      justify-content: space-between;
-    }
-    .summary-card {
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-      border-radius: 4px;
-      padding: 14px 18px;
-      margin-bottom: 28px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      align-items: center;
-    }
-    .summary-item {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .summary-label {
-      font-size: 11px;
-      color: #64748b;
-      font-weight: 600;
-      text-transform: uppercase;
-    }
-    .summary-value {
-      font-size: 14px;
-      font-weight: 700;
-      font-family: 'DM Mono', monospace;
-      color: #0f172a;
-    }
-    .net-pay-highlight {
-      background: #e6f4f1;
-      border: 1px solid #1c625a;
-      border-radius: 4px;
-      padding: 8px 14px;
-    }
-    .net-pay-highlight .summary-label {
-      color: #1c625a;
-    }
-    .net-pay-highlight .summary-value {
-      color: #144943;
-      font-size: 18px;
-    }
-    .signatures {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 50px;
-      padding: 0 16px;
-    }
-    .sign-box {
-      text-align: center;
-      width: 200px;
-      border-top: 1px solid #0f172a;
-      padding-top: 6px;
-      font-size: 11px;
-      font-weight: 600;
-      color: #475569;
-    }
-    @media print {
-      body {
-        background: #ffffff;
-        padding: 0;
-      }
-      .payslip-container {
-        border: none;
-        box-shadow: none;
-        padding: 0;
-        max-width: 100%;
-      }
-      .no-print {
-        display: none !important;
-      }
-    }
-  </style>
-</head>
-<body>
-  <div class="payslip-container">
-    <div class="action-bar no-print">
-      <button type="button" class="btn btn-primary" onclick="window.print()">Print Payslip</button>
-      <button type="button" class="btn" onclick="window.close()">Close Window</button>
-    </div>
-
-    <div class="header">
-      <h1 class="company-title">${escapeHtml(compName)}</h1>
-      ${compAddr ? `<p class="company-addr">${escapeHtml(compAddr)}</p>` : ''}
-      <div class="doc-badge">Salary Slip &bull; ${escapeHtml(r.monthname || '')} ${r.salyear}</div>
-    </div>
-
-    <div class="meta-grid">
-      <div class="meta-item">
-        <span class="meta-label">Employee Name:</span>
-        <span class="meta-value">${escapeHtml(r.staff_name)}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Working Days:</span>
-        <span class="meta-value amt">${r.workingdays}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Department:</span>
-        <span class="meta-value">${escapeHtml(r.dept || "Industrial Staff")}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Days Present:</span>
-        <span class="meta-value amt">${r.dayspresent}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Designation:</span>
-        <span class="meta-value">${escapeHtml(r.desig || "-")}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Leave Days:</span>
-        <span class="meta-value amt">${r.leavedays || 0}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">PF Account No:</span>
-        <span class="meta-value">${escapeHtml(r.pf_code || "-")}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Overtime Hours:</span>
-        <span class="meta-value amt">${r.ot || 0} hrs</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">ESI IP No:</span>
-        <span class="meta-value">${escapeHtml(r.esi_code || "-")}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Payment Date:</span>
-        <span class="meta-value">${r.saldate ? String(r.saldate).slice(0, 10) : "-"}</span>
-      </div>
-    </div>
-
-    <div class="ledger-grid">
-      <div class="ledger-col">
-        <div class="col-header">
-          <span>Earnings &amp; Allowances</span>
-          <span>Amount (₹)</span>
-        </div>
-        <div class="ledger-rows">
-          <div class="ledger-row">
-            <span>Basic Pay Earned</span>
-            <span class="amt">${Number(r.basic || 0).toFixed(2)}</span>
-          </div>
-          ${Number(r.da) > 0 ? `<div class="ledger-row"><span>Dearness Allowance (D.A.)</span><span class="amt">${Number(r.da).toFixed(2)}</span></div>` : ''}
-          ${Number(r.hra) > 0 ? `<div class="ledger-row"><span>House Rent Allowance (H.R.A.)</span><span class="amt">${Number(r.hra).toFixed(2)}</span></div>` : ''}
-          ${Number(r.conveyance) > 0 ? `<div class="ledger-row"><span>Conveyance Allowance</span><span class="amt">${Number(r.conveyance).toFixed(2)}</span></div>` : ''}
-          ${Number(r.medicalallow) > 0 ? `<div class="ledger-row"><span>Medical Allowance</span><span class="amt">${Number(r.medicalallow).toFixed(2)}</span></div>` : ''}
-          ${Number(r.attbonus) > 0 ? `<div class="ledger-row"><span>Attendance Bonus</span><span class="amt">${Number(r.attbonus).toFixed(2)}</span></div>` : ''}
-          ${Number(r.ot) > 0 ? `<div class="ledger-row"><span>Overtime Pay (${r.ot} hrs)</span><span class="amt">${Number(r.ot * (r.ottimes || 1)).toFixed(2)}</span></div>` : ''}
-          ${Number(r.splallow) > 0 ? `<div class="ledger-row"><span>Special Allowance</span><span class="amt">${Number(r.splallow).toFixed(2)}</span></div>` : ''}
-          ${Number(r.otherallow) > 0 ? `<div class="ledger-row"><span>Other Allowances</span><span class="amt">${Number(r.otherallow).toFixed(2)}</span></div>` : ''}
-          ${Number(r.miscearning) > 0 ? `<div class="ledger-row"><span>Misc Earnings</span><span class="amt">${Number(r.miscearning).toFixed(2)}</span></div>` : ''}
-        </div>
-        <div class="col-footer">
-          <span>Gross Earnings</span>
-          <span class="amt">₹ ${Number(r.gross || 0).toFixed(2)}</span>
-        </div>
-      </div>
-
-      <div class="ledger-col">
-        <div class="col-header">
-          <span>Deductions</span>
-          <span>Amount (₹)</span>
-        </div>
-        <div class="ledger-rows">
-          ${Number(r.pf) > 0 ? `<div class="ledger-row"><span>Provident Fund (PF)</span><span class="amt">${Number(r.pf).toFixed(2)}</span></div>` : ''}
-          ${Number(r.esi) > 0 ? `<div class="ledger-row"><span>E.S.I. Contribution</span><span class="amt">${Number(r.esi).toFixed(2)}</span></div>` : ''}
-          ${Number(r.pt) > 0 ? `<div class="ledger-row"><span>Professional Tax (PT)</span><span class="amt">${Number(r.pt).toFixed(2)}</span></div>` : ''}
-          ${Number(r.saladvance) > 0 ? `<div class="ledger-row"><span>Salary Advance</span><span class="amt">${Number(r.saladvance).toFixed(2)}</span></div>` : ''}
-          ${Number(r.loanamtded) > 0 ? `<div class="ledger-row"><span>Staff Loan Recovery</span><span class="amt">${Number(r.loanamtded).toFixed(2)}</span></div>` : ''}
-          ${Number(r.tds) > 0 ? `<div class="ledger-row"><span>T.D.S. Deductions</span><span class="amt">${Number(r.tds).toFixed(2)}</span></div>` : ''}
-          ${Number(r.society) > 0 ? `<div class="ledger-row"><span>Society Contribution</span><span class="amt">${Number(r.society).toFixed(2)}</span></div>` : ''}
-          ${Number(r.insurance) > 0 ? `<div class="ledger-row"><span>Group Insurance</span><span class="amt">${Number(r.insurance).toFixed(2)}</span></div>` : ''}
-          ${Number(r.fines) > 0 ? `<div class="ledger-row"><span>Fines Deducted</span><span class="amt">${Number(r.fines).toFixed(2)}</span></div>` : ''}
-          ${Number(r.damageloss) > 0 ? `<div class="ledger-row"><span>Damage / Material Loss</span><span class="amt">${Number(r.damageloss).toFixed(2)}</span></div>` : ''}
-          ${Number(r.otherded) > 0 ? `<div class="ledger-row"><span>Other Deductions</span><span class="amt">${Number(r.otherded).toFixed(2)}</span></div>` : ''}
-        </div>
-        <div class="col-footer">
-          <span>Total Deductions</span>
-          <span class="amt">₹ ${Number(r.totded || 0).toFixed(2)}</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="summary-card">
-      <div class="summary-item">
-        <span class="summary-label">Gross Salary</span>
-        <span class="summary-value">₹ ${Number(r.gross || 0).toFixed(2)}</span>
-      </div>
-      <div class="summary-item">
-        <span class="summary-label">Total Deductions</span>
-        <span class="summary-value">₹ ${Number(r.totded || 0).toFixed(2)}</span>
-      </div>
-      <div class="summary-item net-pay-highlight">
-        <span class="summary-label">Net Salary Payable</span>
-        <span class="summary-value">₹ ${Number(r.netpay || 0).toFixed(2)}</span>
-      </div>
-    </div>
-
-    <div class="signatures">
-      <div class="sign-box">Employee Signature</div>
-      <div class="sign-box">Authorised Signatory</div>
-    </div>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(html);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderSalaryPayslip(company, salQ.rows[0]));
   }
+
   if (type === "salary-register") {
     const year = Number(url.searchParams.get("year"));
     const month = Number(url.searchParams.get("month"));
-
-    const compRow = await pool.query(
-      `SELECT print_head, print_short_addr FROM misc WHERE factory_id = $1 LIMIT 1`,
-      [session.factory_id]
-    );
-    const compName = compRow.rows[0]?.print_head || "SMART ENTERPRISES";
-    const compAddr = compRow.rows[0]?.print_short_addr || "";
-
     const salQ = await pool.query(
       `SELECT s.*, st.staff_name, st.desig, m.monthname
        FROM salary s
@@ -25917,126 +25627,19 @@ async function handlePrintRoute(req, res, url) {
        ORDER BY s.staffid`,
       [session.factory_id, year, month]
     );
-
     const monthName = salQ.rows[0]?.monthname || "Month " + month;
-
-    let rowsHtml = "";
-    let totGross = 0;
-    let totDed = 0;
-    let totNet = 0;
-    let totPaid = 0;
-
-    salQ.rows.forEach((r, idx) => {
-      totGross += Number(r.gross || 0);
-      totDed += Number(r.totded || 0);
-      totNet += Number(r.netpay || 0);
-      totPaid += Number(r.paid || 0);
-
-      rowsHtml += `<tr>
-        <td style="text-align: center;">${idx + 1}</td>
-        <td>${escapeHtml(r.staff_name)}</td>
-        <td style="text-align: center;">${r.workingdays}</td>
-        <td style="text-align: center;">${r.dayspresent}</td>
-        <td style="text-align: right;">${Number(r.basic || 0).toFixed(2)}</td>
-        <td style="text-align: right;">${Number(r.gross || 0).toFixed(2)}</td>
-        <td style="text-align: right;">${Number(r.pf || 0).toFixed(2)}</td>
-        <td style="text-align: right;">${Number(r.esi || 0).toFixed(2)}</td>
-        <td style="text-align: right;">${Number(r.pt || 0).toFixed(2)}</td>
-        <td style="text-align: right;">${Number(r.loanamtded || 0).toFixed(2)}</td>
-        <td style="text-align: right;">${Number(r.totded || 0).toFixed(2)}</td>
-        <td style="text-align: right; font-weight: bold;">${Number(r.netpay || 0).toFixed(2)}</td>
-        <td style="text-align: right;">${Number(r.paid || 0).toFixed(2)}</td>
-      </tr>`;
-    });
-
-    const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Salary Register - ${escapeHtml(monthName)} ${year}</title>
-  <style>
-    body { font-family: Arial, sans-serif; font-size: 11px; margin: 20px; color: #000; }
-    .header { text-align: center; margin-bottom: 15px; border-bottom: 2px solid #000; padding-bottom: 8px; }
-    .header h2 { margin: 0; font-size: 17px; text-transform: uppercase; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border: 1px solid #333; padding: 4px 6px; }
-    th { background: #eee; font-size: 10px; }
-    .total-row { font-weight: bold; background: #f8f8f8; }
-    @media print { button { display: none; } }
-  </style>
-</head>
-<body>
-  <div style="text-align: right; margin-bottom: 10px;">
-    <button onclick="window.print()" style="padding: 5px 14px; cursor: pointer;">Print</button>
-  </div>
-  <div class="header">
-    <h2>${escapeHtml(compName)}</h2>
-    <p>${escapeHtml(compAddr)}</p>
-    <h3 style="margin: 6px 0 0 0;">SALARY REGISTER FOR ${escapeHtml(monthName).toUpperCase()} ${year}</h3>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 30px;">#</th>
-        <th>Employee Name</th>
-        <th style="width: 40px;">W.Days</th>
-        <th style="width: 40px;">P.Days</th>
-        <th style="width: 65px; text-align: right;">Basic</th>
-        <th style="width: 70px; text-align: right;">Gross</th>
-        <th style="width: 55px; text-align: right;">PF</th>
-        <th style="width: 50px; text-align: right;">ESI</th>
-        <th style="width: 50px; text-align: right;">PT</th>
-        <th style="width: 55px; text-align: right;">Loan Ded.</th>
-        <th style="width: 65px; text-align: right;">Total Ded.</th>
-        <th style="width: 75px; text-align: right;">Net Pay</th>
-        <th style="width: 70px; text-align: right;">Paid</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rowsHtml || '<tr><td colspan="13" style="text-align: center;">No salary records found for this period</td></tr>'}
-    </tbody>
-    <tfoot>
-      <tr class="total-row">
-        <td colspan="5" style="text-align: right;">Total:</td>
-        <td style="text-align: right;">${totGross.toFixed(2)}</td>
-        <td colspan="4"></td>
-        <td style="text-align: right;">${totDed.toFixed(2)}</td>
-        <td style="text-align: right;">${totNet.toFixed(2)}</td>
-        <td style="text-align: right;">${totPaid.toFixed(2)}</td>
-      </tr>
-    </tfoot>
-  </table>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(html);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderSalaryRegister(company, { monthName, year, rows: salQ.rows }));
   }
 
   if (type === "staff-loan") {
     const staffId = Number(url.searchParams.get("staffId") || 0);
-    const compRow = await pool.query(
-      `SELECT print_head FROM misc WHERE factory_id = $1 LIMIT 1`,
-      [session.factory_id]
-    );
-    if (!compRow.rowCount || !compRow.rows[0].print_head) {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`
-        <script>
-          alert("You have to enter your Company Details First in order to get the Print-Outs");
-          window.close();
-        </script>
-      `);
-      return;
+    const company = await getCompany();
+    if (!company.headRaw) {
+      return replyHtml(`<script>alert("You have to enter your Company Details First in order to get the Print-Outs");window.close();</script><h3>Company details not configured.</h3>`, 400);
     }
-
-    const comp = {
-      cname: compRow.rows[0].print_head || "SMART ENTERPRISES",
-      addr: compRow.rows[0].print_short_addr || ""
-    };
     const staffRes = await pool.query(`SELECT staff_id, staff_name, desig, dept FROM staff WHERE staff_id = $1 LIMIT 1`, [staffId]);
     const emp = staffRes.rows[0] || { staff_name: "Staff #" + staffId };
-
     const loansQ = await pool.query(
       `SELECT loanid, loanamt, TO_CHAR(loandate, 'DD/MM/YYYY') as loandate, repayperiod, balance, reason
        FROM staffloan WHERE factory_id = $1 AND staffid = $2 ORDER BY loanid`,
@@ -26047,343 +25650,69 @@ async function handlePrintRoute(req, res, url) {
        FROM staffloandedtrack WHERE factory_id = $1 AND staffid = $2 ORDER BY saldate DESC, id DESC`,
       [session.factory_id, staffId]
     );
-
-    let loanRowsHtml = "";
-    let totalLoanAmt = 0;
-    let totalBal = 0;
-    loansQ.rows.forEach((l, idx) => {
-      totalLoanAmt += Number(l.loanamt || 0);
-      totalBal += Number(l.balance || 0);
-      loanRowsHtml += `<tr>
-        <td style="text-align: center;">${l.loanid}</td>
-        <td style="text-align: center;">${idx + 1}</td>
-        <td>${escapeHtml(l.reason || "")}</td>
-        <td style="text-align: right;">${Number(l.loanamt || 0).toFixed(2)}</td>
-        <td style="text-align: center;">${l.repayperiod || 0}</td>
-        <td style="text-align: center;">${l.loandate || ""}</td>
-        <td style="text-align: right; font-weight: bold;">${Number(l.balance || 0).toFixed(2)}</td>
-      </tr>`;
-    });
-
-    let recRowsHtml = "";
-    let totalDed = 0;
-    recoveryQ.rows.forEach(r => {
-      totalDed += Number(r.loanamtded || 0);
-      recRowsHtml += `<tr>
-        <td style="text-align: center;">${r.loandedid}</td>
-        <td style="text-align: center;">${r.saldate || ""}</td>
-        <td style="text-align: right;">${Number(r.loanamtded || 0).toFixed(2)}</td>
-        <td style="text-align: center;">(Salary)</td>
-      </tr>`;
-    });
-
-    const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Staff Loan Statement - ${escapeHtml(emp.staff_name)}</title>
-  <style>
-    body { font-family: Arial, sans-serif; font-size: 12px; margin: 20px; color: #000; }
-    .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
-    .header h2 { margin: 0; font-size: 18px; text-transform: uppercase; }
-    .header p { margin: 4px 0; font-size: 11px; }
-    .info-bar { display: flex; justify-content: space-between; margin-bottom: 15px; font-size: 13px; font-weight: bold; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-    th, td { border: 1px solid #333; padding: 5px 8px; }
-    th { background: #f0f0f0; text-align: left; }
-    .total-row { font-weight: bold; background: #fafafa; }
-    @media print {
-      button { display: none; }
-    }
-  </style>
-</head>
-<body>
-  <div style="text-align: right; margin-bottom: 10px;">
-    <button onclick="window.print()" style="padding: 6px 16px; cursor: pointer;">Print</button>
-  </div>
-  <div class="header">
-    <h2>${escapeHtml(comp.cname || "SMART ENTERPRISES")}</h2>
-    <p>${escapeHtml(comp.addr || "")}</p>
-    <h3 style="margin: 8px 0 0 0; text-decoration: underline;">STAFF LOAN STATEMENT</h3>
-  </div>
-  <div class="info-bar">
-    <div>Employee: <span>${escapeHtml(emp.staff_name)}</span> (${escapeHtml(emp.desig || "Staff")})</div>
-    <div>Total Loan Balance: Rs. ${totalBal.toFixed(2)}</div>
-  </div>
-  <h4>Loan Details</h4>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 60px; text-align: center;">Loan No.</th>
-        <th style="width: 50px; text-align: center;">Sl.No</th>
-        <th>Description (Loan Iss. Reason)</th>
-        <th style="width: 90px; text-align: right;">Loan Amt.</th>
-        <th style="width: 80px; text-align: center;">No. of Months</th>
-        <th style="width: 100px; text-align: center;">Date Of Issue</th>
-        <th style="width: 90px; text-align: right;">Balance</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${loanRowsHtml || '<tr><td colspan="7" style="text-align: center;">No loans recorded</td></tr>'}
-    </tbody>
-    <tfoot>
-      <tr class="total-row">
-        <td colspan="3" style="text-align: right;">Total:</td>
-        <td style="text-align: right;">${totalLoanAmt.toFixed(2)}</td>
-        <td colspan="2"></td>
-        <td style="text-align: right;">${totalBal.toFixed(2)}</td>
-      </tr>
-    </tfoot>
-  </table>
-
-  ${recoveryQ.rows.length > 0 ? `
-  <h4>Recovery Details</h4>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 80px; text-align: center;">Loan No.</th>
-        <th style="width: 120px; text-align: center;">Deducted Date</th>
-        <th style="width: 110px; text-align: right;">Amt. Deducted</th>
-        <th style="text-align: center;">Deducted From</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${recRowsHtml}
-    </tbody>
-    <tfoot>
-      <tr class="total-row">
-        <td colspan="2" style="text-align: right;">Total Deducted:</td>
-        <td style="text-align: right;">${totalDed.toFixed(2)}</td>
-        <td></td>
-      </tr>
-    </tfoot>
-  </table>
-  ` : ''}
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(html);
-    return;
+    return replyHtml(printTemplates.renderStaffLoanStatement(company, { emp, loans: loansQ.rows, recoveries: recoveryQ.rows }));
   }
 
   if (type === "attendance") {
     const curDate = new Date();
     const year = Number(url.searchParams.get("year")) || curDate.getFullYear();
     const monthId = Number(url.searchParams.get("monthId")) || (curDate.getMonth() + 1);
-
-    const compRow = await pool.query(
-      `SELECT print_head FROM misc WHERE factory_id = $1 LIMIT 1`,
-      [session.factory_id]
-    );
-    if (!compRow.rowCount || !compRow.rows[0].print_head) {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`
-        <script>
-          alert("You have to enter your Company Details First in order to take Print Outs!!!\\n\\n GoTo :  Master -->My Company Details ");
-          window.close();
-        </script>
-        <h3>You have to enter your Company Details First in order to take Print Outs!!!</h3>
-        <p>GoTo : Master --> My Company Details</p>
-      `);
-      return;
+    const company = await getCompany();
+    if (!company.headRaw) {
+      return replyHtml(`<script>alert("You have to enter your Company Details First in order to take Print Outs!!!");window.close();</script><h3>Company details not configured.</h3>`, 400);
     }
-    const printHead = compRow.rows[0].print_head;
-
     const daysInMonth = new Date(year, monthId, 0).getDate();
     const monthListRes = await pool.query("SELECT monthid, monthname FROM month1 WHERE monthid = $1", [monthId]);
     const monthName = monthListRes.rowCount > 0 ? monthListRes.rows[0].monthname : "";
-
     const startDate = `${year}-${String(monthId).padStart(2, "0")}-01`;
     const endDate = `${year}-${String(monthId).padStart(2, "0")}-${String(daysInMonth).padStart(2, "0")}`;
-
     const staffRes = await pool.query(
-      `SELECT staff_id, staff_name
-       FROM staff
-       WHERE factory_id = $1 AND doj <= $2 AND (dol >= $3 OR dol IS NULL)
-       ORDER BY staff_id`,
+      `SELECT staff_id, staff_name FROM staff WHERE factory_id = $1 AND doj <= $2 AND (dol >= $3 OR dol IS NULL) ORDER BY staff_id`,
       [session.factory_id, endDate, startDate]
     );
-
     if (staffRes.rowCount === 0) {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`
-        <script>
-          alert("No data to Print...");
-          window.close();
-        </script>
-        <h3>No data to Print...</h3>
-      `);
-      return;
+      return replyHtml(`<script>alert("No data to Print...");window.close();</script><h3>No data to Print...</h3>`, 404);
     }
-
     const attRes = await pool.query(
       `SELECT staffid, ldetail, otdetail FROM attendance WHERE factory_id = $1 AND year = $2 AND monthid = $3`,
       [session.factory_id, year, monthId]
     );
     const attMap = new Map();
-    for (const r of attRes.rows) {
-      attMap.set(Number(r.staffid), r);
-    }
-
+    for (const r of attRes.rows) attMap.set(Number(r.staffid), r);
     const holRes = await pool.query(
       `SELECT holidays FROM holidays WHERE factory_id = $1 AND year = $2 AND monthid = $3 LIMIT 1`,
       [session.factory_id, year, monthId]
     );
     const holStr = (holRes.rowCount > 0 && holRes.rows[0].holidays) ? holRes.rows[0].holidays : "";
-
-    let tableHtml = `<table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 15px;" border="1">
-      <thead>
-        <tr style="background: #f0f0f0;">
-          <th style="padding: 4px;">Sl</th>
-          <th style="padding: 4px;">Emp ID</th>
-          <th style="padding: 4px; text-align: left;">Employee Name</th>`;
-    for (let d = 1; d <= daysInMonth; d++) {
-      const isH = holStr[d - 1] === "1";
-      tableHtml += `<th style="padding: 2px 4px; ${isH ? 'background: #ffd0d0;' : ''}">${d}</th>`;
-    }
-    tableHtml += `
-          <th style="padding: 4px;">P</th>
-          <th style="padding: 4px;">L</th>
-          <th style="padding: 4px;">A</th>
-          <th style="padding: 4px;">H</th>
-          <th style="padding: 4px;">OT Hrs</th>
-        </tr>
-      </thead>
-      <tbody>`;
-
-    staffRes.rows.forEach((st, idx) => {
-      const att = attMap.get(Number(st.staff_id)) || {};
-      const ldetail = att.ldetail || "";
-      const otArr = (att.otdetail || "").split(",").map((v) => Number(v) || 0);
-
-      let pCnt = 0, lCnt = 0, aCnt = 0, hCnt = 0, totalOt = 0;
-      for (let d = 0; d < daysInMonth; d++) {
-        const code = (ldetail[d] || " ").toUpperCase();
-        if (code === "P") pCnt += 1;
-        else if (code === "M" || code === "N") { pCnt += 0.5; if (code === "M") lCnt += 0.5; else aCnt += 0.5; }
-        else if (code === "L") lCnt += 1;
-        else if (code === "A") aCnt += 1;
-        else if (code === "H") hCnt += 1;
-        totalOt += (otArr[d] || 0);
-      }
-
-      tableHtml += `<tr>
-        <td style="padding: 4px; text-align: center;">${idx + 1}</td>
-        <td style="padding: 4px; text-align: center;">${st.staff_id}</td>
-        <td style="padding: 4px; font-weight: bold;">${escapeHtml(st.staff_name)}</td>`;
-      for (let d = 1; d <= daysInMonth; d++) {
-        const code = (ldetail[d - 1] || " ").toUpperCase();
-        const isH = holStr[d - 1] === "1";
-        tableHtml += `<td style="padding: 2px 4px; text-align: center; ${isH ? 'background: #fff0f0; font-weight: bold;' : ''}">${code === ' ' ? '&nbsp;' : code}</td>`;
-      }
-      tableHtml += `
-        <td style="padding: 4px; text-align: center; font-weight: bold;">${pCnt}</td>
-        <td style="padding: 4px; text-align: center;">${lCnt}</td>
-        <td style="padding: 4px; text-align: center;">${aCnt}</td>
-        <td style="padding: 4px; text-align: center;">${hCnt}</td>
-        <td style="padding: 4px; text-align: right; font-weight: bold;">${totalOt.toFixed(1)}</td>
-      </tr>`;
-
-      tableHtml += `<tr style="background: #fafafa; color: #555;">
-        <td></td><td></td>
-        <td style="padding: 2px 4px; font-style: italic; font-size: 10px;">OT hrs</td>`;
-      for (let d = 1; d <= daysInMonth; d++) {
-        const otVal = otArr[d - 1] || 0;
-        tableHtml += `<td style="padding: 2px 4px; text-align: center; font-size: 10px;">${otVal > 0 ? otVal : '-'}</td>`;
-      }
-      tableHtml += `<td></td><td></td><td></td><td></td><td style="text-align: right; font-size: 10px;">${totalOt.toFixed(1)}</td></tr>`;
-    });
-
-    tableHtml += `</tbody></table>`;
-
-    const docHtml = `
-      <div style="font-family: Arial, sans-serif; padding: 10px;">
-        <div style="text-align: center; margin-bottom: 12px; white-space: pre-line; font-weight: bold; font-size: 14px;">${escapeHtml(printHead)}</div>
-        <div style="text-align: center; font-size: 15px; font-weight: bold; color: #003366; text-decoration: underline; margin-bottom: 10px;">
-          MONTHLY ATTENDANCE SHEET - ${escapeHtml(monthName.toUpperCase())} ${year}
-        </div>
-        ${tableHtml}
-        <div style="margin-top: 15px; font-size: 11px; color: #444; border-top: 1px solid #ccc; padding-top: 8px;">
-          <strong>Legend:</strong> P - Present | L - Leave | M - Half a day Leave | A - Absent | N - Half a Day Absent | H - Holiday
-        </div>
-      </div>
-    `;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Attendance - ${escapeHtml(monthName)} ${year}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 15px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      width: 297mm;
-      min-height: 210mm;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 10mm 12mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="width: 297mm; margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    return replyHtml(printTemplates.renderAttendanceRegister(company, {
+      monthName,
+      year,
+      daysInMonth,
+      holStr,
+      staffRows: staffRes.rows,
+      attMap
+    }));
   }
 
   if (type === "grn-subcon" || type === "subcon-dc-in") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("no") || "").trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>GRN ID is required.</h3>");
-      return;
-    }
+    if (!rawId) return replyHtml("<h3>GRN ID is required.</h3>", 400);
 
     let targetDcid = !isNaN(Number(rawId)) ? Number(rawId) : 0;
     let chk = await pool.query(
       `SELECT dcid, year_label FROM dcsubconincoming
-       WHERE factory_id = $1 AND year_label = $2
-         AND (dcid = $3 OR dcno = $4)
-       LIMIT 1`,
+       WHERE factory_id = $1 AND year_label = $2 AND (dcid = $3 OR dcno = $4) LIMIT 1`,
       [session.factory_id, session.year_label, targetDcid, rawId]
     );
     if (!chk.rowCount) {
       chk = await pool.query(
-        `SELECT dcid, year_label FROM dcsubconincoming
-         WHERE factory_id = $1 AND (dcid = $2 OR dcno = $3)
-         LIMIT 1`,
+        `SELECT dcid, year_label FROM dcsubconincoming WHERE factory_id = $1 AND (dcid = $2 OR dcno = $3) LIMIT 1`,
         [session.factory_id, targetDcid, rawId]
       );
     }
     if (!chk.rowCount) {
       chk = await pool.query(
-        `SELECT dcid, year_label FROM dcsubconincoming
-         WHERE dcid = $1 OR dcno = $2
-         LIMIT 1`,
+        `SELECT dcid, year_label FROM dcsubconincoming WHERE dcid = $1 OR dcno = $2 LIMIT 1`,
         [targetDcid, rawId]
       );
     }
@@ -26393,175 +25722,28 @@ async function handlePrintRoute(req, res, url) {
     }
 
     const bundle = await subconDcInBundle(session, targetDcid);
-    if (!bundle || !bundle.record) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<h3>Goods Received Note #${escapeHtml(rawId)} not found.</h3>`);
-      return;
-    }
-
-    const compRow = await pool.query(
-      `SELECT print_head, my_kst, my_cst, my_vat_reg_no, my_ce_reg_no, rng, divi, commission
-       FROM misc WHERE factory_id = $1 AND year_label = $2`,
-      [session.factory_id, session.year_label]
-    );
-    const compFound = compRow.rows[0] || {};
-    const company = {
-      head: compFound.print_head || "",
-      kst: String(compFound.my_kst || "").trim(),
-      cst: String(compFound.my_cst || "").trim(),
-      vat: String(compFound.my_vat_reg_no || "").trim(),
-      ce: String(compFound.my_ce_reg_no || "").trim()
-    };
-
-    const docHtml = generateSubconDcInPrintHtml(company, bundle.record);
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>GRN - ${escapeHtml(bundle.record.dcNo || String(bundle.record.dcId))}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      width: 210mm;
-      min-height: 297mm;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 12mm 15mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="width: 210mm; margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    if (!bundle || !bundle.record) return replyHtml(`<h3>Goods Received Note #${escapeHtml(rawId)} not found.</h3>`, 404);
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderSubconDcIn(company, bundle.record));
   }
-
-
-
 
   if (type === "subcon-scn" || type === "scn-subcon") {
-    if (!id) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>SCN ID is required.</h3>");
-      return;
-    }
-
+    if (!id) return replyHtml("<h3>SCN ID is required.</h3>", 400);
     const bundle = await subconScnBundle(session, id);
-    if (!bundle || !bundle.note) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<h3>Sub Contract Store Credit Note #${id} not found.</h3>`);
-      return;
-    }
-
-    const compRow = await pool.query(
-      `SELECT print_head, my_kst, my_cst, my_vat_reg_no, my_ce_reg_no, rng, divi, commission
-       FROM misc WHERE factory_id = $1 AND year_label = $2`,
-      [session.factory_id, session.year_label]
-    );
-    const compFound = compRow.rows[0] || {};
-    const company = {
-      head: compFound.print_head || "",
-      kst: String(compFound.my_kst || "").trim(),
-      cst: String(compFound.my_cst || "").trim(),
-      vat: String(compFound.my_vat_reg_no || "").trim(),
-      ce: String(compFound.my_ce_reg_no || "").trim()
-    };
-
-    const docHtml = generateSubconScnPrintHtml(company, bundle.note);
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>SubCon SCN - ${escapeHtml(bundle.note.scnSubConId)}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      width: 210mm;
-      min-height: 297mm;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 12mm 15mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="width: 210mm; margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-  <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      setTimeout(() => {
-        window.print();
-      }, 350);
-    });
-  </script>
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    if (!bundle || !bundle.note) return replyHtml(`<h3>Sub Contract Store Credit Note #${id} not found.</h3>`, 404);
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderSubconScn(company, bundle.note));
   }
-
-
-
 
   if (type === "subcon-invoice" || type === "inv-subcon") {
     const invNoParam = String(url.searchParams.get("invNo") || url.searchParams.get("no") || (id ? String(id) : "")).trim();
     const suppIdParam = Number(url.searchParams.get("suppId") || 0);
-
     let foundInvNo = invNoParam;
     let foundSuppId = suppIdParam;
-
     if (!foundInvNo || !foundSuppId) {
       const q = await pool.query(
         `SELECT invno, suppid FROM dcsubconincoming
-         WHERE factory_id = $1 AND year_label = $2
-           AND (invno = $3 OR dcid = $4)
-           AND invno IS NOT NULL AND invno <> ''
-         LIMIT 1`,
+         WHERE factory_id = $1 AND year_label = $2 AND (invno = $3 OR dcid = $4) AND invno IS NOT NULL AND invno <> '' LIMIT 1`,
         [session.factory_id, session.year_label, invNoParam, id]
       );
       if (q.rowCount) {
@@ -26569,40 +25751,12 @@ async function handlePrintRoute(req, res, url) {
         foundSuppId = q.rows[0].suppid;
       }
     }
-
-    if (!foundInvNo) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Invoice Number or ID is required.</h3>");
-      return;
-    }
-
+    if (!foundInvNo) return replyHtml("<h3>Invoice Number or ID is required.</h3>", 400);
     const bundle = await subconInvoiceBundle(session, foundInvNo, foundSuppId);
-    if (!bundle || !bundle.record) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<h3>Sub Contract Invoice #${foundInvNo} not found.</h3>`);
-      return;
-    }
-
-    const compRow = await pool.query(
-      `SELECT print_head, my_kst, my_cst, my_vat_reg_no, my_ce_reg_no, rng, divi, commission
-       FROM misc WHERE factory_id = $1 AND year_label = $2`,
-      [session.factory_id, session.year_label]
-    );
-    const compFound = compRow.rows[0] || {};
-    const company = {
-      name: session.factory_name || compFound.print_head || "Operating Factory",
-      address: compFound.print_head || "",
-      kst: compFound.my_kst || "",
-      cst: compFound.my_cst || "",
-      vat: compFound.my_vat_reg_no || "",
-      ceReg: compFound.my_ce_reg_no || ""
-    };
-
+    if (!bundle || !bundle.record) return replyHtml(`<h3>Sub Contract Invoice #${escapeHtml(foundInvNo)} not found.</h3>`, 404);
     const inv = bundle.record;
     const lines = bundle.lines || [];
-    const dcs = bundle.dcs || [];
-    const dcNumbers = dcs.filter(d => d.selected).map(d => d.dcno).join(", ");
-
+    const dcNumbers = (bundle.dcs || []).filter(d => d.selected).map(d => d.dcno).join(", ");
     const totals = calculateSubconInvoiceTotals(lines, {
       packForwd: inv.packForwd,
       vat: inv.vat,
@@ -26611,1347 +25765,241 @@ async function handlePrintRoute(req, res, url) {
       highCessOnServTax: inv.highCessOnServTax,
       otherCharges: inv.otherCharges
     }, bundle.misc?.roffsubcon);
-
-    const rowsHtml = lines.map((line, idx) => `
-      <tr>
-        <td style="border: 1px solid #333; padding: 4px 6px; text-align: center;">${idx + 1}</td>
-        <td style="border: 1px solid #333; padding: 4px 6px;"><b>${escapeHtml(line.dcNo || "")}</b></td>
-        <td style="border: 1px solid #333; padding: 4px 6px;"><b>${escapeHtml(line.itemCode || "")}</b></td>
-        <td style="border: 1px solid #333; padding: 4px 6px;">${escapeHtml(line.itemName || "")}</td>
-        <td style="border: 1px solid #333; padding: 4px 6px; text-align: center;">${escapeHtml(line.measureUnit || "")}</td>
-        <td style="border: 1px solid #333; padding: 4px 6px; text-align: right; font-weight: bold;">${Number(line.accpQty).toFixed(2)}</td>
-        <td style="border: 1px solid #333; padding: 4px 6px; text-align: right;">${Number(line.rate).toFixed(2)}</td>
-        <td style="border: 1px solid #333; padding: 4px 6px; text-align: right;">${Number(line.discount).toFixed(2)}%</td>
-        <td style="border: 1px solid #333; padding: 4px 6px; text-align: right; font-weight: bold;">${Number(line.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-      </tr>
-    `).join("");
-
-    const docHtml = `
-      <div style="font-family: Arial, sans-serif; font-size: 11px; color: #000; line-height: 1.4; padding: 10px;">
-        <!-- Header -->
-        <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 12px;">
-          <h2 style="margin: 0; font-size: 18px; text-transform: uppercase;">${escapeHtml(company.name)}</h2>
-          <div style="font-size: 11px; margin-top: 2px;">${escapeHtml(company.address)}</div>
-          <div style="font-size: 10px; margin-top: 2px;">
-            ${company.kst ? `<span><b>KST / GST:</b> ${escapeHtml(company.kst)}</span> &nbsp;&nbsp;` : ""}
-            ${company.cst ? `<span><b>CST:</b> ${escapeHtml(company.cst)}</span> &nbsp;&nbsp;` : ""}
-            ${company.vat ? `<span><b>VAT Reg:</b> ${escapeHtml(company.vat)}</span>` : ""}
-          </div>
-          <h3 style="margin: 8px 0 0 0; font-size: 13px; text-decoration: underline; letter-spacing: 0.5px;">
-            SUB CONTRACT - INVOICE INWARDS
-          </h3>
-        </div>
-
-        <!-- Metadata -->
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-              <div style="font-size: 9px; text-transform: uppercase; color: #555; margin-bottom: 4px; font-weight: bold;">Sub Contractor / Supplier:</div>
-              <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">${escapeHtml(inv.suppName)}</div>
-              <div><b>Payment Terms:</b> ${escapeHtml(inv.payTerm || "Immediate")}</div>
-            </td>
-            <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="width: 42%; font-weight: bold; padding: 2px 0;">Invoice No:</td><td style="padding: 2px 0; font-weight: bold; font-size: 13px;">${escapeHtml(inv.invNo)}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px 0;">Invoice Date:</td><td style="padding: 2px 0;">${escapeHtml(inv.invDate || "")}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px 0;">Receipt Date:</td><td style="padding: 2px 0;">${escapeHtml(inv.recDate || "")}</td></tr>
-                <tr><td style="font-weight: bold; padding: 2px 0;">Delivery Challans:</td><td style="padding: 2px 0;">${escapeHtml(dcNumbers || "")}</td></tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <!-- Items Grid -->
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 11px;">
-          <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="border: 1px solid #333; padding: 5px 4px; width: 30px; text-align: center;">Sl</th>
-              <th style="border: 1px solid #333; padding: 5px 6px; width: 70px; text-align: left;">DC No</th>
-              <th style="border: 1px solid #333; padding: 5px 6px; width: 90px; text-align: left;">Part No</th>
-              <th style="border: 1px solid #333; padding: 5px 6px; text-align: left;">Description</th>
-              <th style="border: 1px solid #333; padding: 5px 4px; width: 45px; text-align: center;">UOM</th>
-              <th style="border: 1px solid #333; padding: 5px 6px; width: 75px; text-align: right;">Accp Qty</th>
-              <th style="border: 1px solid #333; padding: 5px 6px; width: 70px; text-align: right;">Rate (Rs.)</th>
-              <th style="border: 1px solid #333; padding: 5px 6px; width: 55px; text-align: right;">Disc %</th>
-              <th style="border: 1px solid #333; padding: 5px 6px; width: 90px; text-align: right;">Amount (Rs.)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml}
-          </tbody>
-        </table>
-
-        <!-- Calculations & Summary -->
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px;">
-          <tr>
-            <td style="width: 55%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-              <div style="font-weight: bold; margin-bottom: 4px;">Remarks:</div>
-              <div style="min-height: 40px; color: #333;">${escapeHtml(inv.invRem || "NIL")}</div>
-            </td>
-            <td style="width: 45%; vertical-align: top; border: 1px solid #444; padding: 0;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">Basic Total:</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd; font-weight: bold;">Rs. ${Number(totals.basicAmount).toFixed(2)}</td>
-                </tr>
-                ${inv.packForwd > 0 ? `
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">P &amp; F Charges:</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(inv.packForwd).toFixed(2)}</td>
-                </tr>` : ""}
-                ${totals.totGst > 0 || (Number(inv.vat || 0) === 0 && Number(inv.servTax || 0) === 0) ? `
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">CGST (${(totals.gstRate || 18) / 2}%):</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(totals.cgstVal || 0).toFixed(2)}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">SGST (${(totals.gstRate || 18) / 2}%):</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(totals.sgstVal || 0).toFixed(2)}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd; font-weight: bold;">Total GST:</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd; font-weight: bold; color: #006600;">Rs. ${Number(totals.totGst || 0).toFixed(2)}</td>
-                </tr>
-                ` : `
-                ${inv.vat > 0 ? `
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">VAT (${inv.vat}%):</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(totals.vatVal).toFixed(2)}</td>
-                </tr>` : ""}
-                ${inv.servTax > 0 ? `
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">Service Tax (${inv.servTax}%):</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(totals.servTaxVal).toFixed(2)}</td>
-                </tr>` : ""}
-                ${inv.cessOnServTax > 0 ? `
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">Cess on ST (${inv.cessOnServTax}%):</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(totals.cessVal).toFixed(2)}</td>
-                </tr>` : ""}
-                ${inv.highCessOnServTax > 0 ? `
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">Higher Edu Cess (${inv.highCessOnServTax}%):</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(totals.highCessVal).toFixed(2)}</td>
-                </tr>` : ""}
-                `}
-                ${inv.otherCharges > 0 ? `
-                <tr>
-                  <td style="padding: 4px 8px; border-bottom: 1px solid #ddd;">Any Other Charges:</td>
-                  <td style="padding: 4px 8px; text-align: right; border-bottom: 1px solid #ddd;">Rs. ${Number(inv.otherCharges).toFixed(2)}</td>
-                </tr>` : ""}
-                <tr style="background: #f0f0f0; font-weight: bold; font-size: 12px;">
-                  <td style="padding: 6px 8px;">Total Invoice Value:</td>
-                  <td style="padding: 6px 8px; text-align: right; font-size: 13px;">Rs. ${Number(inv.totVal).toFixed(2)}</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <!-- Signatures -->
-        <div style="margin-top: 45px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 10px;">
-          <div style="text-align: center; width: 140px; border-top: 1px solid #333; padding-top: 4px;">Prepared By</div>
-          <div style="text-align: center; width: 140px; border-top: 1px solid #333; padding-top: 4px;">Checked / Accounts</div>
-          <div style="text-align: center; width: 150px; border-top: 1px solid #333; padding-top: 4px;">Authorised Signatory</div>
-        </div>
-      </div>
-    `;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Subcontract Invoice - ${escapeHtml(inv.invNo)}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      width: 210mm;
-      min-height: 297mm;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 12mm 15mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="width: 210mm; margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-  <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      setTimeout(() => {
-        window.print();
-      }, 350);
-    });
-  </script>
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderSubconInvoice(company, { inv, lines, totals, dcNumbers }));
   }
-
-
-
 
   if (type === "payment-voucher" || type === "payments") {
     const no = Number(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
-    if (!no) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Payment Voucher Number is required.</h3>");
-      return;
-    }
+    if (!no) return replyHtml("<h3>Payment Voucher Number is required.</h3>", 400);
     const bundle = await paymentsBundle(session, no);
-    if (!bundle) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<h3>Payment Voucher #${no} not found.</h3>`);
-      return;
-    }
-    const compRow = await pool.query(
-      `SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2`,
-      [session.factory_id, session.year_label]
-    );
-    const company = { head: compRow.rows[0]?.print_head || "" };
-    const docHtml = generatePaymentVoucherPrintHtml(company, bundle);
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Payment Voucher - ${no}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      width: 210mm;
-      min-height: 297mm;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 12mm 15mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="width: 210mm; margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-  <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      setTimeout(() => {
-        window.print();
-      }, 350);
-    });
-  </script>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    if (!bundle) return replyHtml(`<h3>Payment Voucher #${no} not found.</h3>`, 404);
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderPaymentVoucher(company, bundle));
   }
-
-
-
 
   if (type === "cheque-leaf" || type === "cheque") {
     const no = Number(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
     const bundle = await paymentsBundle(session, no);
-    if (!bundle) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<h3>Payment #${no} not found.</h3>`);
-      return;
-    }
-    const compRow = await pool.query(
-      `SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2`,
-      [session.factory_id, session.year_label]
-    );
-    const company = { head: compRow.rows[0]?.print_head || "" };
-    const docHtml = generateChequePrintHtml(company, bundle);
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Cheque Leaf - ${bundle.chNo || no}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 5mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print Cheque</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-  <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      setTimeout(() => {
-        window.print();
-      }, 350);
-    });
-  </script>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    if (!bundle) return replyHtml(`<h3>Payment #${no} not found.</h3>`, 404);
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderChequeLeaf(company, bundle));
   }
-
-
-
 
   if (type === "receipt-voucher" || type === "receipts") {
     const no = Number(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
-    if (!no) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Receipt Voucher Number is required.</h3>");
-      return;
-    }
+    if (!no) return replyHtml("<h3>Receipt Voucher Number is required.</h3>", 400);
     const bundle = await receiptsBundle(session, no);
-    if (!bundle) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<h3>Receipt Voucher #${no} not found.</h3>`);
-      return;
-    }
-    const compRow = await pool.query(
-      `SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2`,
-      [session.factory_id, session.year_label]
-    );
-    const company = { head: compRow.rows[0]?.print_head || "" };
-    const docHtml = generateReceiptVoucherPrintHtml(company, bundle);
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Receipt Voucher - ${escapeHtml(String(bundle.receiptNo))}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      width: 210mm;
-      min-height: 297mm;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 12mm 15mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="width: 210mm; margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-  <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      setTimeout(() => {
-        window.print();
-      }, 350);
-    });
-  </script>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    if (!bundle) return replyHtml(`<h3>Receipt Voucher #${no} not found.</h3>`, 404);
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderReceiptVoucher(company, bundle));
   }
 
 
 
 
+  const parseInsGrid = (insData) => {
+    if (!insData) return [];
+    try {
+      if (insData.trim().startsWith("[")) return JSON.parse(insData);
+      return insData.split(/\r\n|\r|\n/).filter(Boolean).map((l, idx) => {
+        const cols = l.split("\t");
+        return {
+          slNo: idx + 1,
+          desc: cols[0] || "",
+          dimens: cols[1] || "",
+          loTol: cols[2] || "",
+          hiTol: cols[3] || "",
+          comp1: cols[4] || "", comp2: cols[5] || "", comp3: cols[6] || "", comp4: cols[7] || "", comp5: cols[8] || "",
+          comp6: cols[9] || "", comp7: cols[10] || "", comp8: cols[11] || "", comp9: cols[12] || "", comp10: cols[13] || ""
+        };
+      });
+    } catch {
+      return [];
+    }
+  };
+
   if (type === "inspection-random" || type === "inspection") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("insNo") || "").trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Inspection Report ID or Number is required.</h3>");
-      return;
-    }
-
+    if (!rawId) return replyHtml("<h3>Inspection Report ID or Number is required.</h3>", 400);
     const isNum = !isNaN(Number(rawId)) && Number(rawId) > 0;
     const recQ = await pool.query(
       `SELECT i.*, c.cust_name, it.item_code, it.item_name
        FROM inspection i
        LEFT JOIN customer c ON c.factory_id = i.factory_id AND c.cust_id = i.cust_id
        LEFT JOIN item it ON it.factory_id = i.factory_id AND it.item_id = i.item_id
-       WHERE i.factory_id = $1 AND i.year_label = $2
-         AND (i.ins_no = $3 OR ($4 = true AND i.id = $5))
-       LIMIT 1`,
+       WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.ins_no = $3 OR ($4 = true AND i.id = $5)) LIMIT 1`,
       [session.factory_id, session.year_label, rawId, isNum, isNum ? Number(rawId) : 0]
     );
-
-    if (!recQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Inspection Report Not Found.</h3>");
-      return;
-    }
-
+    if (!recQ.rowCount) return replyHtml("<h3>Inspection Report Not Found.</h3>", 404);
     const r = recQ.rows[0];
-    let gridRows = [];
-    if (r.ins_data) {
-      try {
-        if (r.ins_data.trim().startsWith("[")) {
-          gridRows = JSON.parse(r.ins_data);
-        } else {
-          const lines = r.ins_data.split(/\r\n|\r|\n/).filter(Boolean);
-          gridRows = lines.map((l, idx) => {
-            const cols = l.split("\t");
-            return {
-              slNo: idx + 1,
-              desc: cols[0] || "",
-              dimens: cols[1] || "",
-              loTol: cols[2] || "",
-              hiTol: cols[3] || "",
-              comp1: cols[4] || "",
-              comp2: cols[5] || "",
-              comp3: cols[6] || "",
-              comp4: cols[7] || "",
-              comp5: cols[8] || "",
-              comp6: cols[9] || "",
-              comp7: cols[10] || "",
-              comp8: cols[11] || "",
-              comp9: cols[12] || "",
-              comp10: cols[13] || ""
-            };
-          });
-        }
-      } catch {
-        gridRows = [];
-      }
-    }
-
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const compQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const comp = compQ.rows[0] || {};
-    const factoryName = comp.print_head || factQ.rows[0]?.name || "Operating Factory";
-    const factoryAddr = comp.print_short_addr || "";
-    const factoryTax = [
-      comp.my_vat_reg_no ? `<span><b>GST/VAT:</b> ${escapeHtml(comp.my_vat_reg_no)}</span>` : "",
-      comp.my_pan_no ? `<span><b>PAN:</b> ${escapeHtml(comp.my_pan_no)}</span>` : ""
-    ].filter(Boolean).join(" &nbsp;&nbsp; ");
-
-    const docHtml = `
-    <div style="font-family: Arial, sans-serif; font-size: 11px; color: #000; line-height: 1.4; padding: 10px;">
-      <!-- Header -->
-      <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 12px;">
-        <h2 style="margin: 0; font-size: 18px; text-transform: uppercase;">${escapeHtml(factoryName)}</h2>
-        ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px;">${escapeHtml(factoryAddr)}</div>` : ""}
-        ${factoryTax ? `<div style="font-size: 10px; margin-top: 2px;">${factoryTax}</div>` : ""}
-        <h3 style="margin: 8px 0 0 0; font-size: 13px; text-decoration: underline; letter-spacing: 0.5px;">
-          FINAL INSPECTION REPORT - RANDOM SAMPLES
-        </h3>
-      </div>
-
-      <!-- Top Metadata Table -->
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px;">
-        <tr>
-          <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-              <tr><td style="width: 35%; font-weight: bold; padding: 2px 0;">DC Type:</td><td style="padding: 2px 0;">${escapeHtml(r.dc_type || "Manufacturing")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">DC No &amp; Date:</td><td style="padding: 2px 0;"><b>${escapeHtml(r.dc_no || "-")}</b> &nbsp; dt. ${r.dc_date ? (typeof r.dc_date === "string" ? r.dc_date.split("T")[0] : r.dc_date.toISOString().split("T")[0]) : "-"}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Customer:</td><td style="padding: 2px 0; font-weight: bold;">${escapeHtml(r.cust_name || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">DC Qty:</td><td style="padding: 2px 0; font-weight: bold;">${Number(r.qty || 0).toFixed(2)}</td></tr>
-            </table>
-          </td>
-
-          <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-              <tr><td style="width: 45%; font-weight: bold; padding: 2px 0;">Inspection Report No:</td><td style="padding: 2px 0; font-weight: bold; font-size: 13px;">${escapeHtml(r.ins_no)}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Inspection Date:</td><td style="padding: 2px 0;">${r.ins_date ? (typeof r.ins_date === "string" ? r.ins_date.split("T")[0] : r.ins_date.toISOString().split("T")[0]) : "-"}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Item Code / Part No:</td><td style="padding: 2px 0; font-weight: bold;">${escapeHtml(r.item_code || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Item Name / Component:</td><td style="padding: 2px 0;">${escapeHtml(r.item_name || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Inspected By:</td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(r.ins_by || "-")}</td></tr>
-            </table>
-          </td>
-        </tr>
-      </table>
-
-      <!-- Measurement Grid (15 columns) -->
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 10px;">
-        <thead>
-          <tr style="background: #f0f0f0;">
-            <th style="border: 1px solid #333; padding: 4px; width: 25px; text-align: center;">Sl</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 120px; text-align: left;">Desc. / Parameter</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 55px; text-align: right;">Dimens</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 45px; text-align: right;">Lo Tol</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 45px; text-align: right;">Hi Tol</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">1</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">2</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">3</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">4</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">5</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">6</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">7</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">8</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">9</th>
-            <th style="border: 1px solid #333; padding: 4px; text-align: right;">10</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${gridRows.length > 0 ? gridRows.map((row, idx) => `
-            <tr>
-              <td style="border: 1px solid #333; padding: 3px; text-align: center;">${idx + 1}</td>
-              <td style="border: 1px solid #333; padding: 3px;"><b>${escapeHtml(row.desc || "")}</b></td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right; font-weight: bold;">${escapeHtml(row.dimens || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.loTol || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.hiTol || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp1 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp2 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp3 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp4 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp5 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp6 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp7 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp8 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp9 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp10 || "")}</td>
-            </tr>
-          `).join("") : `
-            <tr><td colspan="15" style="border: 1px solid #333; padding: 12px; text-align: center; color: #777;">No inspection measurements recorded.</td></tr>
-          `}
-        </tbody>
-      </table>
-
-      <!-- Remarks Box -->
-      ${r.remarks ? `
-        <div style="border: 1px solid #666; padding: 6px; margin-top: 6px; font-size: 11px;">
-          <b>Remarks:</b> ${escapeHtml(r.remarks)}
-        </div>
-      ` : ""}
-
-      <!-- Signatures Footer -->
-      <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 10px;">
-        <div style="text-align: center; width: 140px; border-top: 1px solid #333; padding-top: 4px;">
-          <b>${escapeHtml(r.ins_by || "Quality Inspector")}</b><br>Inspected By
-        </div>
-        <div style="text-align: center; width: 140px; border-top: 1px solid #333; padding-top: 4px;">Quality Head</div>
-        <div style="text-align: center; width: 150px; border-top: 1px solid #333; padding-top: 4px;">Authorised Signatory</div>
-      </div>
-    </div>
-    `;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Inspection Report - ${escapeHtml(r.ins_no)}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #e8e8e8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-container {
-      background: #fff;
-      width: 210mm;
-      min-height: 297mm;
-      box-shadow: 0 0 10px rgba(0,0,0,0.15);
-      box-sizing: border-box;
-      padding: 12mm 15mm;
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="width: 210mm; margin-bottom: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; background: #0078d7; color: #fff; border: none; border-radius: 3px; cursor: pointer;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-  <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      setTimeout(() => {
-        window.print();
-      }, 350);
-    });
-  </script>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderInspectionReport(company, {
+      title: "FINAL INSPECTION REPORT - RANDOM SAMPLES",
+      kicker: "Quality Assurance",
+      subtitle: r.ins_no,
+      leftMeta: [
+        ["DC Type", r.dc_type || "Manufacturing"],
+        ["DC No & Date", `${r.dc_no || "-"} Dt ${printKit.fmtDate(r.dc_date)}`],
+        ["Customer", r.cust_name || "-"],
+        ["DC Qty", printKit.fmtNum(r.qty || 0, 2)]
+      ],
+      rightMeta: [
+        ["Inspection No.", r.ins_no, true],
+        ["Inspection Date", printKit.fmtDate(r.ins_date)],
+        ["Item Code", r.item_code || "-"],
+        ["Component", r.item_name || "-"],
+        ["Inspected By", r.ins_by || "-"]
+      ],
+      gridRows: parseInsGrid(r.ins_data),
+      remarks: r.remarks,
+      insBy: r.ins_by
+    }));
   }
-
 
   if (type === "inspection-inde") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("sheetNo") || "").trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Inspection Sheet ID or Number is required.</h3>");
-      return;
-    }
-
+    if (!rawId) return replyHtml("<h3>Inspection Sheet ID or Number is required.</h3>", 400);
     const isNum = !isNaN(Number(rawId)) && Number(rawId) > 0;
     const recQ = await pool.query(
       `SELECT i.*, c.cust_name, it.item_code, it.item_name
        FROM inspection_inde i
        LEFT JOIN customer c ON c.factory_id = i.factory_id AND c.cust_id = i.cust_id
        LEFT JOIN item it ON it.factory_id = i.factory_id AND it.item_id = i.item_id
-       WHERE i.factory_id = $1 AND i.year_label = $2
-         AND (i.sheet_no = $3 OR ($4 = true AND i.id = $5))
-       LIMIT 1`,
+       WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.sheet_no = $3 OR ($4 = true AND i.id = $5)) LIMIT 1`,
       [session.factory_id, session.year_label, rawId, isNum, isNum ? Number(rawId) : 0]
     );
-
-    if (!recQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Individual Inspection Report Not Found.</h3>");
-      return;
-    }
-
+    if (!recQ.rowCount) return replyHtml("<h3>Individual Inspection Report Not Found.</h3>", 404);
     const r = recQ.rows[0];
-    let gridRows = [];
-    if (r.ins_data) {
-      try {
-        if (r.ins_data.trim().startsWith("[")) {
-          gridRows = JSON.parse(r.ins_data);
-        } else {
-          const lines = r.ins_data.split(/\r\n|\r|\n/).filter(Boolean);
-          gridRows = lines.map((l, idx) => {
-            const cols = l.split("\t");
-            return {
-              slNo: idx + 1,
-              desc: cols[0] || "",
-              dimens: cols[1] || "",
-              loTol: cols[2] || "",
-              hiTol: cols[3] || "",
-              comp1: cols[4] || "",
-              comp2: cols[5] || "",
-              comp3: cols[6] || "",
-              comp4: cols[7] || "",
-              comp5: cols[8] || "",
-              comp6: cols[9] || "",
-              comp7: cols[10] || "",
-              comp8: cols[11] || "",
-              comp9: cols[12] || "",
-              comp10: cols[13] || ""
-            };
-          });
-        }
-      } catch {
-        gridRows = [];
-      }
-    }
-
     const startSno = parseInt(r.ins_no || "1", 10);
     const hasNumSno = !isNaN(startSno);
-    const colHeaders = [];
-    for (let c = 0; c < 10; c++) {
-      colHeaders.push(hasNumSno ? String(startSno + c) : (r.ins_no ? `${r.ins_no}+${c}` : `Sno+${c}`));
-    }
-
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const compQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const comp = compQ.rows[0] || {};
-    const factoryName = comp.print_head || factQ.rows[0]?.name || "Operating Factory";
-    const factoryAddr = comp.print_short_addr || "";
-    const factoryTax = [
-      comp.my_vat_reg_no ? `<span><b>GST/VAT:</b> ${escapeHtml(comp.my_vat_reg_no)}</span>` : "",
-      comp.my_pan_no ? `<span><b>PAN:</b> ${escapeHtml(comp.my_pan_no)}</span>` : ""
-    ].filter(Boolean).join(" &nbsp;&nbsp; ");
-
-    const docHtml = `
-    <div style="font-family: Arial, sans-serif; font-size: 11px; color: #000; line-height: 1.4; padding: 10px;">
-      <!-- Header -->
-      <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 12px;">
-        <h2 style="margin: 0; font-size: 18px; text-transform: uppercase;">${escapeHtml(factoryName)}</h2>
-        ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px;">${escapeHtml(factoryAddr)}</div>` : ""}
-        ${factoryTax ? `<div style="font-size: 10px; margin-top: 2px;">${factoryTax}</div>` : ""}
-        <h3 style="margin: 8px 0 0 0; font-size: 13px; text-decoration: underline; letter-spacing: 0.5px;">
-          FINAL INSPECTION REPORT - INDIVIDUAL SAMPLES
-        </h3>
-      </div>
-
-      <!-- Top Metadata Table -->
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px;">
-        <tr>
-          <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-              <tr><td style="width: 38%; font-weight: bold; padding: 2px 0;">Starting Serial No:</td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(r.ins_no || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Heat / Batch No:</td><td style="padding: 2px 0;">${escapeHtml(r.batch_no || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Customer:</td><td style="padding: 2px 0; font-weight: bold;">${escapeHtml(r.cust_name || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">DC No &amp; Date:</td><td style="padding: 2px 0;"><b>${escapeHtml(r.dc_no || "-")}</b> &nbsp; dt. ${r.dc_date ? (typeof r.dc_date === "string" ? r.dc_date.split("T")[0] : r.dc_date.toISOString().split("T")[0]) : "-"}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">DC Quantity:</td><td style="padding: 2px 0; font-weight: bold;">${Number(r.qty || 0).toFixed(2)}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Vendor Code:</td><td style="padding: 2px 0;">${escapeHtml(r.vc_no || "-")}</td></tr>
-            </table>
-          </td>
-
-          <td style="width: 50%; vertical-align: top; border: 1px solid #444; padding: 8px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-              <tr><td style="width: 45%; font-weight: bold; padding: 2px 0;">Sheet / Inspection No:</td><td style="padding: 2px 0; font-weight: bold; font-size: 13px; color: #800000;">${escapeHtml(r.sheet_no)}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Date:</td><td style="padding: 2px 0;">${r.sheet_date ? (typeof r.sheet_date === "string" ? r.sheet_date.split("T")[0] : r.sheet_date.toISOString().split("T")[0]) : "-"}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Item Code / Part No:</td><td style="padding: 2px 0; font-weight: bold;">${escapeHtml(r.item_code || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Component Name:</td><td style="padding: 2px 0;">${escapeHtml(r.item_name || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Description:</td><td style="padding: 2px 0;">${escapeHtml(r.description || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">P.O. Number:</td><td style="padding: 2px 0;">${escapeHtml(r.po_no || "-")}</td></tr>
-              <tr><td style="font-weight: bold; padding: 2px 0;">Inspected By:</td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(r.ins_by || "-")}</td></tr>
-            </table>
-          </td>
-        </tr>
-      </table>
-
-      <!-- Dynamic 15-Column Measurement Grid -->
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 10px;">
-        <thead>
-          <tr style="background: #f0f0f0;">
-            <th style="border: 1px solid #333; padding: 4px; width: 25px; text-align: center;">Sl</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 130px; text-align: left;">Desc. / Parameter</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 55px; text-align: right;">Dimens</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 45px; text-align: right;">Lo Tol</th>
-            <th style="border: 1px solid #333; padding: 4px; width: 45px; text-align: right;">Hi Tol</th>
-            ${colHeaders.map(h => `<th style="border: 1px solid #333; padding: 4px; text-align: right; background: #eef3ff;">${escapeHtml(h)}</th>`).join("")}
-          </tr>
-        </thead>
-        <tbody>
-          ${gridRows.length > 0 ? gridRows.map((row, idx) => `
-            <tr>
-              <td style="border: 1px solid #333; padding: 3px; text-align: center;">${idx + 1}</td>
-              <td style="border: 1px solid #333; padding: 3px;"><b>${escapeHtml(row.desc || "")}</b></td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right; font-weight: bold;">${escapeHtml(row.dimens || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.loTol || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.hiTol || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp1 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp2 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp3 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp4 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp5 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp6 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp7 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp8 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp9 || "")}</td>
-              <td style="border: 1px solid #333; padding: 3px; text-align: right;">${escapeHtml(row.comp10 || "")}</td>
-            </tr>
-          `).join("") : `
-            <tr><td colspan="15" style="border: 1px solid #333; padding: 12px; text-align: center; color: #777;">No inspection measurements recorded.</td></tr>
-          `}
-        </tbody>
-      </table>
-
-      <!-- Remarks Box -->
-      ${r.remarks ? `
-        <div style="border: 1px solid #666; padding: 6px; margin-top: 6px; font-size: 11px;">
-          <b>Remarks:</b> ${escapeHtml(r.remarks)}
-        </div>
-      ` : ""}
-
-      <!-- Signatures Footer -->
-      <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 10px;">
-        <div style="text-align: center; width: 140px; border-top: 1px solid #333; padding-top: 4px;">
-          <b>${escapeHtml(r.ins_by || "Quality Inspector")}</b><br>Inspected By
-        </div>
-        <div style="text-align: center; width: 140px; border-top: 1px solid #333; padding-top: 4px;">Quality Head</div>
-        <div style="text-align: center; width: 150px; border-top: 1px solid #333; padding-top: 4px;">Authorised Signatory</div>
-      </div>
-    </div>
-    `;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Individual Inspection Report - ${escapeHtml(r.sheet_no)}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; padding: 0; background: #fff !important; }
-      .page-container { width: 100% !important; min-height: 0 !important; box-shadow: none !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 20px;
-      background: #eef2f5;
-    }
-    .page-container {
-      max-width: 900px;
-      margin: 0 auto;
-      background: #fff;
-      padding: 24px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-      border: 1px solid #ccc;
-    }
-    .print-bar {
-      max-width: 900px;
-      margin: 0 auto 12px auto;
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-    }
-  </style>
-</head>
-<body>
-  <div class="print-bar no-print">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; background: #000080; color: #fff; border: none; border-radius: 3px; cursor: pointer; font-weight: bold;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const colHeaders = Array.from({ length: 10 }, (_, c) => hasNumSno ? String(startSno + c) : (r.ins_no ? `${r.ins_no}+${c}` : `S${c + 1}`));
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderInspectionReport(company, {
+      title: "FINAL INSPECTION REPORT - INDIVIDUAL",
+      kicker: "100% Serial Inspection",
+      subtitle: r.sheet_no,
+      leftMeta: [
+        ["Starting Serial", r.ins_no || "-", true],
+        ["Heat / Batch No.", r.batch_no || "-"],
+        ["Customer", r.cust_name || "-"],
+        ["DC No & Date", `${r.dc_no || "-"} Dt ${printKit.fmtDate(r.dc_date)}`],
+        ["DC Qty", printKit.fmtNum(r.qty || 0, 2)]
+      ],
+      rightMeta: [
+        ["Sheet No.", r.sheet_no, true],
+        ["Date", printKit.fmtDate(r.sheet_date)],
+        ["Item Code", r.item_code || "-"],
+        ["Component", r.item_name || "-"],
+        ["PO No.", r.po_no || "-"],
+        ["Inspected By", r.ins_by || "-"]
+      ],
+      colHeaders,
+      gridRows: parseInsGrid(r.ins_data),
+      remarks: r.remarks,
+      insBy: r.ins_by
+    }));
   }
 
-
-    if (type === "inspection-sc") {
+  if (type === "inspection-sc") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("insNo") || "").trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Inspection Report ID or Number is required.</h3>");
-      return;
-    }
-
+    if (!rawId) return replyHtml("<h3>Inspection Report ID or Number is required.</h3>", 400);
     const isNum = !isNaN(Number(rawId)) && Number(rawId) > 0;
     const recQ = await pool.query(
       `SELECT i.*, s.supp_name, s.cust_code, it.item_code, it.item_name
        FROM inspection_sc i
        LEFT JOIN supplier s ON s.factory_id = i.factory_id AND s.supp_id = i.supp_id
        LEFT JOIN item it ON it.factory_id = i.factory_id AND it.item_id = i.item_id
-       WHERE i.factory_id = $1 AND i.year_label = $2
-         AND (i.ins_no = $3 OR ($4 = true AND i.id = $5))
-       LIMIT 1`,
+       WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.ins_no = $3 OR ($4 = true AND i.id = $5)) LIMIT 1`,
       [session.factory_id, session.year_label, rawId, isNum, isNum ? Number(rawId) : 0]
     );
-
-    if (!recQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Sub Contract Inspection Report Not Found.</h3>");
-      return;
-    }
-
+    if (!recQ.rowCount) return replyHtml("<h3>Sub Contract Inspection Report Not Found.</h3>", 404);
     const r = recQ.rows[0];
-    let gridRows = [];
-    if (r.ins_data) {
-      try {
-        if (r.ins_data.trim().startsWith("[")) {
-          gridRows = JSON.parse(r.ins_data);
-        } else {
-          const lines = r.ins_data.split(/\r\n|\r|\n/).filter(Boolean);
-          gridRows = lines.map((l, idx) => {
-            const cols = l.split("\t");
-            return {
-              slNo: idx + 1,
-              desc: cols[0] || "",
-              dimens: cols[1] || "",
-              loTol: cols[2] || "",
-              hiTol: cols[3] || "",
-              comp1: cols[4] || "",
-              comp2: cols[5] || "",
-              comp3: cols[6] || "",
-              comp4: cols[7] || "",
-              comp5: cols[8] || "",
-              comp6: cols[9] || "",
-              comp7: cols[10] || "",
-              comp8: cols[11] || "",
-              comp9: cols[12] || "",
-              comp10: cols[13] || ""
-            };
-          });
-        }
-      } catch {
-        gridRows = [];
-      }
-    }
-
     let poNo = "";
     if (r.dc_no) {
-      const poQ = await pool.query(
-        `SELECT pono FROM dcsubconincoming WHERE factory_id = $1 AND dcno = $2 LIMIT 1`,
-        [session.factory_id, r.dc_no]
-      );
+      const poQ = await pool.query(`SELECT pono FROM dcsubconincoming WHERE factory_id = $1 AND dcno = $2 LIMIT 1`, [session.factory_id, r.dc_no]);
       if (poQ.rowCount > 0) poNo = poQ.rows[0].pono || "";
     }
-
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const compQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const comp = compQ.rows[0] || {};
-    const factoryName = comp.print_head || factQ.rows[0]?.name || "Operating Factory";
-    const factoryAddr = comp.print_short_addr || "";
-    const factoryTax = [
-      comp.my_vat_reg_no ? `<span><b>GST/VAT:</b> ${escapeHtml(comp.my_vat_reg_no)}</span>` : "",
-      comp.my_cst ? `<span><b>CST:</b> ${escapeHtml(comp.my_cst)}</span>` : "",
-      comp.my_pan_no ? `<span><b>PAN:</b> ${escapeHtml(comp.my_pan_no)}</span>` : ""
-    ].filter(Boolean).join(" &nbsp;|&nbsp; ");
-
-    const fmtDate = (d) => {
-      if (!d) return "";
-      if (typeof d === "string") return d.split("T")[0];
-      try { return d.toISOString().split("T")[0]; } catch { return String(d); }
-    };
-
-    let tableRows = "";
-    const displayRows = gridRows.length > 0 ? gridRows : [{ slNo: 1, desc: "", dimens: "", loTol: "", hiTol: "", comp1: "", comp2: "", comp3: "", comp4: "", comp5: "", comp6: "", comp7: "", comp8: "", comp9: "", comp10: "" }];
-    displayRows.forEach((row, i) => {
-      tableRows += `
-        <tr>
-          <td style="text-align: center;">${row.slNo || (i + 1)}</td>
-          <td>${escapeHtml(row.desc || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.dimens || "")}</td>
-          <td style="text-align: right;">${escapeHtml(row.loTol || "")}</td>
-          <td style="text-align: right;">${escapeHtml(row.hiTol || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp1 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp2 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp3 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp4 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp5 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp6 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp7 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp8 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp9 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp10 || "")}</td>
-        </tr>`;
-    });
-
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">FINAL INSPECTION REPORT - SUBCONTRACT</div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 12px; border: 1px solid #333; padding: 8px;">
-          <div><b>Report No:</b> ${escapeHtml(r.ins_no || "")}</div>
-          <div><b>Date:</b> ${fmtDate(r.ins_date)}</div>
-          <div><b>DC Type:</b> ${escapeHtml(r.dctype || "SubContract")}</div>
-          <div><b>DC No & Date:</b> ${escapeHtml(r.dc_no || "")} ${r.dc_date ? ", Dt. " + fmtDate(r.dc_date) : ""}</div>
-          <div><b>PO No:</b> ${escapeHtml(poNo)}</div>
-          <div><b>Supplier:</b> ${escapeHtml(r.supp_name || "")}</div>
-          <div><b>Cust. Code:</b> ${escapeHtml(r.cust_code || "")}</div>
-          <div><b>Item Code / Part No:</b> ${escapeHtml(r.item_code || "")}</div>
-          <div><b>Component Name:</b> ${escapeHtml(r.item_name || "")}</div>
-          <div><b>DC Qty:</b> ${r.qty || 0}</div>
-          <div><b>Rejected Qty:</b> ${r.rej_qty || 0}</div>
-          <div><b>Inspected By:</b> ${escapeHtml(r.ins_by || "")}</div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px;" border="1">
-          <thead>
-            <tr style="background: #eef;">
-              <th style="width: 32px;">Sl.</th>
-              <th>Description</th>
-              <th style="width: 70px;">Dimens</th>
-              <th style="width: 55px;">Lo Tol</th>
-              <th style="width: 55px;">Hi Tol</th>
-              <th style="width: 45px;">Comp 1</th>
-              <th style="width: 45px;">Comp 2</th>
-              <th style="width: 45px;">Comp 3</th>
-              <th style="width: 45px;">Comp 4</th>
-              <th style="width: 45px;">Comp 5</th>
-              <th style="width: 45px;">Comp 6</th>
-              <th style="width: 45px;">Comp 7</th>
-              <th style="width: 45px;">Comp 8</th>
-              <th style="width: 45px;">Comp 9</th>
-              <th style="width: 45px;">Comp 10</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-          </tbody>
-        </table>
-
-        ${r.remarks ? `<div style="margin-top: 12px; font-size: 11px;"><b>Remarks:</b> ${escapeHtml(r.remarks)}</div>` : ""}
-
-        <div style="margin-top: 30px; display: flex; justify-content: space-between; font-size: 12px; padding: 0 20px;">
-          <div><b>Prepared / Inspected By:</b> ${escapeHtml(r.ins_by || "")}</div>
-          <div><b>Authorised Signatory</b></div>
-        </div>
-      </div>
-    `;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Subcontract Inspection Certificate #${escapeHtml(r.ins_no || "")}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; background: #fff; }
-      .page-container { border: none !important; box-shadow: none !important; margin: 0 !important; width: 100% !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 16px;
-      background: #e0e0e0;
-      color: #000;
-    }
-    .page-container {
-      background: #fff;
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 24px;
-      box-shadow: 0 0 10px rgba(0,0,0,0.2);
-    }
-    .print-bar {
-      max-width: 900px;
-      margin: 0 auto 12px auto;
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-    }
-  </style>
-</head>
-<body>
-  <div class="print-bar no-print">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; background: #000080; color: #fff; border: none; border-radius: 3px; cursor: pointer; font-weight: bold;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderInspectionReport(company, {
+      title: "FINAL INSPECTION REPORT - SUBCONTRACT",
+      kicker: "Sub-Contract Quality Verification",
+      subtitle: r.ins_no || "",
+      leftMeta: [
+        ["Supplier", r.supp_name || "-"],
+        ["DC No & Date", `${r.dc_no || "-"} Dt ${printKit.fmtDate(r.dc_date)}`],
+        ["Work Order", poNo || "-"],
+        ["DC Qty / Rej Qty", `${r.qty || 0} / ${r.rej_qty || 0}`]
+      ],
+      rightMeta: [
+        ["Report No.", r.ins_no || "-", true],
+        ["Date", printKit.fmtDate(r.ins_date)],
+        ["Item Code", r.item_code || "-"],
+        ["Component", r.item_name || "-"],
+        ["Inspected By", r.ins_by || "-"]
+      ],
+      gridRows: parseInsGrid(r.ins_data),
+      remarks: r.remarks,
+      insBy: r.ins_by
+    }));
   }
 
-
-    if (type === "inspection-common" || type === "inspection-in") {
+  if (type === "inspection-common" || type === "inspection-in") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("insNo") || "").trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Inspection Report ID or Number is required.</h3>");
-      return;
-    }
-
+    if (!rawId) return replyHtml("<h3>Inspection Report ID or Number is required.</h3>", 400);
     const isNum = !isNaN(Number(rawId)) && Number(rawId) > 0;
     const recQ = await pool.query(
       `SELECT i.*, c.cust_name, c.vend_code, it.item_code, it.item_name
        FROM inspection_in i
        LEFT JOIN customer c ON c.factory_id = i.factory_id AND c.cust_id = i.cust_id
        LEFT JOIN item it ON it.factory_id = i.factory_id AND it.item_id = i.item_id
-       WHERE i.factory_id = $1 AND i.year_label = $2
-         AND (i.ins_no = $3 OR ($4 = true AND i.id = $5))
-       LIMIT 1`,
+       WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.ins_no = $3 OR ($4 = true AND i.id = $5)) LIMIT 1`,
       [session.factory_id, session.year_label, rawId, isNum, isNum ? Number(rawId) : 0]
     );
-
-    if (!recQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Common Inspection Report Not Found.</h3>");
-      return;
-    }
-
+    if (!recQ.rowCount) return replyHtml("<h3>Common Inspection Report Not Found.</h3>", 404);
     const r = recQ.rows[0];
-    let gridRows = [];
-    if (r.ins_data) {
-      try {
-        if (r.ins_data.trim().startsWith("[")) {
-          gridRows = JSON.parse(r.ins_data);
-        } else {
-          const lines = r.ins_data.split(/\r\n|\r|\n/).filter(Boolean);
-          gridRows = lines.map((l, idx) => {
-            const cols = l.split("\t");
-            return {
-              slNo: idx + 1,
-              desc: cols[0] || "",
-              dimens: cols[1] || "",
-              loTol: cols[2] || "",
-              hiTol: cols[3] || "",
-              comp1: cols[4] || "",
-              comp2: cols[5] || "",
-              comp3: cols[6] || "",
-              comp4: cols[7] || "",
-              comp5: cols[8] || "",
-              comp6: cols[9] || "",
-              comp7: cols[10] || "",
-              comp8: cols[11] || "",
-              comp9: cols[12] || "",
-              comp10: cols[13] || ""
-            };
-          });
-        }
-      } catch {
-        gridRows = [];
-      }
-    }
-
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const compQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const comp = compQ.rows[0] || {};
-    const factoryName = comp.print_head || factQ.rows[0]?.name || "Operating Factory";
-    const factoryAddr = comp.print_short_addr || "";
-    const factoryTax = [
-      comp.my_vat_reg_no ? `<span><b>GST/VAT:</b> ${escapeHtml(comp.my_vat_reg_no)}</span>` : "",
-      comp.my_cst ? `<span><b>CST:</b> ${escapeHtml(comp.my_cst)}</span>` : "",
-      comp.my_pan_no ? `<span><b>PAN:</b> ${escapeHtml(comp.my_pan_no)}</span>` : ""
-    ].filter(Boolean).join(" &nbsp;|&nbsp; ");
-
-    const fmtDate = (d) => {
-      if (!d) return "";
-      if (typeof d === "string") return d.split("T")[0];
-      try { return d.toISOString().split("T")[0]; } catch { return String(d); }
-    };
-
-    let tableRows = "";
-    const displayRows = gridRows.length > 0 ? gridRows : [{ slNo: 1, desc: "", dimens: "", loTol: "", hiTol: "", comp1: "", comp2: "", comp3: "", comp4: "", comp5: "", comp6: "", comp7: "", comp8: "", comp9: "", comp10: "" }];
-    displayRows.forEach((row, i) => {
-      tableRows += `
-        <tr>
-          <td style="text-align: center;">${row.slNo || (i + 1)}</td>
-          <td>${escapeHtml(row.desc || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.dimens || "")}</td>
-          <td style="text-align: right;">${escapeHtml(row.loTol || "")}</td>
-          <td style="text-align: right;">${escapeHtml(row.hiTol || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp1 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp2 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp3 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp4 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp5 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp6 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp7 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp8 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp9 || "")}</td>
-          <td style="text-align: center;">${escapeHtml(row.comp10 || "")}</td>
-        </tr>`;
-    });
-
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">FINAL INSPECTION REPORT - COMMON</div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 12px; border: 1px solid #333; padding: 8px;">
-          <div><b>Report No:</b> ${escapeHtml(r.ins_no || "")}</div>
-          <div><b>Date:</b> ${fmtDate(r.ins_date)}</div>
-          <div><b>Customer:</b> ${escapeHtml(r.cust_name || "")}</div>
-          <div><b>Vendor Code:</b> ${escapeHtml(r.vend_code || "")}</div>
-          <div><b>Item Code / Part No:</b> ${escapeHtml(r.item_code || "")}</div>
-          <div><b>Component Name:</b> ${escapeHtml(r.item_name || "")}</div>
-          <div><b>Inspection Qty:</b> ${r.qty || 0}</div>
-          <div><b>Inspected By:</b> ${escapeHtml(r.ins_by || "")}</div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px;" border="1">
-          <thead>
-            <tr style="background: #eef;">
-              <th style="width: 32px;">Sl.</th>
-              <th>Description</th>
-              <th style="width: 70px;">Dimens</th>
-              <th style="width: 55px;">Lo Tol</th>
-              <th style="width: 55px;">Hi Tol</th>
-              <th style="width: 45px;">Comp 1</th>
-              <th style="width: 45px;">Comp 2</th>
-              <th style="width: 45px;">Comp 3</th>
-              <th style="width: 45px;">Comp 4</th>
-              <th style="width: 45px;">Comp 5</th>
-              <th style="width: 45px;">Comp 6</th>
-              <th style="width: 45px;">Comp 7</th>
-              <th style="width: 45px;">Comp 8</th>
-              <th style="width: 45px;">Comp 9</th>
-              <th style="width: 45px;">Comp 10</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-          </tbody>
-        </table>
-
-        ${r.remarks ? `<div style="margin-top: 12px; font-size: 11px;"><b>Remarks:</b> ${escapeHtml(r.remarks)}</div>` : ""}
-
-        <div style="margin-top: 30px; display: flex; justify-content: space-between; font-size: 12px; padding: 0 20px;">
-          <div><b>Prepared / Inspected By:</b> ${escapeHtml(r.ins_by || "")}</div>
-          <div><b>Authorised Signatory</b></div>
-        </div>
-      </div>
-    `;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Common Inspection Certificate #${escapeHtml(r.ins_no || "")}</title>
-  <style>
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 0; background: #fff; }
-      .page-container { border: none !important; box-shadow: none !important; margin: 0 !important; width: 100% !important; padding: 0 !important; }
-    }
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 16px;
-      background: #e0e0e0;
-      color: #000;
-    }
-    .page-container {
-      background: #fff;
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 24px;
-      box-shadow: 0 0 10px rgba(0,0,0,0.2);
-    }
-    .print-bar {
-      max-width: 900px;
-      margin: 0 auto 12px auto;
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-    }
-  </style>
-</head>
-<body>
-  <div class="print-bar no-print">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; background: #000080; color: #fff; border: none; border-radius: 3px; cursor: pointer; font-weight: bold;">Print</button>
-    <button onclick="window.close()" style="padding: 6px 16px; font-size: 13px; background: #ccc; border: 1px solid #999; border-radius: 3px; cursor: pointer;">Close</button>
-  </div>
-  <div class="page-container">
-    ${docHtml}
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderInspectionReport(company, {
+      title: "FINAL INSPECTION REPORT - COMMON",
+      kicker: "Inward / Process Quality Verification",
+      subtitle: r.ins_no || "",
+      leftMeta: [
+        ["Customer", r.cust_name || "-"],
+        ["Vendor Code", r.vend_code || "-"],
+        ["Inspection Qty", r.qty || 0]
+      ],
+      rightMeta: [
+        ["Report No.", r.ins_no || "-", true],
+        ["Date", printKit.fmtDate(r.ins_date)],
+        ["Item Code", r.item_code || "-"],
+        ["Component", r.item_name || "-"],
+        ["Inspected By", r.ins_by || "-"]
+      ],
+      gridRows: parseInsGrid(r.ins_data),
+      remarks: r.remarks,
+      insBy: r.ins_by
+    }));
   }
 
-
-
   if (type === "stock-position" || type === "stock") {
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-    let factoryTax = "";
-    if (m.my_pan_no) factoryTax += `PAN: ${m.my_pan_no} &nbsp;&nbsp; `;
-    if (m.my_vat_reg_no) factoryTax += `TIN/VAT: ${m.my_vat_reg_no} &nbsp;&nbsp; `;
-    if (m.my_cst) factoryTax += `CST: ${m.my_cst}`;
-
     const askedStore = url.searchParams.get("store");
     let storeId = null;
     let storeLabel = "ALL STORES COMBINED";
     if (askedStore && askedStore !== "all" && askedStore !== "0") {
       storeId = Number(askedStore);
-      const stQ = await pool.query(
-        `SELECT store_name FROM store WHERE factory_id = $1 AND year_label = $2 AND store_id = $3 LIMIT 1`,
-        [session.factory_id, session.year_label, storeId]
-      );
+      const stQ = await pool.query(`SELECT store_name FROM store WHERE factory_id = $1 AND year_label = $2 AND store_id = $3 LIMIT 1`, [session.factory_id, session.year_label, storeId]);
       if (stQ.rowCount > 0) storeLabel = `STORE: ${stQ.rows[0].store_name}`;
     }
-
     const askedCat = url.searchParams.get("category");
     let catId = null;
     let catLabel = "";
     if (askedCat && askedCat !== "all" && askedCat !== "0") {
       catId = Number(askedCat);
-      const cQ = await pool.query(
-        `SELECT category_name FROM category WHERE factory_id = $1 AND year_label = $2 AND category_code = $3 LIMIT 1`,
-        [session.factory_id, session.year_label, catId]
-      );
-      if (cQ.rowCount > 0) catLabel = `For the Category: ${cQ.rows[0].category_name}`;
+      const cQ = await pool.query(`SELECT category_name FROM category WHERE factory_id = $1 AND year_label = $2 AND category_code = $3 LIMIT 1`, [session.factory_id, session.year_label, catId]);
+      if (cQ.rowCount > 0) catLabel = `Category: ${cQ.rows[0].category_name}`;
     }
-
     const askedItem = url.searchParams.get("item");
-    let itemId = (askedItem && askedItem !== "all" && askedItem !== "0") ? Number(askedItem) : null;
+    const itemId = (askedItem && askedItem !== "all" && askedItem !== "0") ? Number(askedItem) : null;
     const stockType = String(url.searchParams.get("stockType") || url.searchParams.get("type") || "all").toLowerCase();
     const search = String(url.searchParams.get("q") || url.searchParams.get("search") || "").trim().toLowerCase();
     const exact = url.searchParams.get("exact") === "1" || url.searchParams.get("exact") === "true";
@@ -27963,12 +26011,9 @@ async function handlePrintRoute(req, res, url) {
               COALESCE(SUM(s.bal_qty * s.rate) FILTER (WHERE s.bal_qty > 0), 0) AS value
        FROM item i
        LEFT JOIN store_add_sub s ON s.factory_id = i.factory_id AND s.year_label = i.year_label AND s.item_id = i.item_id
-         AND ($3::int IS NULL OR s.id IN (
-           SELECT id FROM store_add WHERE factory_id = $1 AND year_label = $2 AND store_id = $3
-         ))
+         AND ($3::int IS NULL OR s.id IN (SELECT id FROM store_add WHERE factory_id = $1 AND year_label = $2 AND store_id = $3))
        WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.hide = false OR i.hide IS NULL)
-         AND ($4::int IS NULL OR i.category_code = $4)
-         AND ($5::int IS NULL OR i.item_id = $5)
+         AND ($4::int IS NULL OR i.category_code = $4) AND ($5::int IS NULL OR i.item_id = $5)
        GROUP BY i.item_id, i.item_code, i.item_name, i.category_code, i.rol, i.measure_unit, i.rack_no
        ORDER BY i.item_code`,
       [session.factory_id, session.year_label, storeId, catId, itemId]
@@ -27983,7 +26028,7 @@ async function handlePrintRoute(req, res, url) {
         name: row.item_name || "",
         qty: stockText(qty),
         rawQty: qty,
-        value: stockText(value),
+        value: Number(value || 0),
         rawValue: value,
         rol: row.rol == null ? "" : String(row.rol).trim(),
         unit: row.measure_unit || "",
@@ -27992,120 +26037,18 @@ async function handlePrintRoute(req, res, url) {
         rack: row.rack_no || ""
       };
     });
-
-    if (stockType === "avail" || stockType === "available") {
-      rawRows = rawRows.filter(r => r.rawQty > 0);
-    } else if (stockType === "rol") {
-      rawRows = rawRows.filter(r => r.rawToOrder > 0);
-    }
-
+    if (stockType === "avail" || stockType === "available") rawRows = rawRows.filter(r => r.rawQty > 0);
+    else if (stockType === "rol") rawRows = rawRows.filter(r => r.rawToOrder > 0);
     if (search) {
-      if (exact) {
-        rawRows = rawRows.filter(r => r.code.toLowerCase() === search || r.name.toLowerCase() === search);
-      } else {
-        rawRows = rawRows.filter(r => r.code.toLowerCase().includes(search) || r.name.toLowerCase().includes(search));
-      }
+      rawRows = exact
+        ? rawRows.filter(r => r.code.toLowerCase() === search || r.name.toLowerCase() === search)
+        : rawRows.filter(r => r.code.toLowerCase().includes(search) || r.name.toLowerCase().includes(search));
     }
-
-    if (rawRows.length === 0) {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>No data to Print...</h3>");
-      return;
-    }
-
-    let totVal = 0;
-    let tableRows = "";
-    rawRows.forEach((r, idx) => {
-      totVal += r.rawValue;
-      tableRows += `
-        <tr>
-          <td style="text-align: center;">${idx + 1}</td>
-          <td>${escapeHtml(r.code)}</td>
-          <td>${escapeHtml(r.name)}</td>
-          <td style="text-align: right; font-weight: bold;">${r.qty}</td>
-          <td style="text-align: right;">${Number(r.value).toFixed(2)}</td>
-          <td style="text-align: center;">${escapeHtml(r.rol)}</td>
-          <td style="text-align: center;">${escapeHtml(r.unit)}</td>
-          <td style="text-align: right; color: ${r.toOrder ? '#b00' : 'inherit'}; font-weight: ${r.toOrder ? 'bold' : 'normal'};">${r.toOrder}</td>
-          <td style="text-align: center;">${escapeHtml(r.rack)}</td>
-        </tr>`;
-    });
-
-    const todayStr = new Date().toLocaleDateString("en-IN", { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">STOCK STATEMENT</div>
-          <div style="font-size: 12px; margin-top: 4px; font-weight: 500;">Stock statement as on ${todayStr}</div>
-          <div style="font-size: 12px; margin-top: 2px; font-weight: bold;">${escapeHtml(storeLabel)}</div>
-          ${catLabel ? `<div style="font-size: 11px; margin-top: 2px; font-style: italic;">${escapeHtml(catLabel)}</div>` : ""}
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 15px;" border="1">
-          <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="padding: 4px; width: 40px;">Sl.No</th>
-              <th style="padding: 4px;">Item Code / Part No.</th>
-              <th style="padding: 4px;">Item Name / Component Name</th>
-              <th style="padding: 4px; width: 80px;">Qty On_Hand</th>
-              <th style="padding: 4px; width: 85px;">Value in Rs.</th>
-              <th style="padding: 4px; width: 50px;">ROL</th>
-              <th style="padding: 4px; width: 50px;">Unit</th>
-              <th style="padding: 4px; width: 65px;">To Order</th>
-              <th style="padding: 4px; width: 60px;">Rack</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-          </tbody>
-          <tfoot>
-            <tr style="background: #f8f8f8; font-weight: bold;">
-              <td colspan="3" style="text-align: right; padding: 6px;">Total Items: ${rawRows.length} &nbsp;|&nbsp; Total Stock Value:</td>
-              <td colspan="6" style="padding: 6px; font-size: 12px; color: #004085;">Rs. ${totVal.toFixed(2)}</td>
-            </tr>
-          </tfoot>
-        </table>
-
-        <div style="margin-top: 30px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 20px;">
-          <div>Prepared By: ___________________</div>
-          <div>Stores In-Charge: ___________________</div>
-          <div>Authorized Signatory: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Stock Statement - ${escapeHtml(factoryName)}</title>
-  <style>
-    @page { size: portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #111; background: #fff; }
-    .report-box { max-width: 900px; margin: 0 auto; border: 1px solid #ccc; padding: 20px; box-shadow: 0 0 8px rgba(0,0,0,0.1); }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #777; padding: 5px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; box-shadow: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; text-align: right;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Stock Statement</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    if (rawRows.length === 0) return replyHtml("<h3>No data to Print...</h3>", 404);
+    const totVal = rawRows.reduce((s, r) => s + r.rawValue, 0);
+    const todayStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" });
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderStockPosition(company, { storeLabel, catLabel, todayStr, rows: rawRows, totVal }));
   }
 
 
@@ -28116,1238 +26059,200 @@ async function handlePrintRoute(req, res, url) {
 
   if (type === "issue" || type === "material-issue" || type === "matl-iss") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("no") || "").trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Material Issue Note ID or Number is required.</h3>");
-      return;
-    }
-
+    if (!rawId) return replyHtml("<h3>Material Issue Note ID or Number is required.</h3>", 400);
     const isNum = !isNaN(Number(rawId)) && Number(rawId) > 0;
     const noteQ = await pool.query(
-      `SELECT m.*, s.store_name, c.cost_cntr
-       FROM matl_iss_note m
+      `SELECT m.*, s.store_name, c.cost_cntr FROM matl_iss_note m
        LEFT JOIN store s ON s.factory_id = m.factory_id AND s.year_label = m.year_label AND s.store_id = m.store_id
        LEFT JOIN cost_center c ON c.factory_id = m.factory_id AND c.year_label = m.year_label AND c.id = m.cost_cntr_id
-       WHERE m.factory_id = $1 AND m.year_label = $2
-         AND (m.issue_no = $3 OR ($4 = true AND m.id = $5))
-       LIMIT 1`,
+       WHERE m.factory_id = $1 AND m.year_label = $2 AND (m.issue_no = $3 OR ($4 = true AND m.id = $5)) LIMIT 1`,
       [session.factory_id, session.year_label, rawId, isNum, isNum ? Number(rawId) : 0]
     );
-
-    if (!noteQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Material Issue Note Not Found.</h3>");
-      return;
-    }
-
+    if (!noteQ.rowCount) return replyHtml("<h3>Material Issue Note Not Found.</h3>", 404);
     const note = noteQ.rows[0];
     const subsQ = await pool.query(
       `SELECT ms.sl_no, ms.qty, ms.dc_row_rem, i.item_code, i.item_name, i.measure_unit
        FROM matl_iss_note_sub ms
        LEFT JOIN item i ON i.factory_id = ms.factory_id AND i.year_label = ms.year_label AND i.item_id = ms.item_id
-       WHERE ms.factory_id = $1 AND ms.year_label = $2 AND ms.id = $3
-       ORDER BY ms.sl_no`,
+       WHERE ms.factory_id = $1 AND ms.year_label = $2 AND ms.id = $3 ORDER BY ms.sl_no`,
       [session.factory_id, session.year_label, note.id]
     );
-
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-    let factoryTax = "";
-    if (m.my_pan_no) factoryTax += `PAN: ${m.my_pan_no} &nbsp;&nbsp; `;
-    if (m.my_vat_reg_no) factoryTax += `TIN/VAT: ${m.my_vat_reg_no} &nbsp;&nbsp; `;
-    if (m.my_cst) factoryTax += `CST: ${m.my_cst}`;
-
-    const fmtDate = (d) => {
-      if (!d) return "";
-      try { return new Date(d).toLocaleDateString("en-IN", { day: '2-digit', month: '2-digit', year: 'numeric' }); }
-      catch { return String(d); }
-    };
-
-    let tableRows = "";
-    subsQ.rows.forEach((row, i) => {
-      tableRows += `
-        <tr>
-          <td style="text-align: center; padding: 5px;">${row.sl_no || (i + 1)}</td>
-          <td style="padding: 5px; font-weight: 500;">${escapeHtml(row.item_code || "")}</td>
-          <td style="padding: 5px;">${escapeHtml(row.item_name || "")}</td>
-          <td style="padding: 5px; text-align: right; font-weight: bold;">${row.qty != null ? row.qty : ""}</td>
-          <td style="text-align: center; padding: 5px;">${escapeHtml(row.measure_unit || "")}</td>
-          <td style="padding: 5px;">${escapeHtml(row.dc_row_rem || "")}</td>
-        </tr>`;
-    });
-
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">MATERIAL ISSUE NOTE</div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 12px; border: 1px solid #333; padding: 8px;">
-          <div><b>Issue No:</b> ${escapeHtml(note.issue_no || "")}</div>
-          <div><b>Issue Date:</b> ${fmtDate(note.issue_date)}</div>
-          <div><b>Store / Warehouse:</b> ${escapeHtml(note.store_name || "")}</div>
-          <div><b>Cost Center:</b> ${escapeHtml(note.cost_cntr || "-")}</div>
-          <div><b>To Whom:</b> ${escapeHtml(note.to_whom || "-")}</div>
-          <div><b>Remarks:</b> ${escapeHtml(note.remark || "-")}</div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 15px;" border="1">
-          <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="padding: 5px; width: 45px; text-align: center;">Sl.No</th>
-              <th style="padding: 5px; width: 150px; text-align: left;">Item Code / Part No.</th>
-              <th style="padding: 5px; text-align: left;">Item / Component Name</th>
-              <th style="padding: 5px; width: 80px; text-align: right;">Qty</th>
-              <th style="padding: 5px; width: 60px; text-align: center;">UOM</th>
-              <th style="padding: 5px; width: 140px; text-align: left;">Remarks</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-          </tbody>
-        </table>
-
-        <div style="margin-top: 35px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 15px;">
-          <div>Prepared By: ___________________</div>
-          <div>Received By: ___________________</div>
-          <div>Stores In-Charge: ___________________</div>
-          <div>Authorized Signatory: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Material Issue Note - ${escapeHtml(note.issue_no || "")}</title>
-  <style>
-    @page { size: portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 20px; box-shadow: 0 0 8px rgba(0,0,0,0.1); }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #777; padding: 5px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; box-shadow: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; text-align: right;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Issue Note</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderMaterialIssue(company, { note, subs: subsQ.rows }));
   }
-
 
   if (type === "tool" || type === "tool-crib" || type === "toolcrib") {
     const list = await toolOpen(session);
-    if (!list || list.length === 0) {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>No data to Print...</h3>");
-      return;
-    }
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-    let factoryTax = "";
-    if (m.my_pan_no) factoryTax += `PAN: ${m.my_pan_no} &nbsp;&nbsp; `;
-    if (m.my_vat_reg_no) factoryTax += `TIN/VAT: ${m.my_vat_reg_no} &nbsp;&nbsp; `;
-    if (m.my_cst) factoryTax += `CST: ${m.my_cst}`;
-
+    if (!list || list.length === 0) return replyHtml("<h3>No data to Print...</h3>", 404);
     const dateParam = url.searchParams.get("date") || "";
-    const todayStr = dateParam || new Date().toLocaleDateString("en-IN", { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-    let tableRows = "";
-    list.forEach((row, i) => {
-      tableRows += `
-        <tr>
-          <td style="text-align: center; padding: 5px;">${row.sl || (i + 1)}</td>
-          <td style="padding: 5px; font-weight: 500;">${escapeHtml(row.whom || "")}</td>
-          <td style="padding: 5px; font-weight: bold;">${escapeHtml(row.code || "")}</td>
-          <td style="padding: 5px; text-align: right; font-weight: bold;">${row.qty}</td>
-          <td style="text-align: center; padding: 5px;">${escapeHtml(row.date || "")}</td>
-        </tr>`;
-    });
-
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">TOOL CRIB - MATERIALS ISSUED STATEMENT</div>
-          <div style="font-size: 12px; margin-top: 4px; font-weight: 500;">Materials Issued As On ${escapeHtml(todayStr)}</div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 15px;" border="1">
-          <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="padding: 5px; width: 45px; text-align: center;">Sl.No</th>
-              <th style="padding: 5px; text-align: left;">Issued To</th>
-              <th style="padding: 5px; text-align: left;">Item Code / Part No.</th>
-              <th style="padding: 5px; width: 90px; text-align: right;">Qty Issued</th>
-              <th style="padding: 5px; width: 110px; text-align: center;">Date Issued</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-          </tbody>
-        </table>
-
-        <div style="margin-top: 35px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 15px;">
-          <div>Prepared By: ___________________</div>
-          <div>Stores In-Charge: ___________________</div>
-          <div>Authorized Signatory: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Tool Crib Statement - ${escapeHtml(factoryName)}</title>
-  <style>
-    @page { size: portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 20px; box-shadow: 0 0 8px rgba(0,0,0,0.1); }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #777; padding: 5px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; box-shadow: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; text-align: right;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Statement</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const todayStr = dateParam || new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" });
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderToolCribStatement(company, { todayStr, list }));
   }
-
 
   if (type === "scngen" || type === "scn-gen") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("no") || (id ? id : "")).trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Please specify an SCN ID or Number to print.</h3>");
-      return;
-    }
+    if (!rawId) return replyHtml("<h3>Please specify an SCN ID or Number to print.</h3>", 400);
     const isNum = !isNaN(Number(rawId)) && Number(rawId) > 0;
     const noteQ = await pool.query(
-      `SELECT g.*, s.store_name, c.cost_cntr
-       FROM scn_gen g
+      `SELECT g.*, s.store_name, c.cost_cntr FROM scn_gen g
        LEFT JOIN store s ON s.factory_id = g.factory_id AND s.year_label = g.year_label AND s.store_id = g.store_id
        LEFT JOIN cost_center c ON c.factory_id = g.factory_id AND c.year_label = g.year_label AND c.id = g.cost_cntr_id
-       WHERE g.factory_id = $1 AND g.year_label = $2
-         AND ( ($3 = true AND g.id = $4) OR g.scn_no = $5 )
-       LIMIT 1`,
+       WHERE g.factory_id = $1 AND g.year_label = $2 AND ( ($3 = true AND g.id = $4) OR g.scn_no = $5 ) LIMIT 1`,
       [session.factory_id, session.year_label, isNum, isNum ? Number(rawId) : 0, rawId]
     );
-
-    if (!noteQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Store Credit Note (General) not found.</h3>");
-      return;
-    }
-
+    if (!noteQ.rowCount) return replyHtml("<h3>Store Credit Note (General) not found.</h3>", 404);
     const note = noteQ.rows[0];
     const linesQ = await pool.query(
-      `SELECT sub.*, i.item_code, i.item_name, i.measure_unit
-       FROM scn_gen_sub sub
+      `SELECT sub.*, i.item_code, i.item_name, i.measure_unit FROM scn_gen_sub sub
        LEFT JOIN item i ON i.factory_id = sub.factory_id AND i.year_label = sub.year_label AND i.item_id = sub.item_id
-       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.id = $3
-       ORDER BY sub.sl_no ASC`,
+       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.id = $3 ORDER BY sub.sl_no ASC`,
       [session.factory_id, session.year_label, note.id]
     );
-
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-    let factoryTax = "";
-    if (m.my_pan_no) factoryTax += `PAN: ${m.my_pan_no} &nbsp;&nbsp; `;
-    if (m.my_vat_reg_no) factoryTax += `TIN/VAT: ${m.my_vat_reg_no} &nbsp;&nbsp; `;
-    if (m.my_cst) factoryTax += `CST: ${m.my_cst}`;
-
-    const scnDateStr = note.scn_date ? new Date(note.scn_date).toLocaleDateString("en-IN", { day: '2-digit', month: '2-digit', year: 'numeric' }) : "";
-
-    let totalQty = 0;
-    let tableRows = "";
-    linesQ.rows.forEach((row, i) => {
-      const q = Number(row.qty) || 0;
-      totalQty += q;
-      tableRows += `
-        <tr>
-          <td style="text-align: center; padding: 5px;">${row.sl_no || (i + 1)}</td>
-          <td style="padding: 5px; font-weight: bold;">${escapeHtml(row.item_code || "")}</td>
-          <td style="padding: 5px;">${escapeHtml(row.item_name || "")}</td>
-          <td style="padding: 5px; text-align: center;">${escapeHtml(row.measure_unit || "")}</td>
-          <td style="padding: 5px; text-align: right; font-weight: bold;">${q}</td>
-          <td style="padding: 5px;">${escapeHtml(row.dc_row_rem || "")}</td>
-        </tr>`;
-    });
-
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">STORE CREDIT NOTE (GENERAL)</div>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 12px; border-bottom: 1px dashed #999; padding-bottom: 8px;">
-          <div>
-            <div><strong>SCN No:</strong> ${escapeHtml(note.scn_no || "")}</div>
-            <div><strong>Added To Store:</strong> ${escapeHtml(note.store_name || "")}</div>
-            ${note.cost_cntr ? `<div><strong>Cost Center:</strong> ${escapeHtml(note.cost_cntr)}</div>` : ""}
-          </div>
-          <div style="text-align: right;">
-            <div><strong>Date:</strong> ${escapeHtml(scnDateStr)}</div>
-            ${note.prep_by ? `<div><strong>Prepared By:</strong> ${escapeHtml(note.prep_by)}</div>` : ""}
-            ${note.rem_any ? `<div><strong>Remarks:</strong> ${escapeHtml(note.rem_any)}</div>` : ""}
-          </div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 15px;" border="1">
-          <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="padding: 5px; width: 45px; text-align: center;">Sl.No</th>
-              <th style="padding: 5px; text-align: left; width: 140px;">Part No. / Item Code</th>
-              <th style="padding: 5px; text-align: left;">Item / Component Name</th>
-              <th style="padding: 5px; width: 60px; text-align: center;">Unit</th>
-              <th style="padding: 5px; width: 80px; text-align: right;">Qty</th>
-              <th style="padding: 5px; width: 140px; text-align: left;">Remarks</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-            <tr style="background: #fafafa; font-weight: bold;">
-              <td colspan="4" style="padding: 5px; text-align: right;">Total Qty:</td>
-              <td style="padding: 5px; text-align: right;">${totalQty}</td>
-              <td></td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 15px;">
-          <div>Prepared By: ___________________</div>
-          <div>Stores In-Charge: ___________________</div>
-          <div>Authorized Signatory: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>SCN General - ${escapeHtml(note.scn_no || "")}</title>
-  <style>
-    @page { size: portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 20px; box-shadow: 0 0 8px rgba(0,0,0,0.1); }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #777; padding: 5px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; box-shadow: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; text-align: right;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print SCN</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderScnGeneral(company, { note, lines: linesQ.rows }));
   }
-
 
   if (type === "ist" || type === "store-inter-trans") {
     const rawId = String(url.searchParams.get("id") || url.searchParams.get("no") || (id ? id : "")).trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Please specify an Inter-Store Transfer ID or Number to print.</h3>");
-      return;
-    }
+    if (!rawId) return replyHtml("<h3>Please specify an Inter-Store Transfer ID or Number to print.</h3>", 400);
     const isNum = !isNaN(Number(rawId)) && Number(rawId) > 0;
     const noteQ = await pool.query(
-      `SELECT t.*, s1.store_name AS source_store, s2.store_name AS dest_store, c.cost_cntr
-       FROM store_inter_trans t
+      `SELECT t.*, s1.store_name AS source_store, s2.store_name AS dest_store, c.cost_cntr FROM store_inter_trans t
        LEFT JOIN store s1 ON s1.factory_id = t.factory_id AND s1.year_label = t.year_label AND s1.store_id = t.store_sour_id
        LEFT JOIN store s2 ON s2.factory_id = t.factory_id AND s2.year_label = t.year_label AND s2.store_id = t.store_dest_id
        LEFT JOIN cost_center c ON c.factory_id = t.factory_id AND c.year_label = t.year_label AND c.id = t.cost_cntr_id
-       WHERE t.factory_id = $1 AND t.year_label = $2
-         AND ( ($3 = true AND t.id = $4) OR t.ist_no = $5 )
-       LIMIT 1`,
+       WHERE t.factory_id = $1 AND t.year_label = $2 AND ( ($3 = true AND t.id = $4) OR t.ist_no = $5 ) LIMIT 1`,
       [session.factory_id, session.year_label, isNum, isNum ? Number(rawId) : 0, rawId]
     );
-
-    if (!noteQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Inter-Store Transfer not found.</h3>");
-      return;
-    }
-
+    if (!noteQ.rowCount) return replyHtml("<h3>Inter-Store Transfer not found.</h3>", 404);
     const note = noteQ.rows[0];
     const linesQ = await pool.query(
-      `SELECT sub.*, i.item_code, i.item_name, i.measure_unit
-       FROM store_inter_trans_sub sub
+      `SELECT sub.*, i.item_code, i.item_name, i.measure_unit FROM store_inter_trans_sub sub
        LEFT JOIN item i ON i.factory_id = sub.factory_id AND i.year_label = sub.year_label AND i.item_id = sub.item_id
-       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.id = $3
-       ORDER BY sub.sl_no ASC`,
+       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.id = $3 ORDER BY sub.sl_no ASC`,
       [session.factory_id, session.year_label, note.id]
     );
-
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-    let factoryTax = "";
-    if (m.my_pan_no) factoryTax += `PAN: ${m.my_pan_no} &nbsp;&nbsp; `;
-    if (m.my_vat_reg_no) factoryTax += `TIN/VAT: ${m.my_vat_reg_no} &nbsp;&nbsp; `;
-    if (m.my_cst) factoryTax += `CST: ${m.my_cst}`;
-
-    const istDateStr = note.ist_date ? new Date(note.ist_date).toLocaleDateString("en-IN", { day: '2-digit', month: '2-digit', year: 'numeric' }) : "";
-
-    let totalQty = 0;
-    let totalAmt = 0;
-    let tableRows = "";
-    linesQ.rows.forEach((row, i) => {
-      const q = Number(row.qty) || 0;
-      const r = Number(row.rate) || 0;
-      const amt = q * r;
-      totalQty += q;
-      totalAmt += amt;
-      tableRows += `
-        <tr>
-          <td style="text-align: center; padding: 5px;">${row.sl_no || (i + 1)}</td>
-          <td style="padding: 5px; font-weight: bold;">${escapeHtml(row.item_code || "")}</td>
-          <td style="padding: 5px;">${escapeHtml(row.item_name || "")}</td>
-          <td style="padding: 5px; text-align: center;">${escapeHtml(row.measure_unit || "")}</td>
-          <td style="padding: 5px; text-align: right; font-weight: bold;">${q}</td>
-          <td style="padding: 5px; text-align: right;">${r > 0 ? r.toFixed(2) : ""}</td>
-          <td style="padding: 5px; text-align: right;">${amt > 0 ? amt.toFixed(2) : ""}</td>
-        </tr>`;
-    });
-
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">INTER-STORE TRANSFER NOTE</div>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 12px; border-bottom: 1px dashed #999; padding-bottom: 8px;">
-          <div>
-            <div><strong>IST No:</strong> ${escapeHtml(note.ist_no || "")}</div>
-            <div><strong>From (Source Store):</strong> ${escapeHtml(note.source_store || "")}</div>
-            <div><strong>To (Destination Store):</strong> ${escapeHtml(note.dest_store || "")}</div>
-          </div>
-          <div style="text-align: right;">
-            <div><strong>Date:</strong> ${escapeHtml(istDateStr)}</div>
-            ${note.cost_cntr ? `<div><strong>Cost Center:</strong> ${escapeHtml(note.cost_cntr)}</div>` : ""}
-            ${note.prep_by ? `<div><strong>Prepared By:</strong> ${escapeHtml(note.prep_by)}</div>` : ""}
-            ${note.rem_any ? `<div><strong>Remarks:</strong> ${escapeHtml(note.rem_any)}</div>` : ""}
-          </div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 15px;" border="1">
-          <thead>
-            <tr style="background: #f0f0f0;">
-              <th style="padding: 5px; width: 45px; text-align: center;">Sl.No</th>
-              <th style="padding: 5px; text-align: left; width: 140px;">Part No. / Item Code</th>
-              <th style="padding: 5px; text-align: left;">Item / Component Name</th>
-              <th style="padding: 5px; width: 60px; text-align: center;">Unit</th>
-              <th style="padding: 5px; width: 80px; text-align: right;">Qty</th>
-              <th style="padding: 5px; width: 70px; text-align: right;">Rate</th>
-              <th style="padding: 5px; width: 90px; text-align: right;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-            <tr style="background: #fafafa; font-weight: bold;">
-              <td colspan="4" style="padding: 5px; text-align: right;">Total:</td>
-              <td style="padding: 5px; text-align: right;">${totalQty}</td>
-              <td></td>
-              <td style="padding: 5px; text-align: right;">${totalAmt > 0 ? totalAmt.toFixed(2) : ""}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 15px;">
-          <div>Prepared By: ___________________</div>
-          <div>Issued By: ___________________</div>
-          <div>Received By: ___________________</div>
-          <div>Authorized Signatory: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Inter-Store Transfer - ${escapeHtml(note.ist_no || "")}</title>
-  <style>
-    @page { size: portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 20px; box-shadow: 0 0 8px rgba(0,0,0,0.1); }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #777; padding: 5px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; box-shadow: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; text-align: right;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print IST</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderInterStoreTransfer(company, { note, lines: linesQ.rows }));
   }
-
 
   if (type === "esti" || type === "estimation") {
     const rawId = String(url.searchParams.get("id") || (id ? id : "")).trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Please specify an Estimation ID to print.</h3>");
-      return;
-    }
+    if (!rawId) return replyHtml("<h3>Please specify an Estimation ID to print.</h3>", 400);
     const estiId = Number(rawId);
     const estiQ = await pool.query(
-      `SELECT e.*, i.item_code, i.item_name, c.cust_name
-       FROM estimate e
+      `SELECT e.*, i.item_code, i.item_name, c.cust_name FROM estimate e
        LEFT JOIN item i ON i.factory_id = e.factory_id AND i.year_label = e.year_label AND i.item_id = e.item_id
        LEFT JOIN customer c ON c.factory_id = e.factory_id AND c.year_label = e.year_label AND c.cust_id = e.cust_id
-       WHERE e.factory_id = $1 AND e.year_label = $2 AND e.id = $3
-       LIMIT 1`,
+       WHERE e.factory_id = $1 AND e.year_label = $2 AND e.id = $3 LIMIT 1`,
       [session.factory_id, session.year_label, estiId]
     );
-
-    if (!estiQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Estimation record not found.</h3>");
-      return;
-    }
-
+    if (!estiQ.rowCount) return replyHtml("<h3>Estimation record not found.</h3>", 404);
     const esti = estiQ.rows[0];
     const linesQ = await pool.query(
-      `SELECT sub.*, p.proc_name
-       FROM estimate_sub sub
+      `SELECT sub.*, p.proc_name FROM estimate_sub sub
        LEFT JOIN process_id p ON p.factory_id = sub.factory_id AND p.year_label = sub.year_label AND p.proc_id = sub.proc_id
-       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.id = $3
-       ORDER BY sub.proc_id ASC`,
+       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.id = $3 ORDER BY sub.proc_id ASC`,
       [session.factory_id, session.year_label, esti.id]
     );
-
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr, my_kst, my_cst, my_vat_reg_no, my_pan_no
-       FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-    let factoryTax = "";
-    if (m.my_pan_no) factoryTax += `PAN: ${m.my_pan_no} &nbsp;&nbsp; `;
-    if (m.my_vat_reg_no) factoryTax += `TIN/VAT: ${m.my_vat_reg_no} &nbsp;&nbsp; `;
-    if (m.my_cst) factoryTax += `CST: ${m.my_cst}`;
-
-    let operRows = "";
-    linesQ.rows.forEach((line, idx) => {
-      const rate = Number(line.hrly_rate) || 0;
-      const hrs = Number(line.hrs) || 0;
-      const amt = rate * hrs;
-      operRows += `
-        <tr>
-          <td style="text-align: center; padding: 4px;">${idx + 1}</td>
-          <td style="padding: 4px;">${escapeHtml(line.proc_name || `Process #${line.proc_id}`)}</td>
-          <td style="padding: 4px; text-align: right;">${rate.toFixed(2)}</td>
-          <td style="padding: 4px; text-align: right;">${hrs.toFixed(2)}</td>
-          <td style="padding: 4px; text-align: right; font-weight: bold;">${amt.toFixed(2)}</td>
-        </tr>`;
-    });
-
-    const docHtml = `
-      <div class="report-box">
-        <div class="company-header" style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;">
-          <h1 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">${escapeHtml(factoryName)}</h1>
-          ${factoryAddr ? `<div style="font-size: 11px; margin-top: 2px; white-space: pre-line;">${escapeHtml(factoryAddr)}</div>` : ""}
-          ${factoryTax ? `<div style="font-size: 11px; margin-top: 2px;">${factoryTax}</div>` : ""}
-          <div style="margin-top: 6px; font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">COST ESTIMATION SHEET</div>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 12px; border-bottom: 1px dashed #999; padding-bottom: 8px;">
-          <div style="flex: 1;">
-            <div><strong>Estimate ID:</strong> ${escapeHtml(String(esti.id))}</div>
-            <div><strong>Serial No:</strong> ${escapeHtml(esti.sno || "")}</div>
-            <div><strong>Customer:</strong> ${escapeHtml(esti.cust_name || "")}</div>
-            <div><strong>Dwg. No. (Item Code):</strong> ${escapeHtml(esti.item_code || "")}</div>
-            <div><strong>Part Name:</strong> ${escapeHtml(esti.item_name || "")}</div>
-          </div>
-          <div style="flex: 1; text-align: right;">
-            <div><strong>Date:</strong> ${escapeHtml(esti.dat || "")}</div>
-            <div><strong>Batch Qty:</strong> ${escapeHtml(String(esti.qty || "0"))}</div>
-            <div><strong>Type of Work:</strong> ${escapeHtml(esti.typeofwork || "")}</div>
-            <div><strong>Kind Attn / Ref:</strong> ${escapeHtml(esti.contact || "")}</div>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 12px;">
-          <div style="font-weight: bold; font-size: 12px; margin-bottom: 4px; background: #eee; padding: 3px 6px;">1. RAW MATERIAL DETAILS</div>
-          
-          <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 8px;" border="1">
-            <thead>
-              <tr style="background: #f8f9fa;">
-                <th style="padding: 4px;">Section</th>
-                <th style="padding: 4px;">Material</th>
-                <th style="padding: 4px;">Finish Size</th>
-                <th style="padding: 4px;">Dimensions (mm)</th>
-                <th style="padding: 4px;">Density</th>
-                <th style="padding: 4px; text-align: right;">Weight (Kg)</th>
-                <th style="padding: 4px; text-align: right;">Rate / Kg</th>
-                <th style="padding: 4px; text-align: right;">Cost (Rs.)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style="padding: 4px; font-weight: bold;">Square</td>
-                <td style="padding: 4px;">${escapeHtml(esti.mtlsqr || "-")}</td>
-                <td style="padding: 4px;">${escapeHtml(esti.fnsizesqr || "-")}</td>
-                <td style="padding: 4px;">${esti.rmlensqr || 0} (L) × ${esti.rmwdsqr || 0} (W) × ${esti.rmthsqr || 0} (Th)</td>
-                <td style="padding: 4px; text-align: center;">${esti.densqr || 0}</td>
-                <td style="padding: 4px; text-align: right;">${Number(esti.rmkgsqr || 0).toFixed(2)}</td>
-                <td style="padding: 4px; text-align: right;">${Number(esti.rmratesqr || 0).toFixed(2)}</td>
-                <td style="padding: 4px; text-align: right; font-weight: bold;">${Number(esti.rmcostsqr || 0).toFixed(2)}</td>
-              </tr>
-              <tr>
-                <td style="padding: 4px; font-weight: bold;">Round</td>
-                <td style="padding: 4px;">${escapeHtml(esti.mtlrnd || "-")}</td>
-                <td style="padding: 4px;">${escapeHtml(esti.fnsizernd || "-")}</td>
-                <td style="padding: 4px;">${esti.rmdiarnd || 0} (Dia) × ${esti.rmlenrnd || 0} (L)</td>
-                <td style="padding: 4px; text-align: center;">${esti.densityrnd || 0}</td>
-                <td style="padding: 4px; text-align: right;">${Number(esti.rmkgrnd || 0).toFixed(2)}</td>
-                <td style="padding: 4px; text-align: right;">${Number(esti.rmratrnd || 0).toFixed(2)}</td>
-                <td style="padding: 4px; text-align: right; font-weight: bold;">${Number(esti.rmcostnd || 0).toFixed(2)}</td>
-              </tr>
-              <tr style="background: #fafafa; font-weight: bold;">
-                <td colspan="7" style="padding: 4px; text-align: right;">Total Raw Material Cost (Rs.):</td>
-                <td style="padding: 4px; text-align: right;">${Number(esti.totalrmcost || 0).toFixed(2)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div style="margin-bottom: 12px;">
-          <div style="font-weight: bold; font-size: 12px; margin-bottom: 4px; background: #eee; padding: 3px 6px;">2. MACHINING & PROCESSING OPERATIONS</div>
-          <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 8px;" border="1">
-            <thead>
-              <tr style="background: #f8f9fa;">
-                <th style="padding: 4px; width: 40px; text-align: center;">Sl.No</th>
-                <th style="padding: 4px; text-align: left;">Operation / Process</th>
-                <th style="padding: 4px; width: 80px; text-align: right;">Hr. Rate (Rs.)</th>
-                <th style="padding: 4px; width: 70px; text-align: right;">Hours</th>
-                <th style="padding: 4px; width: 90px; text-align: right;">Amount (Rs.)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${operRows || '<tr><td colspan="5" style="text-align: center; padding: 6px;">No operations recorded</td></tr>'}
-              <tr style="background: #fafafa; font-weight: bold;">
-                <td colspan="4" style="padding: 4px; text-align: right;">Subtotal Conversion Cost (Rs.):</td>
-                <td style="padding: 4px; text-align: right;">${Number(esti.conv || 0).toFixed(2)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div style="margin-bottom: 15px; display: flex; justify-content: flex-end;">
-          <table style="width: 320px; border-collapse: collapse; font-size: 11px;" border="1">
-            <tr>
-              <td style="padding: 4px; font-weight: bold;">Total Production Cost (RM + Conv):</td>
-              <td style="padding: 4px; text-align: right; font-weight: bold;">Rs. ${Number(esti.totalcost || 0).toFixed(2)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px;">Overheads (${esti.overp || 0}%):</td>
-              <td style="padding: 4px; text-align: right;">Rs. ${Number(esti.over_amt || 0).toFixed(2)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px;">Margin (${esti.marp || 0}%):</td>
-              <td style="padding: 4px; text-align: right;">Rs. ${Number(esti.mar_amt || 0).toFixed(2)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px;">Risk Factor (${esti.riskp || 0}%):</td>
-              <td style="padding: 4px; text-align: right;">Rs. ${Number(esti.risk_amt || 0).toFixed(2)}</td>
-            </tr>
-            <tr style="background: #e9ecef; font-weight: bold; font-size: 12px;">
-              <td style="padding: 5px;">GRAND TOTAL:</td>
-              <td style="padding: 5px; text-align: right; color: #b30000;">Rs. ${Number(esti.grand || 0).toFixed(2)}</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="margin-top: 35px; display: flex; justify-content: space-between; font-size: 11px; padding: 0 15px;">
-          <div>Prepared By: ___________________</div>
-          <div>Checked By: ___________________</div>
-          <div>Approved By: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Cost Estimation Sheet - ${escapeHtml(String(esti.id))}</title>
-  <style>
-    @page { size: portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 20px; box-shadow: 0 0 8px rgba(0,0,0,0.1); }
-    table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-    th, td { border: 1px solid #777; padding: 4px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; box-shadow: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; text-align: right;">
-    <button onclick="window.print()" style="padding: 6px 16px; font-size: 13px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Estimation Sheet</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderEstimationSheet(company, { esti, lines: linesQ.rows }));
   }
-
 
   if (type === "schd" || type === "production-schedule") {
     const rawId = String(url.searchParams.get("id") || (id ? id : "")).trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Please specify a Production Schedule ID to print.</h3>");
-      return;
-    }
+    if (!rawId) return replyHtml("<h3>Please specify a Production Schedule ID to print.</h3>", 400);
     const schId = Number(rawId);
     const headerQ = await pool.query(
-      `SELECT sch_id, sch_year, sch_month FROM prod_schd
-       WHERE factory_id = $1 AND year_label = $2 AND sch_id = $3
-       LIMIT 1`,
+      `SELECT sch_id, sch_year, sch_month FROM prod_schd WHERE factory_id = $1 AND year_label = $2 AND sch_id = $3 LIMIT 1`,
       [session.factory_id, session.year_label, schId]
     );
-
-    if (!headerQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Production Schedule record not found.</h3>");
-      return;
-    }
-
+    if (!headerQ.rowCount) return replyHtml("<h3>Production Schedule record not found.</h3>", 404);
     const sch = headerQ.rows[0];
     const monthNames = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     const schMonthName = monthNames[sch.sch_month] || `Month ${sch.sch_month}`;
-
-    function daysInMonthCalc(month, year) {
-      if (month === 12) return 31;
-      const start = Date.UTC(year, month - 1, 1);
-      const next = Date.UTC(year, month, 1);
-      return Math.round((next - start) / 86400000);
-    }
-    const numDays = sch.sch_month && sch.sch_year ? daysInMonthCalc(sch.sch_month, sch.sch_year) : 31;
-
+    const numDays = sch.sch_month && sch.sch_year
+      ? (sch.sch_month === 12 ? 31 : Math.round((Date.UTC(sch.sch_year, sch.sch_month, 1) - Date.UTC(sch.sch_year, sch.sch_month - 1, 1)) / 86400000))
+      : 31;
     const linesQ = await pool.query(
-      `SELECT s.sl_no, i.item_code, i.item_name, s.target_qty, s.day_qty
-       FROM prod_schd_sub s
+      `SELECT s.sl_no, i.item_code, i.item_name, s.target_qty, s.day_qty FROM prod_schd_sub s
        LEFT JOIN item i ON i.factory_id = s.factory_id AND i.year_label = s.year_label AND i.item_id = s.item_id
-       WHERE s.factory_id = $1 AND s.year_label = $2 AND s.sch_id = $3
-       ORDER BY s.sl_no`,
+       WHERE s.factory_id = $1 AND s.year_label = $2 AND s.sch_id = $3 ORDER BY s.sl_no`,
       [session.factory_id, session.year_label, schId]
     );
-
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-
-    let totalTargetSum = 0;
-    const dailyTotals = Array(numDays).fill(0);
-    let totalPlanSum = 0;
-
-    let rowsHtml = "";
-    for (const r of linesQ.rows) {
-      const targetVal = Number(r.target_qty) || 0;
-      totalTargetSum += targetVal;
-      const dArr = Array.isArray(r.day_qty) ? r.day_qty : [];
-      let rowPlanSum = 0;
-
-      let daysTd = "";
-      for (let d = 0; d < numDays; d++) {
-        const dVal = Number(dArr[d]) || 0;
-        rowPlanSum += dVal;
-        dailyTotals[d] += dVal;
-        daysTd += `<td style="padding: 3px; text-align: right; border: 1px solid #777;">${dVal > 0 ? dVal : "-"}</td>`;
-      }
-      totalPlanSum += rowPlanSum;
-
-      rowsHtml += `
-        <tr>
-          <td style="padding: 3px; text-align: center; border: 1px solid #777;">${r.sl_no}</td>
-          <td style="padding: 3px 5px; font-weight: bold; border: 1px solid #777;">${escapeHtml(r.item_code || "")}</td>
-          <td style="padding: 3px; text-align: right; font-weight: bold; border: 1px solid #777;">${targetVal > 0 ? targetVal.toFixed(2) : "0.00"}</td>
-          ${daysTd}
-          <td style="padding: 3px; text-align: right; font-weight: bold; background: #fafafa; border: 1px solid #777;">${rowPlanSum.toFixed(2)}</td>
-        </tr>`;
-    }
-
-    let dailyTotalTd = "";
-    for (let d = 0; d < numDays; d++) {
-      dailyTotalTd += `<td style="padding: 3px; text-align: right; border: 1px solid #777;">${dailyTotals[d] > 0 ? dailyTotals[d].toFixed(2) : "-"}</td>`;
-    }
-
-    let dayHeads = "";
-    for (let d = 1; d <= numDays; d++) {
-      dayHeads += `<th style="padding: 3px; text-align: center; border: 1px solid #777; width: 22px;">${d}</th>`;
-    }
-
-    const docHtml = `
-      <div class="report-box">
-        <div style="text-align: center; margin-bottom: 8px;">
-          <h2 style="margin: 0; padding: 0; font-size: 18px; color: #003366;">${escapeHtml(factoryName)}</h2>
-          ${factoryAddr ? `<div style="font-size: 11px; color: #444;">${escapeHtml(factoryAddr)}</div>` : ""}
-          <h3 style="margin: 6px 0 2px; font-size: 14px; text-decoration: underline;">PRODUCTION SCHEDULE</h3>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 8px; border-bottom: 1px solid #000; padding-bottom: 4px;">
-          <div><strong>Schedule No:</strong> ${sch.sch_id}</div>
-          <div><strong>Month &amp; Year:</strong> ${escapeHtml(schMonthName)} ${sch.sch_year}</div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 9px; margin-bottom: 10px;" border="1">
-          <thead>
-            <tr style="background: #e9ecef;">
-              <th style="padding: 3px; border: 1px solid #777; width: 30px;">Sl</th>
-              <th style="padding: 3px; border: 1px solid #777;">Component Name</th>
-              <th style="padding: 3px; border: 1px solid #777; width: 55px;">Target Qty</th>
-              ${dayHeads}
-              <th style="padding: 3px; border: 1px solid #777; width: 55px;">Total Plan</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml || `<tr><td colspan="${numDays + 4}" style="text-align: center; padding: 10px;">No scheduled line items.</td></tr>`}
-            <tr style="background: #f1f3f5; font-weight: bold;">
-              <td colspan="2" style="padding: 4px; text-align: right; border: 1px solid #777;">TOTAL:</td>
-              <td style="padding: 4px; text-align: right; border: 1px solid #777;">${totalTargetSum.toFixed(2)}</td>
-              ${dailyTotalTd}
-              <td style="padding: 4px; text-align: right; border: 1px solid #777; background: #e9ecef;">${totalPlanSum.toFixed(2)}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div style="margin-top: 25px; display: flex; justify-content: space-between; font-size: 10px; padding: 0 10px;">
-          <div>Prepared By: ___________________</div>
-          <div>Planning In-Charge: ___________________</div>
-          <div>Approved By: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Production Schedule - ${sch.sch_id}</title>
-  <style>
-    @page { size: landscape; margin: 8mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 10px; color: #111; background: #fff; }
-    .report-box { width: 100%; margin: 0 auto; border: 1px solid #ccc; padding: 12px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #777; padding: 2px 4px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Schedule</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderProductionSchedule(company, { sch, schMonthName, numDays, lines: linesQ.rows }));
   }
 
   if (type === "assm-req" || type === "assembly-requirement") {
     const rawId = String(url.searchParams.get("id") || (id ? id : "")).trim();
     const reqQty = Number(url.searchParams.get("qty") || 1) || 1;
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Please select an Assembly to print.</h3>");
-      return;
-    }
+    if (!rawId) return replyHtml("<h3>Please select an Assembly to print.</h3>", 400);
     const assmId = Number(rawId);
     const assmQ = await pool.query(
-      `SELECT item_id, item_code, item_name FROM item
-       WHERE factory_id = $1 AND year_label = $2 AND item_id = $3
-       LIMIT 1`,
+      `SELECT item_id, item_code, item_name FROM item WHERE factory_id = $1 AND year_label = $2 AND item_id = $3 LIMIT 1`,
       [session.factory_id, session.year_label, assmId]
     );
-
-    if (!assmQ.rowCount) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Assembly record not found.</h3>");
-      return;
-    }
-    const assm = assmQ.rows[0];
-
+    if (!assmQ.rowCount) return replyHtml("<h3>Assembly record not found.</h3>", 404);
     const linesQ = await pool.query(
-      `SELECT d.sl_no, d.util_qty, p.item_code, p.measure_unit,
-              COALESCE(SUM(s.bal_qty), 0) AS on_hand
+      `SELECT d.sl_no, d.util_qty, p.item_code, p.measure_unit, COALESCE(SUM(s.bal_qty), 0) AS on_hand
        FROM assmbly_def d
        JOIN item p ON p.factory_id = d.factory_id AND p.year_label = d.year_label AND p.item_id = d.item_id
        LEFT JOIN store_add_sub s ON s.factory_id = d.factory_id AND s.year_label = d.year_label AND s.item_id = d.item_id
        WHERE d.factory_id = $1 AND d.year_label = $2 AND d.assmbly_id = $3
-       GROUP BY d.sl_no, d.util_qty, p.item_code, p.measure_unit
-       ORDER BY d.sl_no`,
+       GROUP BY d.sl_no, d.util_qty, p.item_code, p.measure_unit ORDER BY d.sl_no`,
       [session.factory_id, session.year_label, assmId]
     );
-
-    const miscQ = await pool.query(
-      `SELECT print_head, print_short_addr FROM misc WHERE factory_id = $1 AND year_label = $2 LIMIT 1`,
-      [session.factory_id, session.year_label]
-    );
-    const factQ = await pool.query(`SELECT name FROM factories WHERE id = $1`, [session.factory_id]);
-    const m = miscQ.rows[0] || {};
-    const factoryName = m.print_head || factQ.rows[0]?.name || session.factory_name || "SMART ENTERPRISES";
-    const factoryAddr = m.print_short_addr || "";
-
     let minPossible = null;
-    let rowsHtml = "";
-
     for (const r of linesQ.rows) {
       const util = Number(r.util_qty) || 0;
       const onHand = Number(r.on_hand) || 0;
-      const need = util * reqQty;
-      const deficitStr = onHand >= need ? "No Deficiency" : (need - onHand).toFixed(2);
-
       if (util > 0) {
         const canMake = Math.floor(onHand / util);
         if (minPossible === null || canMake < minPossible) minPossible = canMake;
       }
-
-      rowsHtml += `
-        <tr>
-          <td style="padding: 4px; text-align: center; border: 1px solid #777;">${r.sl_no}</td>
-          <td style="padding: 4px 6px; font-weight: bold; border: 1px solid #777;">${escapeHtml(r.item_code || "")}</td>
-          <td style="padding: 4px; text-align: right; border: 1px solid #777;">${util.toFixed(3)}</td>
-          <td style="padding: 4px; text-align: right; font-weight: bold; border: 1px solid #777;">${need.toFixed(2)}</td>
-          <td style="padding: 4px; text-align: right; border: 1px solid #777;">${onHand.toFixed(2)}</td>
-          <td style="padding: 4px; text-align: center; font-weight: bold; color: ${onHand >= need ? "#006600" : "#cc0000"}; border: 1px solid #777;">${deficitStr}</td>
-          <td style="padding: 4px; text-align: center; border: 1px solid #777;">${escapeHtml(r.measure_unit || "")}</td>
-        </tr>`;
     }
-
-    const docHtml = `
-      <div class="report-box">
-        <div style="text-align: center; margin-bottom: 10px;">
-          <h2 style="margin: 0; padding: 0; font-size: 18px; color: #003366;">${escapeHtml(factoryName)}</h2>
-          ${factoryAddr ? `<div style="font-size: 11px; color: #444;">${escapeHtml(factoryAddr)}</div>` : ""}
-          <h3 style="margin: 6px 0 2px; font-size: 14px; text-decoration: underline;">ASSEMBLY REQUIREMENT ANALYSIS</h3>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 8px; border-bottom: 1px solid #000; padding-bottom: 4px;">
-          <div><strong>Assembly Code:</strong> ${escapeHtml(assm.item_code || "")} &nbsp;&nbsp; <em>${escapeHtml(assm.item_name || "")}</em></div>
-          <div><strong>Required Qty:</strong> ${reqQty}</div>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 10px;" border="1">
-          <thead>
-            <tr style="background: #e9ecef;">
-              <th style="padding: 4px; border: 1px solid #777; width: 35px;">SlNo</th>
-              <th style="padding: 4px; border: 1px solid #777;">Component Item</th>
-              <th style="padding: 4px; border: 1px solid #777; width: 75px;">Utility Ratio</th>
-              <th style="padding: 4px; border: 1px solid #777; width: 75px;">Req. Qty</th>
-              <th style="padding: 4px; border: 1px solid #777; width: 75px;">On Hand</th>
-              <th style="padding: 4px; border: 1px solid #777; width: 95px;">Deficit</th>
-              <th style="padding: 4px; border: 1px solid #777; width: 45px;">UOM</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml || `<tr><td colspan="7" style="text-align: center; padding: 10px;">No component items defined for this assembly.</td></tr>`}
-          </tbody>
-        </table>
-
-        <div style="font-size: 12px; font-weight: bold; color: #003366; margin: 10px 0 25px;">
-          No. of Possible Assemblies : ${minPossible !== null ? minPossible : 0}
-        </div>
-
-        <div style="display: flex; justify-content: space-between; font-size: 11px; padding: 0 10px;">
-          <div>Prepared By: ___________________</div>
-          <div>Planning In-Charge: ___________________</div>
-          <div>Authorized By: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Assembly Requirement Analysis - ${escapeHtml(assm.item_code || "")}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 800px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #777; padding: 4px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Analysis</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderAssemblyRequirement(company, { assm: assmQ.rows[0], reqQty, lines: linesQ.rows, minPossible }));
   }
 
   if (type === "iwo" || type === "internal-work-order") {
     const rawId = String(url.searchParams.get("id") || (id ? id : "")).trim();
-    if (!rawId) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Please specify an Internal Work Order ID to print.</h3>");
-      return;
-    }
+    if (!rawId) return replyHtml("<h3>Please specify an Internal Work Order ID to print.</h3>", 400);
     const header = await pool.query(
-      `SELECT h.*, s.store_name, c.cust_name, cc.cost_cntr
-       FROM prodn_iwo_iss h
+      `SELECT h.*, s.store_name, c.cust_name, cc.cost_cntr FROM prodn_iwo_iss h
        LEFT JOIN store s ON s.factory_id = h.factory_id AND s.year_label = h.year_label AND s.store_id = h.store_id
        LEFT JOIN customer c ON c.factory_id = h.factory_id AND c.year_label = h.year_label AND c.cust_id = h.cust_id
        LEFT JOIN cost_center cc ON cc.factory_id = h.factory_id AND cc.year_label = h.year_label AND cc.id = h.cost_cntr_id
        WHERE h.factory_id = $1 AND h.year_label = $2 AND h.dc_id = $3`,
       [session.factory_id, session.year_label, Number(rawId)]
     );
-    if (!header.rows.length) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Internal Work Order record not found.</h3>");
-      return;
-    }
+    if (!header.rows.length) return replyHtml("<h3>Internal Work Order record not found.</h3>", 404);
     const h = header.rows[0];
     const subs = await pool.query(
-      `SELECT sub.*,
-              i_out.item_code as code_out, i_out.item_name as name_out, i_out.measure_unit as uom_out,
+      `SELECT sub.*, i_out.item_code as code_out, i_out.item_name as name_out, i_out.measure_unit as uom_out,
               i_in.item_code as code_in, i_in.item_name as name_in, i_in.measure_unit as uom_in
        FROM prodn_iwo_iss_sub sub
        LEFT JOIN item i_out ON i_out.factory_id = sub.factory_id AND i_out.year_label = sub.year_label AND i_out.item_id = sub.item_id_out
        LEFT JOIN item i_in ON i_in.factory_id = sub.factory_id AND i_in.year_label = sub.year_label AND i_in.item_id = sub.item_id
-       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.dc_id = $3
-       ORDER BY sub.slno`,
+       WHERE sub.factory_id = $1 AND sub.year_label = $2 AND sub.dc_id = $3 ORDER BY sub.slno`,
       [session.factory_id, session.year_label, Number(rawId)]
     );
-    const misc = await pool.query(
-      "SELECT print_head, print_short_addr FROM misc WHERE factory_id = $1 AND year_label = $2",
-      [session.factory_id, session.year_label]
-    );
-    const m = misc.rows[0] || {};
-    const printHead = (m.print_head || "").split("\r\n").join("<br>");
-
     const grouped = new Map();
     subs.rows.forEach((row) => {
       const key = Math.floor(Number(row.slno));
       if (!grouped.has(key)) grouped.set(key, { slno: key, codeOut: "", nameOut: "", uomOut: "", qtyOut: "", codeIn: "", nameIn: "", uomIn: "", qtyIn: "", remarks: "" });
       const item = grouped.get(key);
       if (Number(row.slno) === key) {
-        item.codeOut = row.code_out || "";
-        item.nameOut = row.name_out || "";
-        item.uomOut = row.uom_out || "";
-        item.qtyOut = row.qty_out || "";
-        item.remarks = row.dc_row_rem === " " ? "" : (row.dc_row_rem || "");
+        item.codeOut = row.code_out || ""; item.nameOut = row.name_out || ""; item.uomOut = row.uom_out || "";
+        item.qtyOut = row.qty_out || ""; item.remarks = row.dc_row_rem === " " ? "" : (row.dc_row_rem || "");
       } else {
-        item.codeIn = row.code_in || "";
-        item.nameIn = row.name_in || "";
-        item.uomIn = row.uom_in || "";
-        item.qtyIn = row.qty || "";
+        item.codeIn = row.code_in || ""; item.nameIn = row.name_in || ""; item.uomIn = row.uom_in || ""; item.qtyIn = row.qty || "";
       }
     });
-
-    const rowsHtml = [...grouped.values()].map((r) => `
-      <tr>
-        <td style="text-align: center;">${r.slno}</td>
-        <td><strong>${escapeHtml(r.codeOut)}</strong>${r.nameOut ? `<br><small>${escapeHtml(r.nameOut)}</small>` : ""}</td>
-        <td style="text-align: center;">${escapeHtml(r.uomOut)}</td>
-        <td style="text-align: right; font-weight: bold;">${r.qtyOut}</td>
-        <td><strong>${escapeHtml(r.codeIn)}</strong>${r.nameIn ? `<br><small>${escapeHtml(r.nameIn)}</small>` : ""}</td>
-        <td style="text-align: center;">${escapeHtml(r.uomIn)}</td>
-        <td style="text-align: right; font-weight: bold;">${r.qtyIn}</td>
-        <td>${escapeHtml(r.remarks)}</td>
-      </tr>
-    `).join("");
-
-    const docHtml = `
-      <div class="report-box">
-        <div style="text-align: center; margin-bottom: 12px; border-bottom: 2px solid #333; padding-bottom: 8px;">
-          <h2 style="margin: 0 0 4px; font-size: 16px;">${printHead || "SMART ERP"}</h2>
-          <h3 style="margin: 6px 0 2px; font-size: 14px; text-decoration: underline;">INTERNAL WORK ORDER CUM MATERIAL ISSUE</h3>
-        </div>
-
-        <table style="margin-bottom: 12px; font-size: 11px; border: none;">
-          <tr style="border: none;">
-            <td style="border: none; width: 50%; vertical-align: top;">
-              <strong>Work Order No:</strong> ${escapeHtml(h.dc_no || "")}<br>
-              <strong>Date:</strong> ${escapeHtml(dateText(h.dc_date))}<br>
-              <strong>Issued To Whom:</strong> ${escapeHtml(h.to_whom || "")}<br>
-              <strong>Cost Center:</strong> ${escapeHtml(h.cost_cntr || "")}
-            </td>
-            <td style="border: none; width: 50%; vertical-align: top;">
-              <strong>Store:</strong> ${escapeHtml(h.store_name || "")}<br>
-              <strong>Customer:</strong> ${escapeHtml(h.cust_name || "")}<br>
-              <strong>P.O. No / Date:</strong> ${escapeHtml(h.po_no || "")} ${h.po_date ? "/ " + escapeHtml(dateText(h.po_date)) : ""}<br>
-              <strong>Remarks:</strong> ${escapeHtml(h.dc_rem || "")}
-            </td>
-          </tr>
-        </table>
-
-        <table style="font-size: 11px;">
-          <thead>
-            <tr>
-              <th rowspan="2" style="width: 30px;">Sl</th>
-              <th colspan="3">Material Issued (OUT)</th>
-              <th colspan="3">Expected Product (IN)</th>
-              <th rowspan="2">Remarks</th>
-            </tr>
-            <tr>
-              <th>Item / Part</th><th>UOM</th><th>Qty</th>
-              <th>Item / Part</th><th>UOM</th><th>Qty</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml || `<tr><td colspan="8" style="text-align: center;">No items recorded</td></tr>`}
-          </tbody>
-        </table>
-
-        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-top: 35px; padding: 0 10px;">
-          <div>Prepared By: ___________________</div>
-          <div>Issued By: ___________________</div>
-          <div>Received By: ___________________</div>
-          <div>Authorized By: ___________________</div>
-        </div>
-      </div>`;
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Internal Work Order - ${escapeHtml(h.dc_no || "")}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #777; padding: 4px 6px; }
-    th { background: #e9ecef; font-weight: bold; text-align: center; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Work Order</button>
-  </div>
-  ${docHtml}
-</body>
-</html>`;
-
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderInternalWorkOrder(company, { h, items: [...grouped.values()] }));
   }
 
   if (type === "traveler" || type === "route-card") {
@@ -29359,28 +26264,19 @@ async function handlePrintRoute(req, res, url) {
     } else if (rawNo) {
       traveler = await getTravelerById(pool, { factoryId: session.factory_id, yearLabel: session.year_label, travelerNo: rawNo });
     }
-    if (!traveler) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Route Card / Traveler record not found.</h3>");
-      return;
-    }
-    const misc = await pool.query(
-      "SELECT print_head, print_short_addr, (SELECT gstin FROM factories WHERE id = $1) AS gstin FROM misc WHERE factory_id = $1 AND year_label = $2",
-      [session.factory_id, session.year_label]
-    );
+    if (!traveler) return replyHtml("<h3>Route Card / Traveler record not found.</h3>", 404);
+    const company = await getCompany();
     const origin = req.headers.host ? `${req.headers["x-forwarded-proto"] || "https"}://${req.headers.host}` : "https://sandbox.tambahq.in";
     const travelerDrawing = traveler.effective_drawing_file_id
       ? await getDrawingById(pool, { factoryId: session.factory_id, drawingId: traveler.effective_drawing_file_id })
       : null;
     const printHtml = await renderTravelerPrintHtml({
       traveler,
-      companyInfo: misc.rows[0] || {},
+      companyInfo: company,
       origin,
       drawing: travelerDrawing
     });
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(printHtml);
-    return;
+    return replyHtml(printHtml);
   }
 
   if (type === "mtc" || type === "mill-test-cert" || type === "spectro") {
@@ -29392,24 +26288,15 @@ async function handlePrintRoute(req, res, url) {
       heatNo: rawHeat || undefined,
       analysisId: rawId || undefined
     });
-    if (!analysis) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Spectrometer Heat Analysis / MTC 3.1 record not found.</h3>");
-      return;
-    }
-    const misc = await pool.query(
-      "SELECT print_head, print_short_addr, (SELECT gstin FROM factories WHERE id = $1) AS gstin FROM misc WHERE factory_id = $1 AND year_label = $2",
-      [session.factory_id, session.year_label]
-    );
+    if (!analysis) return replyHtml("<h3>Spectrometer Heat Analysis / MTC 3.1 record not found.</h3>", 404);
+    const company = await getCompany();
     const origin = req.headers.host ? `${req.headers["x-forwarded-proto"] || "https"}://${req.headers.host}` : "https://sandbox.tambahq.in";
     const printHtml = await renderMtcPrintHtml({
       analysis,
-      companyInfo: misc.rows[0] || {},
+      companyInfo: company,
       origin
     });
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(printHtml);
-    return;
+    return replyHtml(printHtml);
   }
 
   if (type === "carton_label" || type === "box_label") {
@@ -29422,11 +26309,7 @@ async function handlePrintRoute(req, res, url) {
       packingId: rawId || undefined,
       packingNo: rawNo || undefined
     });
-    if (!consignment) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Packing Consignment not found.</h3>");
-      return;
-    }
+    if (!consignment) return replyHtml("<h3>Packing Consignment not found.</h3>", 404);
     const carton = (consignment.cartons || []).find((c) => c.carton_no === boxNo) || consignment.cartons[0] || {
       carton_no: 1,
       carton_barcode: `CTN-${consignment.packing_no}-B01`,
@@ -29435,10 +26318,9 @@ async function handlePrintRoute(req, res, url) {
       net_weight_kg: consignment.total_net_weight_kg,
       verified_qty: consignment.total_qty_pieces
     };
-    const printHtml = await renderCartonLabelHtml(consignment, carton);
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(printHtml);
-    return;
+    const company = await getCompany();
+    const printHtml = await renderCartonLabelHtml(consignment, carton, company);
+    return replyHtml(printHtml);
   }
 
   if (type === "packing_list" || type === "packing_slip" || type === "pkg") {
@@ -29450,15 +26332,10 @@ async function handlePrintRoute(req, res, url) {
       packingId: rawId || undefined,
       packingNo: rawNo || undefined
     });
-    if (!consignment) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Packing Consignment not found.</h3>");
-      return;
-    }
-    const printHtml = await renderMasterPackingListHtml(consignment, consignment.cartons || []);
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(printHtml);
-    return;
+    if (!consignment) return replyHtml("<h3>Packing Consignment not found.</h3>", 404);
+    const company = await getCompany();
+    const printHtml = await renderMasterPackingListHtml(consignment, consignment.cartons || [], company);
+    return replyHtml(printHtml);
   }
 
   if (type === "gauge_label" || type === "gauge_sticker") {
@@ -29467,20 +26344,10 @@ async function handlePrintRoute(req, res, url) {
       factoryId: session.factory_id,
       gaugeId: rawId
     });
-    if (!gauge) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Thread Gauge record not found.</h3>");
-      return;
-    }
-    const misc = await pool.query("SELECT print_head, print_short_addr FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const company = {
-      name: (misc.rows[0] && misc.rows[0].print_head) || "BHARANI BRASS INDUSTRIES",
-      address: (misc.rows[0] && misc.rows[0].print_short_addr) || ""
-    };
+    if (!gauge) return replyHtml("<h3>Thread Gauge record not found.</h3>", 404);
+    const company = await getCompany();
     const printHtml = await generateGaugeStickerHtml(gauge, company);
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(printHtml);
-    return;
+    return replyHtml(printHtml);
   }
 
   if (type === "gauge_schedule" || type === "gauge_register") {
@@ -29489,15 +26356,9 @@ async function handlePrintRoute(req, res, url) {
       yearLabel: session.year_label,
       limit: 500
     });
-    const misc = await pool.query("SELECT print_head, print_short_addr FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const company = {
-      name: (misc.rows[0] && misc.rows[0].print_head) || "BHARANI BRASS INDUSTRIES",
-      address: (misc.rows[0] && misc.rows[0].print_short_addr) || ""
-    };
+    const company = await getCompany();
     const printHtml = generateMasterGaugeScheduleHtml(gauges, company);
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(printHtml);
-    return;
+    return replyHtml(printHtml);
   }
 
   if (type === "setup_sheet" || type === "recipe_sheet") {
@@ -29506,642 +26367,75 @@ async function handlePrintRoute(req, res, url) {
       factoryId: session.factory_id,
       recipeId: rawId
     });
-    if (!recipe) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Machine Setup Recipe not found.</h3>");
-      return;
-    }
-    const misc = await pool.query("SELECT print_head, print_short_addr FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const company = {
-      comp_name: (misc.rows[0] && misc.rows[0].print_head) || "BHARANI BRASS INDUSTRIES",
-      address: (misc.rows[0] && misc.rows[0].print_short_addr) || ""
-    };
+    if (!recipe) return replyHtml("<h3>Machine Setup Recipe not found.</h3>", 404);
+    const company = await getCompany();
     const recipeDrawing = recipe.drawing_file_id
       ? await getDrawingById(pool, { factoryId: session.factory_id, drawingId: recipe.drawing_file_id })
       : null;
     const printHtml = await generateSetupSheetHtml(recipe, company, recipeDrawing);
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(printHtml);
-    return;
+    return replyHtml(printHtml);
   }
 
   if (type === "po" || type === "purch-po") {
     const rawId = Number(url.searchParams.get("id") || id || 0);
     const bundle = await poBundle(session, rawId);
-    if (!bundle || !bundle.note) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Purchase Order record not found.</h3>");
-      return;
-    }
+    if (!bundle || !bundle.note) return replyHtml("<h3>Purchase Order record not found.</h3>", 404);
     const note = bundle.note;
     const vendor = (bundle.vendors || []).find((v) => Number(v.vendor_code || v.code) === Number(note.vendorCode)) || {};
-    const misc = await pool.query("SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const printHead = (misc.rows[0]?.print_head || "SMART ENTERPRISES").split("\r\n").join("<br>");
-
-    const rowsHtml = (note.lines || []).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.code || "")}</b><br><small>${escapeHtml(l.name || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.qty || 0).toFixed(2)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px;">${Number(l.rate || 0).toFixed(2)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px;">${Number(l.discount || 0) ? Number(l.discount).toFixed(2) + '%' : '-'}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.amount || 0).toFixed(2)}</td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.dueDate || "-")}</td>
-      </tr>
-    `).join("");
-
-    const totalVal = note.purchVal || (note.lines || []).reduce((s, l) => s + Number(l.amount || 0), 0);
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Purchase Order - ${escapeHtml(note.no)}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Purchase Order</button>
-  </div>
-  <div class="report-box">
-    <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-      <div style="font-size: 16px; font-weight: bold; color: #000080;">${printHead}</div>
-      <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">PURCHASE ORDER</div>
-    </div>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-          <b>Supplier / Vendor:</b><br>
-          <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(vendor.vendor_name || vendor.name || "")}</div>
-          ${note.kindAttn ? `<div style="margin-top: 4px;"><b>Kind Attn:</b> ${escapeHtml(note.kindAttn)}</div>` : ""}
-        </td>
-        <td style="width: 50%; padding: 8px; vertical-align: top;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-            <tr><td style="padding: 2px 0;"><b>P.O. No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(bundle.prefix || "")} ${escapeHtml(note.no)}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>P.O. Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.date || "")}</td></tr>
-            ${note.refQuoteNo ? `<tr><td style="padding: 2px 0;"><b>Ref. Quotation:</b></td><td style="padding: 2px 0;">${escapeHtml(note.refQuoteNo)}</td></tr>` : ""}
-          </table>
-        </td>
-      </tr>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <thead>
-        <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-          <th style="padding: 4px; border: 1px solid #777; width: 30px;">Sl</th>
-          <th style="padding: 4px; border: 1px solid #777;">Item Code / Description</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 45px;">UOM</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 60px; text-align: right;">Qty</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 65px; text-align: right;">Rate</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 50px; text-align: right;">Disc%</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 75px; text-align: right;">Amount</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 75px; text-align: center;">Due Date</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml || `<tr><td colspan="8" style="text-align: center; padding: 10px;">No items</td></tr>`}
-      </tbody>
-      <tfoot>
-        <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-          <td colspan="6" style="padding: 6px; text-align: right; border: 1px solid #777;">Total Order Value:</td>
-          <td style="padding: 6px; text-align: right; color: #000080; border: 1px solid #777;">Rs. ${Number(totalVal).toFixed(2)}</td>
-          <td style="border: 1px solid #777;"></td>
-        </tr>
-      </tfoot>
-    </table>
-    ${note.body ? `<div style="border: 2px solid #000; border-top: none; padding: 6px; font-size: 10px;"><b>Terms:</b> ${escapeHtml(note.body)}</div>` : ""}
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; padding: 16px 8px; vertical-align: bottom;"><div>Supplier's Acceptance</div></td>
-        <td style="width: 50%; padding: 16px 8px; text-align: right; vertical-align: bottom;"><b>Authorised Signatory</b></td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderPurchaseOrder(company, { note, vendor, prefix: bundle.prefix || "" }));
   }
 
   if (type === "quote" || type === "quotation") {
     const rawId = Number(url.searchParams.get("id") || id || 0);
     const bundle = await quoteBundle(session, rawId);
-    if (!bundle || !bundle.note) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Quotation record not found.</h3>");
-      return;
-    }
+    if (!bundle || !bundle.note) return replyHtml("<h3>Quotation record not found.</h3>", 404);
     const note = bundle.note;
     const cust = (bundle.customers || []).find((c) => Number(c.id) === Number(note.custId)) || {};
-    const misc = await pool.query("SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const printHead = (misc.rows[0]?.print_head || "SMART ENTERPRISES").split("\r\n").join("<br>");
-
-    const rowsHtml = (note.lines || []).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.itemCode || "")}</b><br><small>${escapeHtml(l.itemName || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${l.moq || "-"}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px;">${Number(l.rate || 0).toFixed(2)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.amount || (Number(l.moq || 0) * Number(l.rate || 0))).toFixed(2)}</td>
-      </tr>
-    `).join("");
-
-    const totalVal = note.totVal || (note.lines || []).reduce((s, l) => s + Number(l.amount || 0), 0);
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Quotation - ${escapeHtml(note.quoteNo)}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Quotation</button>
-  </div>
-  <div class="report-box">
-    <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-      <div style="font-size: 16px; font-weight: bold; color: #000080;">${printHead}</div>
-      <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">QUOTATION</div>
-    </div>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-          <b>Customer / Party:</b><br>
-          <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(cust.name || "")}</div>
-          <div style="margin-top: 4px;">${escapeHtml(cust.address || "")}</div>
-          ${note.kindAttn ? `<div style="margin-top: 4px;"><b>Kind Attn:</b> ${escapeHtml(note.kindAttn)}</div>` : ""}
-        </td>
-        <td style="width: 50%; padding: 8px; vertical-align: top;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-            <tr><td style="padding: 2px 0;"><b>Quotation No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(note.quoteNo)}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.quoteDate || "")}</td></tr>
-            ${note.validity ? `<tr><td style="padding: 2px 0;"><b>Validity:</b></td><td style="padding: 2px 0;">${escapeHtml(note.validity)}</td></tr>` : ""}
-          </table>
-        </td>
-      </tr>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <thead>
-        <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-          <th style="padding: 4px; border: 1px solid #777; width: 30px;">Sl</th>
-          <th style="padding: 4px; border: 1px solid #777;">Item Code / Description</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 50px; text-align: center;">UOM</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 60px; text-align: right;">MOQ</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 75px; text-align: right;">Rate (Rs)</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 90px; text-align: right;">Amount (Rs)</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml || `<tr><td colspan="6" style="text-align: center; padding: 10px;">No items</td></tr>`}
-      </tbody>
-      <tfoot>
-        <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-          <td colspan="5" style="padding: 6px; text-align: right; border: 1px solid #777;">Total Value:</td>
-          <td style="padding: 6px; text-align: right; color: #000080; border: 1px solid #777;">Rs. ${Number(totalVal).toFixed(2)}</td>
-        </tr>
-      </tfoot>
-    </table>
-    ${note.remarks ? `<div style="border: 2px solid #000; border-top: none; padding: 6px; font-size: 10px;"><b>Remarks:</b> ${escapeHtml(note.remarks)}</div>` : ""}
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; padding: 16px 8px; vertical-align: bottom;"><div>Customer Acceptance</div></td>
-        <td style="width: 50%; padding: 16px 8px; text-align: right; vertical-align: bottom;"><b>Authorised Signatory</b></td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderQuotation(company, { note, cust }));
   }
 
   if (type === "dc" || type === "delivery-challan") {
     const rawId = Number(url.searchParams.get("id") || id || 0);
     const bundle = await dcBundle(session, rawId);
-    if (!bundle || !bundle.note) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Delivery Challan record not found.</h3>");
-      return;
-    }
+    if (!bundle || !bundle.note) return replyHtml("<h3>Delivery Challan record not found.</h3>", 404);
     const note = bundle.note;
     const cust = (bundle.customers || []).find((c) => Number(c.id) === Number(note.custId)) || {};
-    const misc = await pool.query("SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const printHead = (misc.rows[0]?.print_head || "SMART ENTERPRISES").split("\r\n").join("<br>");
-
-    const rowsHtml = (bundle.lines || []).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.code || "")}</b><br><small>${escapeHtml(l.name || "")}</small></td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.qty || 0).toFixed(2)}</td>
-        <td style="border: 1px solid #777; padding: 4px;">${escapeHtml(l.remarks || "")}</td>
-      </tr>
-    `).join("");
-
-    const totalQty = (bundle.lines || []).reduce((acc, l) => acc + (Number(l.qty) || 0), 0);
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Delivery Challan - ${escapeHtml(note.dcNo)}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Delivery Challan</button>
-  </div>
-  <div class="report-box">
-    <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-      <div style="font-size: 16px; font-weight: bold; color: #000080;">${printHead}</div>
-      <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">DELIVERY CHALLAN</div>
-    </div>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-          <b>Consignee / Customer:</b><br>
-          <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(cust.name || "")}</div>
-          <div style="margin-top: 4px;">${escapeHtml(cust.address || "")}</div>
-        </td>
-        <td style="width: 50%; padding: 8px; vertical-align: top;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-            <tr><td style="padding: 2px 0;"><b>D.C. No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(note.dcNo)}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>D.C. Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.dcDate || "")}</td></tr>
-            ${note.poNo ? `<tr><td style="padding: 2px 0;"><b>PO No:</b></td><td style="padding: 2px 0;">${escapeHtml(note.poNo)}</td></tr>` : ""}
-          </table>
-        </td>
-      </tr>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <thead>
-        <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-          <th style="padding: 4px; border: 1px solid #777; width: 35px;">Sl</th>
-          <th style="padding: 4px; border: 1px solid #777;">Item Code / Description</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 80px; text-align: right;">Dispatch Qty</th>
-          <th style="padding: 4px; border: 1px solid #777;">Remarks</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml || `<tr><td colspan="4" style="text-align: center; padding: 10px;">No items</td></tr>`}
-      </tbody>
-      <tfoot>
-        <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-          <td colspan="2" style="padding: 6px; text-align: right; border: 1px solid #777;">Total Quantity:</td>
-          <td style="padding: 6px; text-align: right; color: #000080; border: 1px solid #777;">${Number(totalQty).toFixed(2)}</td>
-          <td style="border: 1px solid #777;"></td>
-        </tr>
-      </tfoot>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; padding: 16px 8px; vertical-align: bottom;"><div>Receiver's Signature</div></td>
-        <td style="width: 50%; padding: 16px 8px; text-align: right; vertical-align: bottom;"><b>Authorised Signatory</b></td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderDeliveryChallan(company, { note, cust, lines: bundle.lines || [] }));
   }
 
   if (type === "grn" || type === "grn-purch") {
     const rawId = Number(url.searchParams.get("id") || id || 0);
     const bundle = await grnBundle(session, rawId);
-    if (!bundle || !bundle.note) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>GRN record not found.</h3>");
-      return;
-    }
+    if (!bundle || !bundle.note) return replyHtml("<h3>GRN record not found.</h3>", 404);
     const note = bundle.note;
     const vendor = (bundle.meta?.vendors || []).find((v) => String(v.code) === String(note.vendorCode)) || {};
-    const misc = await pool.query("SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const printHead = (misc.rows[0]?.print_head || "SMART ENTERPRISES").split("\r\n").join("<br>");
-
-    const rowsHtml = (bundle.lines || []).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.itemCode || "")}</b><br><small>${escapeHtml(l.itemName || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.qtyReci || 0).toFixed(2)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; color: #006600; font-weight: bold;">${Number(l.qtyAccp || 0).toFixed(2)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; color: #b00; font-weight: bold;">${Number(l.qtyRej || 0).toFixed(2)}</td>
-      </tr>
-    `).join("");
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>GRN - ${escapeHtml(note.purchId)}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print GRN</button>
-  </div>
-  <div class="report-box">
-    <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-      <div style="font-size: 16px; font-weight: bold; color: #000080;">${printHead}</div>
-      <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">GOODS RECEIPT NOTE</div>
-    </div>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-          <b>Supplier / Vendor:</b><br>
-          <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(vendor.name || "")}</div>
-        </td>
-        <td style="width: 50%; padding: 8px; vertical-align: top;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-            <tr><td style="padding: 2px 0;"><b>GRN No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(note.purchId)}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.grnDateTime ? note.grnDateTime.slice(0, 10) : "")}</td></tr>
-            ${note.dcNo ? `<tr><td style="padding: 2px 0;"><b>Supplier DC:</b></td><td style="padding: 2px 0;">${escapeHtml(note.dcNo)}</td></tr>` : ""}
-          </table>
-        </td>
-      </tr>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <thead>
-        <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-          <th style="padding: 4px; border: 1px solid #777; width: 30px;">Sl</th>
-          <th style="padding: 4px; border: 1px solid #777;">Item Code / Description</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 45px;">UOM</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 65px; text-align: right;">Received</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 65px; text-align: right;">Accepted</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 65px; text-align: right;">Rejected</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml || `<tr><td colspan="6" style="text-align: center; padding: 10px;">No items</td></tr>`}
-      </tbody>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; padding: 16px 8px; vertical-align: bottom;"><div>Store Incharge</div></td>
-        <td style="width: 50%; padding: 16px 8px; text-align: right; vertical-align: bottom;"><b>Authorised Signatory</b></td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderGrn(company, { note, vendor, lines: bundle.lines || [] }));
   }
 
   if (type === "scnpurch" || type === "scn-purch") {
     const rawId = Number(url.searchParams.get("id") || id || 0);
     const bundle = await scnpurchBundle(session, rawId);
-    if (!bundle || !bundle.note) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Store Credit Note record not found.</h3>");
-      return;
-    }
-    const note = bundle.note;
-    const misc = await pool.query("SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const printHead = (misc.rows[0]?.print_head || "SMART ENTERPRISES").split("\r\n").join("<br>");
-
-    const rowsHtml = (bundle.lines || []).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.itemCode || "")}</b><br><small>${escapeHtml(l.itemName || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.qty || 0).toFixed(2)}</td>
-        <td style="border: 1px solid #777; padding: 4px;">${escapeHtml(l.remarks || "")}</td>
-      </tr>
-    `).join("");
-
-    const totalQty = (bundle.lines || []).reduce((acc, l) => acc + (Number(l.qty) || 0), 0);
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>SCN Purchase - ${escapeHtml(note.scnPurchId)}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print SCN</button>
-  </div>
-  <div class="report-box">
-    <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-      <div style="font-size: 16px; font-weight: bold; color: #000080;">${printHead}</div>
-      <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">STORE CREDIT NOTE (PURCHASE)</div>
-    </div>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-          <b>Vendor:</b><br>
-          <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(note.vendorName || "")}</div>
-          ${note.dcNo ? `<div style="margin-top: 4px;"><b>Supplier DC / Inv:</b> ${escapeHtml(note.dcNo)} ${note.dcDate ? 'Dt: ' + escapeHtml(note.dcDate) : ''}</div>` : ""}
-        </td>
-        <td style="width: 50%; padding: 8px; vertical-align: top;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-            <tr><td style="padding: 2px 0;"><b>SCN No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(note.scnPurchId)}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.scnPurchDate || "")}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>GRN Ref:</b></td><td style="padding: 2px 0;">${escapeHtml(note.purchId)} ${note.grnDate ? 'Dt: ' + escapeHtml(note.grnDate) : ''}</td></tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <thead>
-        <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-          <th style="padding: 4px; border-right: 1px solid #777; width: 35px;">Sl</th>
-          <th style="padding: 4px; border-right: 1px solid #777;">Item Code / Description</th>
-          <th style="padding: 4px; border-right: 1px solid #777; width: 50px; text-align: center;">UOM</th>
-          <th style="padding: 4px; border-right: 1px solid #777; width: 80px; text-align: right;">Accepted Qty</th>
-          <th style="padding: 4px; width: 150px;">Remarks</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml || `<tr><td colspan="5" style="text-align: center; padding: 10px;">No items</td></tr>`}
-      </tbody>
-      <tfoot>
-        <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-          <td colspan="3" style="padding: 6px; text-align: right; border-right: 1px solid #777;">Total Accepted Qty:</td>
-          <td style="padding: 6px; text-align: right; color: #000080; border-right: 1px solid #777;">${Number(totalQty).toFixed(2)}</td>
-          <td></td>
-        </tr>
-      </tfoot>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; padding: 16px 8px; vertical-align: bottom;"><div>Store Keeper</div></td>
-        <td style="width: 50%; padding: 16px 8px; text-align: right; vertical-align: bottom;"><b>Authorised Signatory</b></td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    if (!bundle || !bundle.note) return replyHtml("<h3>Store Credit Note record not found.</h3>", 404);
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderScnPurch(company, { note: bundle.note, lines: bundle.lines || [] }));
   }
 
   if (type === "invpurch" || type === "invoice-inwards" || type === "purchase-invoice") {
     const invNo = String(url.searchParams.get("invNo") || url.searchParams.get("no") || "").trim();
     const vendorCode = Number(url.searchParams.get("vendor") || 0);
     const bundle = await invpurchBundle(session, invNo, vendorCode);
-    if (!bundle || !bundle.note) {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<h3>Invoice (Inwards) record not found.</h3>");
-      return;
-    }
+    if (!bundle || !bundle.note) return replyHtml("<h3>Invoice (Inwards) record not found.</h3>", 404);
     const note = bundle.note;
     const vendor = (bundle.allVendors || []).find((v) => Number(v.vendor_code || v.code) === Number(note.vendorCode)) || {};
-    const misc = await pool.query("SELECT print_head FROM misc WHERE factory_id = $1 AND year_label = $2", [session.factory_id, session.year_label]);
-    const printHead = (misc.rows[0]?.print_head || "SMART ENTERPRISES").split("\r\n").join("<br>");
-
-    const rowsHtml = (bundle.lines || []).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;">${escapeHtml(l.dcNo || "")}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.itemCode || "")}</b><br><small>${escapeHtml(l.itemName || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.hsnCode || "-")}</td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.accpQty || 0).toFixed(2)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px;">${Number(l.rate || 0).toFixed(2)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${Number(l.amount || 0).toFixed(2)}</td>
-      </tr>
-    `).join("");
-
-    const fullPageHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Invoice (Inwards) - ${escapeHtml(note.invNo)}</title>
-  <style>
-    @page { size: portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; margin: 0; padding: 15px; color: #111; background: #fff; }
-    .report-box { max-width: 850px; margin: 0 auto; border: 1px solid #ccc; padding: 16px; box-sizing: border-box; }
-    table { width: 100%; border-collapse: collapse; }
-    @media print {
-      body { padding: 0; background: none; }
-      .report-box { border: none; padding: 0; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 8px; text-align: right;">
-    <button onclick="window.print()" style="padding: 5px 14px; font-size: 12px; font-weight: bold; cursor: pointer; background: #0066cc; color: #fff; border: 1px solid #0055aa; border-radius: 3px;">Print Invoice</button>
-  </div>
-  <div class="report-box">
-    <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-      <div style="font-size: 16px; font-weight: bold; color: #000080;">${printHead}</div>
-      <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">PURCHASE INVOICE / INVOICE (INWARDS)</div>
-    </div>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-          <b>Supplier / Consignor:</b><br>
-          <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(vendor.vendor_name || vendor.name || "")}</div>
-          ${vendor.gstin ? `<div style="margin-top: 4px;"><b>GSTIN:</b> ${escapeHtml(vendor.gstin)}</div>` : ""}
-        </td>
-        <td style="width: 50%; padding: 8px; vertical-align: top;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-            <tr><td style="padding: 2px 0;"><b>Invoice No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(note.invNo)}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.invDate || "")}</td></tr>
-            <tr><td style="padding: 2px 0;"><b>Payment Terms:</b></td><td style="padding: 2px 0;">${escapeHtml(note.payTerm || "CASH")}</td></tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <thead>
-        <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-          <th style="padding: 4px; border: 1px solid #777; width: 30px;">Sl</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 70px;">DC No</th>
-          <th style="padding: 4px; border: 1px solid #777;">Item Description</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 50px;">HSN</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 45px;">UOM</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 60px; text-align: right;">Qty</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 65px; text-align: right;">Rate</th>
-          <th style="padding: 4px; border: 1px solid #777; width: 85px; text-align: right;">Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml || `<tr><td colspan="8" style="text-align: center; padding: 10px;">No items</td></tr>`}
-      </tbody>
-      <tfoot>
-        <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-          <td colspan="7" style="padding: 6px; text-align: right; border: 1px solid #777;">Total Invoice Value:</td>
-          <td style="padding: 6px; text-align: right; color: #000080; border: 1px solid #777;">Rs. ${Number(note.totVal || 0).toFixed(2)}</td>
-        </tr>
-      </tfoot>
-    </table>
-    <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-      <tr>
-        <td style="width: 50%; padding: 16px 8px; vertical-align: bottom;"><div>Store Verification</div></td>
-        <td style="width: 50%; padding: 16px 8px; text-align: right; vertical-align: bottom;"><b>Authorised Signatory</b></td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(fullPageHtml);
-    return;
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderInvPurch(company, { note, vendor, lines: bundle.lines || [] }));
   }
 
-  res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-  res.end("<h3>Unknown print type</h3>");
+  return replyHtml("<h3>Unknown print type</h3>", 400);
 }
 
 async function handlePoDelete(req, res) {
@@ -32876,6 +29170,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/inventory/valuation") return await handleInventoryValuation(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/inventory/trace") return await handleInventoryTrace(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/export/pdf") return await handleExportPdf(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/export/pdf-preview") return await handleExportPdfPreview(req, res);
     if (req.method === "GET" && url.pathname === "/api/export/excel") return await handleExportExcel(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/rbac/roles") return await handleRbacRoles(req, res);
     if (req.method === "GET" && url.pathname === "/api/rbac/user-profile") return await handleRbacProfile(req, res, url);

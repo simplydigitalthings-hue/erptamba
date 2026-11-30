@@ -262,7 +262,12 @@
     const record = records[index];
     if (!record || !record.id) return showInfo("You should save the Record First in order to take print...");
     if (!record.lines || record.lines.length === 0) return showInfo("No data to Print...");
-    window.open(`/api/print?type=iwo&id=${record.id}`, "_blank");
+    const url = `/api/print?type=iwo&id=${record.id}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Internal Work Order", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
 
   const btnRouteCard = document.querySelector("#iwo-route-card");
@@ -280,7 +285,12 @@
         if (!data.ok || !data.data) {
           return showInfo(data.message || "Could not generate Route Card.");
         }
-        window.open(`/api/print?type=traveler&id=${data.data.traveler_id}`, "_blank");
+        const trUrl = `/api/print?type=traveler&id=${data.data.traveler_id}`;
+        if (typeof window.openServerPrintPreview === "function") {
+          window.openServerPrintPreview(trUrl, { title: "Digital Route Card / Shop Traveler", size: "a4", orientation: "portrait" });
+        } else {
+          window.open(trUrl, "_blank");
+        }
       } catch (e) {
         showInfo("Failed to open Route Card: " + e.message);
       }

@@ -335,7 +335,12 @@
         params.set("q", q);
         if (exactCheckbox && exactCheckbox.checked) params.set("exact", "1");
       }
-      window.open(`/api/print?${params.toString()}`, "_blank");
+      const url = `/api/print?${params.toString()}`;
+      if (typeof window.openServerPrintPreview === "function") {
+        window.openServerPrintPreview(url, { title: "Stock Position Register", size: "a4", orientation: "landscape" });
+      } else {
+        window.open(url, "_blank");
+      }
     });
   }
 

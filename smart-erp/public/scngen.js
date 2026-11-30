@@ -339,7 +339,12 @@
       alert("Please select or save a Store Credit Note first.");
       return;
     }
-    window.open(`/api/print?type=scngen&id=${data.note.id}`, "_blank");
+    const url = `/api/print?type=scngen&id=${data.note.id}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "General Store Credit Note", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
   document.querySelector("#scngen-delete").addEventListener("click", async () => {
     if (!saved || !data.note) return;

@@ -645,7 +645,12 @@
       alert("You should save the Record First in order to take print...");
       return;
     }
-    window.open(`/api/print?type=inspection-inde&id=${id}`, "_blank");
+    const url = `/api/print?type=inspection-inde&id=${id}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Detailed Inspection Report", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   }
 
   function initEvents() {

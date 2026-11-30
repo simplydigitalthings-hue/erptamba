@@ -353,7 +353,12 @@
   document.querySelector("#esti-print").addEventListener("click", () => {
     const id = Number(idBox.value);
     if (!saved || !id) return;
-    window.open(`/api/print?type=esti&id=${encodeURIComponent(id)}&mode=${encodeURIComponent(mode())}`, "_blank");
+    const url = `/api/print?type=esti&id=${encodeURIComponent(id)}&mode=${encodeURIComponent(mode())}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Cost Estimation Sheet", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
   document.querySelector("#esti-close").addEventListener("click", () => { panel.hidden = true; });
 

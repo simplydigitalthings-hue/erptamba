@@ -5,6 +5,7 @@
 
 const QRCode = require('qrcode');
 const { deleteDrawingIfUnreferenced } = require('./drawing-engine');
+const printKit = require('./print-kit');
 
 function escapeHtml(text) {
   return String(text || '').replace(/[&<>"']/g, (m) => ({
@@ -295,13 +296,17 @@ async function deleteRecipe(pool, { factoryId, recipeId }) {
 }
 
 async function generateSetupSheetHtml(recipe, company, drawing = null) {
-  const compName = (company && (company.comp_name || company.name)) || 'BHARANI BRASS INDUSTRIES';
-  const compAddr = (company && (company.address || company.addr)) || 'Shed No. C, 2-95, Shankar Tekri, Udyognagar, Jamnagar - 361004 Gujarat';
+  const comp = (company && company.name)
+    ? company
+    : {
+        name: (company && (company.comp_name || company.name)) || 'Tamba ERP Operating Unit',
+        addressLines: printKit.parsePrintHead((company && (company.address || company.addr)) || '').addressLines
+      };
   const metrics = computeCapacityMetrics(recipe.cycle_time_seconds);
 
   const qrDataUrl = await QRCode.toDataURL(
     `TAMBA-SETUP:${recipe.recipe_code || ''}|PART:${recipe.item_code || ''}|REV:${recipe.drg_no || '-'}|MACH:${recipe.mach_name || ''}`,
-    { width: 110, margin: 1 }
+    { width: 92, margin: 1 }
   );
 
   const stations = Array.isArray(recipe.tooling_layout)
@@ -309,17 +314,17 @@ async function generateSetupSheetHtml(recipe, company, drawing = null) {
     : (typeof recipe.tooling_layout === 'string' ? JSON.parse(recipe.tooling_layout || '[]') : []);
 
   const stationRows = stations.length > 0 ? stations.map((st, idx) => `
-    <tr style="border-bottom: 1px solid #cbd5e1; font-size: 11px;">
-      <td style="padding: 7px 8px; font-weight: 900; font-family: monospace; color: #0f172a; text-align: center; background: #f8fafc;">${escapeHtml(st.station || `T0${idx + 1}`)}</td>
-      <td style="padding: 7px 8px; font-weight: bold; color: #0f172a;">${escapeHtml(st.operation || '-')}</td>
-      <td style="padding: 7px 8px; font-family: monospace;">${escapeHtml(st.holder || '-')}</td>
-      <td style="padding: 7px 8px; font-family: monospace; font-weight: bold; color: #0369a1;">${escapeHtml(st.insert_spec || '-')}</td>
-      <td style="padding: 7px 8px; font-size: 10.5px; color: #475569;">${escapeHtml(st.grade || '-')}</td>
-      <td style="padding: 7px 8px; font-size: 10.5px; color: #64748b;">${escapeHtml(st.notes || '-')}</td>
+    <tr>
+      <td style="font-weight:800;font-family:Consolas,monospace;color:#0f172a;text-align:center;background:#f8fafc;">${escapeHtml(st.station || `T0${idx + 1}`)}</td>
+      <td style="font-weight:700;color:#0f172a;">${escapeHtml(st.operation || '-')}</td>
+      <td style="font-family:Consolas,monospace;">${escapeHtml(st.holder || '-')}</td>
+      <td style="font-family:Consolas,monospace;font-weight:700;color:#0f4f42;">${escapeHtml(st.insert_spec || '-')}</td>
+      <td style="font-size:9.5px;color:#475569;">${escapeHtml(st.grade || '-')}</td>
+      <td style="font-size:9.5px;color:#64748b;">${escapeHtml(st.notes || '-')}</td>
     </tr>
-  `).join('') : `<tr><td colspan="6" style="padding: 10px; text-align: center; color: #64748b;">No tooling stations specified</td></tr>`;
+  `).join('') : `<tr><td colspan="6" style="padding:10px;text-align:center;color:#64748b;">No tooling stations specified</td></tr>`;
 
-  const barSpec = [recipe.raw_bar_shape, recipe.raw_bar_size].filter(Boolean).join(' • ') || '-';
+  const barSpec = [recipe.raw_bar_shape, recipe.raw_bar_size].filter(Boolean).join(' · ') || '-';
   const coolantLabel = recipe.coolant_type ? String(recipe.coolant_type).replace(/_/g, ' ') : '-';
   const catLabel = recipe.machine_category ? String(recipe.machine_category).replace(/_/g, ' ') : 'CNC TURNING';
 
@@ -327,179 +332,130 @@ async function generateSetupSheetHtml(recipe, company, drawing = null) {
   if (drawing && drawing.file_data && String(drawing.mime_type || '').startsWith('image/')) {
     const imgSrc = `data:${drawing.mime_type};base64,${Buffer.from(drawing.file_data).toString('base64')}`;
     drawingSectionHtml = `
-      <div class="section-title" style="background: #1e293b;">ENGINEERING DRAWING REFERENCE (${escapeHtml(drawing.file_name || '')})</div>
-      <div style="border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px; text-align: center; margin-bottom: 12px; background: #fff;">
-        <img src="${imgSrc}" alt="Engineering Drawing" style="max-width: 100%; max-height: 300px; object-fit: contain; display: block; margin: 0 auto;">
+      <div class="doc-card doc-avoid-break" style="text-align:center;margin-bottom:10px;">
+        <div class="doc-card-label" style="text-align:left;">Engineering Drawing Reference (${escapeHtml(drawing.file_name || '')})</div>
+        <img src="${imgSrc}" alt="Engineering Drawing" style="max-width:100%;max-height:260px;object-fit:contain;display:block;margin:6px auto 0;">
       </div>
     `;
   } else if (recipe.drawing_file_name) {
     drawingSectionHtml = `
-      <div style="border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; font-size: 11px; background: #f8fafc; margin-bottom: 12px;">
+      <div class="doc-card doc-card--tinted" style="font-size:10px;margin-bottom:10px;">
         <strong>Attached Engineering Drawing:</strong> ${escapeHtml(recipe.drawing_file_name)} (${escapeHtml(recipe.drawing_mime_type || 'PDF')})
       </div>
     `;
   }
 
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Machine Setup Recipe Sheet - ${escapeHtml(recipe.recipe_code)}</title>
-  <style>
-    @page { size: A4 portrait; margin: 12mm 15mm; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 11.5px; }
-    .sheet-box { border: 2px solid #0f172a; border-radius: 4px; padding: 14px 18px; }
-    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
-    .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    .meta-table td { padding: 4px 6px; border: 1px solid #cbd5e1; font-size: 11px; }
-    .meta-label { background: #f1f5f9; font-weight: bold; color: #334155; width: 18%; }
-    .meta-val { font-family: monospace; font-weight: bold; color: #0f172a; width: 32%; }
-    .section-title { background: #0f766e; color: #fff; font-size: 11.5px; font-weight: bold; padding: 5px 10px; margin: 12px 0 6px 0; border-radius: 2px; }
-    .tooling-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    .tooling-table th { background: #e2e8f0; font-size: 10.5px; font-weight: 800; padding: 6px 8px; border: 1px solid #cbd5e1; text-align: left; }
-    .tooling-table td { border: 1px solid #cbd5e1; }
-    .bench-card { background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 4px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .signoff-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-    .signoff-table td { border: 1px solid #cbd5e1; padding: 10px 8px; height: 42px; vertical-align: top; width: 33.3%; font-size: 10.5px; }
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  const extraCss = `
+    .setup-bench-bar {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-left: 3px solid #0f4f42;
+      border-radius: 6px;
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 10px;
     }
-  </style>
-</head>
-<body>
-  <div class="sheet-box">
-    <!-- Header -->
-    <table class="header-table">
-      <tr>
-        <td style="width: 75%;">
-          <div style="font-size: 18px; font-weight: 900; letter-spacing: 0.5px; color: #0f172a;">${escapeHtml(compName)}</div>
-          <div style="font-size: 10px; color: #64748b; margin-top: 2px;">${escapeHtml(compAddr)}</div>
-          <div style="font-size: 13px; font-weight: 800; color: #0f766e; margin-top: 6px;">
-            TOOLING &amp; MACHINE SETUP RECIPE SHEET &bull; REPEAT ORDER MASTER
-          </div>
-        </td>
-        <td style="width: 25%; text-align: right;">
-          <img src="${qrDataUrl}" alt="Recipe QR" style="width: 85px; height: 85px; display: inline-block;">
-        </td>
-      </tr>
-    </table>
-
-    <!-- Part & Machine Parameters Grid -->
-    <table class="meta-table">
-      <tr>
-        <td class="meta-label">Recipe Code:</td>
-        <td class="meta-val" style="color: #0f766e; font-size: 12px;">${escapeHtml(recipe.recipe_code)}</td>
-        <td class="meta-label">Machine Category:</td>
-        <td class="meta-val">${escapeHtml(catLabel)}</td>
-      </tr>
-      <tr>
-        <td class="meta-label">Component Name:</td>
-        <td class="meta-val">${escapeHtml(recipe.item_name)}</td>
-        <td class="meta-label">Machine ID / Model:</td>
-        <td class="meta-val">${escapeHtml(recipe.mach_name)}</td>
-      </tr>
-      <tr>
-        <td class="meta-label">Part / Item Code:</td>
-        <td class="meta-val">${escapeHtml(recipe.item_code)}</td>
-        <td class="meta-label">CNC Controller:</td>
-        <td class="meta-val">${escapeHtml(recipe.controller_type || '-')}</td>
-      </tr>
-      <tr>
-        <td class="meta-label">Drawing Rev #:</td>
-        <td class="meta-val">${escapeHtml(recipe.drg_no || '-')}</td>
-        <td class="meta-label">CNC Program #:</td>
-        <td class="meta-val" style="color: #6d28d9;">${escapeHtml(recipe.cnc_program_no || '-')}</td>
-      </tr>
-      <tr>
-        <td class="meta-label">Raw Material Grade:</td>
-        <td class="meta-val">${escapeHtml(recipe.raw_material_grade || '-')}</td>
-        <td class="meta-label">Collet / Holding Spec:</td>
-        <td class="meta-val" style="color: #b45309;">${escapeHtml(recipe.collet_spec)}</td>
-      </tr>
-      <tr>
-        <td class="meta-label">Bar Profile &amp; Size:</td>
-        <td class="meta-val">${escapeHtml(barSpec)}</td>
-        <td class="meta-label">Bar Feeder Stopper:</td>
-        <td class="meta-val">${recipe.bar_feeder_stop_mm != null ? `${recipe.bar_feeder_stop_mm} mm` : '-'}</td>
-      </tr>
-      <tr>
-        <td class="meta-label">Coolant Type:</td>
-        <td class="meta-val">${escapeHtml(coolantLabel)}</td>
-        <td class="meta-label">Parting Blade Width:</td>
-        <td class="meta-val">${recipe.parting_blade_width_mm != null ? `${recipe.parting_blade_width_mm} mm (Kerf Loss)` : '-'}</td>
-      </tr>
-      ${recipe.machine_category === 'TRAUB_AUTOMAT' ? `
-      <tr>
-        <td class="meta-label">Traub Cam Profile:</td>
-        <td class="meta-val">${escapeHtml(recipe.traub_cam_profile || '-')}</td>
-        <td class="meta-label">Traub Gear Ratio:</td>
-        <td class="meta-val">${escapeHtml(recipe.traub_gear_ratio || '-')}</td>
-      </tr>
-      ` : ''}
-    </table>
-
-    <!-- Production Capacity Benchmark Card -->
-    <div class="bench-card">
-      <div>
-        <span style="font-weight: 800; font-size: 11px; color: #166534;">PRODUCTION BENCHMARK (90% OEE):</span>
-      </div>
-      <div style="font-family: monospace; font-size: 12px; font-weight: 900; color: #15803d;">
-        Cycle Time: <span>${recipe.cycle_time_seconds}s</span> &bull; 
-        Gross: <span>${metrics.grossPerHour} pcs/hr</span> &bull; 
-        8-Hr Shift: <span>${metrics.shiftTarget.toLocaleString()} pcs</span> &bull; 
-        Daily (24h): <span>${metrics.dailyTarget.toLocaleString()} pcs</span>
-      </div>
-    </div>
-
-    ${drawingSectionHtml}
-
-    <!-- Tooling Station Layout Table -->
-    <div class="section-title">TOOLING STATION &amp; INSERT SPECIFICATIONS LAYOUT</div>
-    <table class="tooling-table">
-      <thead>
-        <tr>
-          <th style="width: 10%; text-align: center;">Station</th>
-          <th style="width: 20%;">Operation Description</th>
-          <th style="width: 18%;">Tool Holder / Bar</th>
-          <th style="width: 20%;">Insert / Tool Specification</th>
-          <th style="width: 16%;">Carbide Grade / Coat</th>
-          <th style="width: 16%;">Machining / Cutting Notes</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${stationRows}
-      </tbody>
-    </table>
-
-    <!-- Quality & Metrology Critical Inspection Checkpoints -->
-    <div class="section-title" style="background: #334155;">QUALITY &amp; CRITICAL METROLOGY CHECKPOINTS (SHOPFLOOR FIRST-PIECE APPROVAL)</div>
-    <div style="border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 12px; font-size: 11px; background: #f8fafc; margin-bottom: 12px;">
-      <div style="font-weight: bold; color: #0f172a; margin-bottom: 3px;">Mandatory Dimensions &amp; Thread Gauge Verifications:</div>
-      <div style="color: #334155; line-height: 1.4;">${escapeHtml(recipe.qc_critical_dimensions || 'All critical dimensions per drawing revision. Verify threads with calibrated Go/No-Go plug and ring gauges.')}</div>
-    </div>
-
-    <!-- Signoffs -->
-    <table class="signoff-table">
-      <tr>
-        <td>
-          <div style="font-weight: bold; color: #475569;">Tool Room Setter Approval:</div>
-          <div style="margin-top: 18px; font-weight: bold; color: #0f172a;">${escapeHtml(recipe.approved_by_setter || 'Tool Room Master Setter')}</div>
-        </td>
-        <td>
-          <div style="font-weight: bold; color: #475569;">Machine Operator / Machinist:</div>
-          <div style="margin-top: 18px; color: #94a3b8;">Signature: _______________________</div>
-        </td>
-        <td>
-          <div style="font-weight: bold; color: #475569;">Quality Inspector First-Piece Signoff:</div>
-          <div style="margin-top: 18px; color: #94a3b8;">Signature: _______________________</div>
-        </td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>
+    .setup-sec-head {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #0f4f42;
+      margin: 10px 0 4px;
+    }
   `;
+
+  const bodyHtml = `
+    <div class="doc-sheet">
+      ${printKit.renderMasthead(comp, {
+        kicker: 'REPEAT ORDER MASTER',
+        title: 'MACHINE SETUP RECIPE',
+        subtitle: `${recipe.recipe_code} · ${catLabel}`
+      })}
+
+      <div class="doc-meta-grid">
+        <div class="doc-card doc-card--tinted">
+          <div class="doc-card-label">Component &amp; Raw Material Spec</div>
+          <table class="doc-kv-table">
+            ${printKit.renderKvRows([
+              ['Recipe Code', recipe.recipe_code, true],
+              ['Component', `${recipe.item_code || ''} - ${recipe.item_name || ''}`, true],
+              ['Drawing Rev #', recipe.drg_no || '-'],
+              ['Material Grade', recipe.raw_material_grade || '-'],
+              ['Bar Profile & Size', barSpec]
+            ])}
+          </table>
+        </div>
+        <div class="doc-card">
+          <div class="doc-card-label">Machine &amp; Controller Parameters</div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <table class="doc-kv-table" style="flex:1;">
+              ${printKit.renderKvRows([
+                ['Machine ID / Model', recipe.mach_name || '-', true],
+                ['CNC Controller', recipe.controller_type || '-'],
+                ['CNC Program #', recipe.cnc_program_no || '-', true],
+                ['Collet / Holding', recipe.collet_spec || '-'],
+                ['Coolant / Kerf', `${coolantLabel}${recipe.parting_blade_width_mm != null ? ` · Kerf ${recipe.parting_blade_width_mm} mm` : ''}`],
+                ['Bar Stopper', recipe.bar_feeder_stop_mm != null ? `${recipe.bar_feeder_stop_mm} mm` : ''],
+                ['Traub Cam / Gear', recipe.machine_category === 'TRAUB_AUTOMAT' ? `${recipe.traub_cam_profile || '-'} (${recipe.traub_gear_ratio || '-'})` : '']
+              ])}
+            </table>
+            <img src="${qrDataUrl}" alt="Recipe QR" style="width:76px;height:76px;border:1px solid #cbd5e1;border-radius:4px;padding:2px;background:#fff;">
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-bench-bar doc-avoid-break">
+        <span style="font-weight:800;font-size:10px;color:#0f4f42;text-transform:uppercase;">Production Benchmark (90% OEE)</span>
+        <span style="font-family:Consolas,monospace;font-size:10.5px;font-weight:800;color:#166534;">
+          Cycle: ${escapeHtml(recipe.cycle_time_seconds)}s · Gross: ${metrics.grossPerHour} pcs/hr · Shift (8h): ${metrics.shiftTarget.toLocaleString()} pcs · Daily (24h): ${metrics.dailyTarget.toLocaleString()} pcs
+        </span>
+      </div>
+
+      ${drawingSectionHtml}
+
+      <div class="setup-sec-head">Tooling Station &amp; Insert Specifications Layout</div>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width:10%;text-align:center;">Station</th>
+            <th style="width:20%;">Operation Description</th>
+            <th style="width:18%;">Tool Holder / Bar</th>
+            <th style="width:20%;">Insert / Tool Spec</th>
+            <th style="width:16%;">Carbide Grade</th>
+            <th style="width:16%;">Cutting Notes</th>
+          </tr>
+        </thead>
+        <tbody>${stationRows}</tbody>
+      </table>
+
+      <div class="doc-card doc-card--tinted doc-avoid-break" style="margin-top:8px;">
+        <div class="doc-card-label">Quality &amp; Critical Metrology Checkpoints (First-Piece Approval)</div>
+        <div style="font-size:10px;color:#334155;">
+          ${escapeHtml(recipe.qc_critical_dimensions || 'All critical dimensions per drawing revision. Verify threads with calibrated Go/No-Go plug and ring gauges.')}
+        </div>
+      </div>
+
+      ${printKit.renderSignatures(comp, {
+        leftLabel: `Tool Room Setter Approval (${recipe.approved_by_setter || 'Master Setter'})`,
+        middleLabel: 'Machine Operator / Machinist',
+        rightLabel: 'QA Inspector First-Piece Signoff',
+        footerNote: `Setup Recipe ${recipe.recipe_code} — Repeat Order Standard`
+      })}
+    </div>
+  `;
+
+  return printKit.wrapStandaloneHtml({
+    title: `Machine Setup Recipe Sheet - ${recipe.recipe_code}`,
+    bodyHtml,
+    size: 'A4',
+    orientation: 'portrait',
+    margin: '10mm 11mm',
+    extraCss
+  });
 }
 
 module.exports = {

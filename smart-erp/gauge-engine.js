@@ -5,6 +5,7 @@
  */
 
 const { generateQrCodeSvg } = require('./barcode-engine');
+const printKit = require('./print-kit');
 
 function escapeHtml(text) {
   return String(text || '').replace(/[&<>"']/g, (m) => ({
@@ -468,7 +469,7 @@ async function deleteGauge(pool, { factoryId, gaugeId }) {
  * Standard gauge label for affixing to gauge handle or wooden protective box.
  */
 async function generateGaugeStickerHtml(gauge, company = {}) {
-  const companyName = company.name || 'BHARANI BRASS INDUSTRIES';
+  const companyName = company.name || 'Tamba ERP Operating Unit';
   const controlNo = gauge.gauge_control_no || 'TG-M16-004';
   const size = gauge.thread_size || 'M16 x 1.5';
   const fit = gauge.class_of_fit ? `(${gauge.class_of_fit})` : '';
@@ -478,7 +479,6 @@ async function generateGaugeStickerHtml(gauge, company = {}) {
   const loc = gauge.current_location || 'Tool Crib';
   const wear = calculateWearLife(gauge.accumulated_cycles, gauge.rated_wear_life_cycles);
 
-  // QR Code contains verification info
   const qrData = JSON.stringify({
     ctrl: controlNo,
     size: `${size} ${fit}`,
@@ -487,282 +487,153 @@ async function generateGaugeStickerHtml(gauge, company = {}) {
   });
   const qrSvg = await generateQrCodeSvg(qrData, { width: 70, margin: 0 });
 
-  return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<title>Gauge Thermal Sticker - ${escapeHtml(controlNo)}</title>
-<style>
-  @page {
-    size: 50mm 25mm;
-    margin: 0;
-  }
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-  }
-  body {
-    width: 50mm;
-    height: 25mm;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    background: #fff;
-    color: #000;
-    padding: 1.5mm 2mm;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .header {
-    border-bottom: 1px solid #000;
-    padding-bottom: 0.5mm;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .comp-name {
-    font-size: 6pt;
-    font-weight: 800;
-    letter-spacing: 0.2px;
-    text-transform: uppercase;
-  }
-  .badge-status {
-    font-size: 5.5pt;
-    font-weight: 800;
-    border: 1px solid #000;
-    padding: 0 1.5px;
-    text-transform: uppercase;
-  }
-  .main-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 0.5mm;
-    gap: 1.5mm;
-  }
-  .info-col {
-    flex: 1;
-    min-width: 0;
-  }
-  .control-no {
-    font-size: 9pt;
-    font-weight: 900;
-    letter-spacing: 0.5px;
-    line-height: 1.1;
-  }
-  .spec-text {
-    font-size: 6.5pt;
-    font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .dates-row {
-    font-size: 5.5pt;
-    font-weight: 600;
-    margin-top: 0.5mm;
-    line-height: 1.2;
-  }
-  .qr-col {
-    width: 17mm;
-    height: 17mm;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .qr-col svg {
-    width: 100%;
-    height: 100%;
-  }
-  .footer-row {
-    border-top: 0.5px dashed #000;
-    padding-top: 0.4mm;
-    display: flex;
-    justify-content: space-between;
-    font-size: 5pt;
-    font-weight: 600;
-  }
-</style>
-</head>
-<body>
-  <div class="header">
-    <span class="comp-name">${escapeHtml(companyName)}</span>
-    <span class="badge-status">${escapeHtml(gauge.gauge_status || 'ACTIVE')}</span>
-  </div>
+  const extraCss = `
+    .gauge-sticker-card {
+      width: 50mm;
+      height: 25mm;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #fff;
+      color: #000;
+      padding: 1.5mm 2mm;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 0.3mm solid #cbd5e1;
+      box-sizing: border-box;
+    }
+    @media print { .gauge-sticker-card { border: none; } }
+    .gs-header { border-bottom: 1px solid #000; padding-bottom: 0.5mm; display: flex; justify-content: space-between; align-items: center; }
+    .gs-comp { font-size: 5.5pt; font-weight: 800; letter-spacing: 0.2px; text-transform: uppercase; max-width: 34mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gs-badge { font-size: 5pt; font-weight: 800; border: 1px solid #000; padding: 0 1.5px; text-transform: uppercase; }
+    .gs-main { display: flex; align-items: center; justify-content: space-between; margin-top: 0.5mm; gap: 1.5mm; }
+    .gs-info { flex: 1; min-width: 0; }
+    .gs-ctrl { font-size: 9pt; font-weight: 900; letter-spacing: 0.4px; line-height: 1.1; }
+    .gs-spec { font-size: 6.2pt; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gs-dates { font-size: 5.5pt; font-weight: 600; margin-top: 0.5mm; line-height: 1.2; }
+    .gs-qr { width: 16mm; height: 16mm; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .gs-qr svg { width: 100%; height: 100%; }
+    .gs-foot { border-top: 0.5px dashed #000; padding-top: 0.4mm; display: flex; justify-content: space-between; font-size: 5pt; font-weight: 600; }
+  `;
 
-  <div class="main-row">
-    <div class="info-col">
-      <div class="control-no">${escapeHtml(controlNo)}</div>
-      <div class="spec-text">${escapeHtml(size)} ${escapeHtml(fit)} [${escapeHtml(typeLabel)}]</div>
-      <div class="dates-row">
-        <div><strong>CAL:</strong> ${escapeHtml(lastCal)}</div>
-        <div><strong>DUE:</strong> <span style="text-decoration: underline;">${escapeHtml(nextDue)}</span></div>
+  const bodyHtml = `
+    <div class="gauge-sticker-card">
+      <div class="gs-header">
+        <span class="gs-comp">${escapeHtml(companyName)}</span>
+        <span class="gs-badge">${escapeHtml(gauge.gauge_status || 'ACTIVE')}</span>
+      </div>
+      <div class="gs-main">
+        <div class="gs-info">
+          <div class="gs-ctrl">${escapeHtml(controlNo)}</div>
+          <div class="gs-spec">${escapeHtml(size)} ${escapeHtml(fit)} [${escapeHtml(typeLabel)}]</div>
+          <div class="gs-dates">
+            <div><strong>CAL:</strong> ${escapeHtml(lastCal)}</div>
+            <div><strong>DUE:</strong> <span style="text-decoration:underline;">${escapeHtml(nextDue)}</span></div>
+          </div>
+        </div>
+        <div class="gs-qr">${qrSvg}</div>
+      </div>
+      <div class="gs-foot">
+        <span>LOC: ${escapeHtml(loc)}</span>
+        <span>LIFE: ${escapeHtml(wear.usedPct)}% (${escapeHtml(wear.accumulatedCycles)}/${escapeHtml(wear.ratedCycles)})</span>
       </div>
     </div>
-    <div class="qr-col">
-      ${qrSvg}
-    </div>
-  </div>
+  `;
 
-  <div class="footer-row">
-    <span>LOC: ${escapeHtml(loc)}</span>
-    <span>LIFE: ${escapeHtml(wear.usedPct)}% (${escapeHtml(wear.accumulatedCycles)}/${escapeHtml(wear.ratedCycles)})</span>
-  </div>
-</body>
-</html>`;
+  return printKit.wrapStandaloneHtml({
+    title: `Gauge Thermal Sticker - ${controlNo}`,
+    bodyHtml,
+    size: '50mm 25mm',
+    margin: '0',
+    isThermal: true,
+    extraCss
+  });
 }
 
 /**
- * Generates Master Gauge Calibration Schedule & Wear Life Report (A4 Printable)
+ * Generates Master Gauge Calibration Schedule & Wear Life Report (A4 Landscape Printable)
  * ISO 9001 / IATF 16949 / Metrology Audit Compliance
  */
 function generateMasterGaugeScheduleHtml(gauges = [], company = {}) {
-  const companyName = company.name || 'BHARANI BRASS INDUSTRIES';
-  const printDate = new Date().toLocaleDateString('en-GB');
+  const companyName = company.name || 'Tamba ERP Operating Unit';
+  const printDate = printKit.fmtDate(new Date().toISOString().slice(0, 10));
 
   const rowsHtml = gauges.map((g, idx) => {
     const wear = g.wear || calculateWearLife(g.accumulated_cycles, g.rated_wear_life_cycles);
     const calib = g.calib || calculateCalibrationDue(g.last_calib_date, g.calib_interval_months);
-    const statusBg = calib.calibStatus === 'OVERDUE' ? '#fee2e2' : (calib.calibStatus === 'DUE_SOON' ? '#fef3c7' : '#ecfdf5');
-    const statusColor = calib.color;
+    const statusBg = calib.calibStatus === 'OVERDUE' ? '#fee2e2' : (calib.calibStatus === 'DUE_SOON' ? '#fef3c7' : '#dcfce7');
+    const statusColor = calib.color || '#166534';
 
     return `<tr>
-      <td style="text-align: center;">${idx + 1}</td>
-      <td style="font-weight: bold; font-family: monospace;">${escapeHtml(g.gauge_control_no)}</td>
-      <td><strong>${escapeHtml(g.thread_size)}</strong> <span style="font-size: 8pt; color: #64748b;">${escapeHtml(g.class_of_fit || '')}</span></td>
+      <td class="doc-num" style="text-align:center;">${idx + 1}</td>
+      <td style="font-weight:700;font-family:Consolas,monospace;">${escapeHtml(g.gauge_control_no)}</td>
+      <td><strong>${escapeHtml(g.thread_size)}</strong> <span style="font-size:8px;color:#64748b;">${escapeHtml(g.class_of_fit || '')}</span></td>
       <td>${escapeHtml((g.gauge_type || '').replace('THREAD_', ''))}</td>
       <td>${escapeHtml(g.thread_standard)}</td>
-      <td style="text-align: right; font-family: monospace;">${g.pitch_dia_go_nominal ? Number(g.pitch_dia_go_nominal).toFixed(3) : '-'}</td>
-      <td style="text-align: right; font-family: monospace;">${g.pitch_dia_nogo_nominal ? Number(g.pitch_dia_nogo_nominal).toFixed(3) : '-'}</td>
+      <td class="doc-num">${g.pitch_dia_go_nominal ? Number(g.pitch_dia_go_nominal).toFixed(3) : '-'}</td>
+      <td class="doc-num">${g.pitch_dia_nogo_nominal ? Number(g.pitch_dia_nogo_nominal).toFixed(3) : '-'}</td>
       <td>${escapeHtml(g.current_location || '-')}</td>
-      <td style="text-align: center;">${g.last_calib_date ? String(g.last_calib_date).slice(0, 10) : '-'}</td>
-      <td style="text-align: center; font-weight: bold; background: ${statusBg}; color: ${statusColor};">${g.next_calib_due_date ? String(g.next_calib_due_date).slice(0, 10) : '-'}</td>
-      <td style="text-align: right;">
+      <td style="text-align:center;">${g.last_calib_date ? String(g.last_calib_date).slice(0, 10) : '-'}</td>
+      <td style="text-align:center;font-weight:700;background:${statusBg};color:${statusColor};">${g.next_calib_due_date ? String(g.next_calib_due_date).slice(0, 10) : '-'}</td>
+      <td class="doc-num">
         <strong>${wear.accumulatedCycles}</strong> / ${wear.ratedCycles}
-        <div style="font-size: 7.5pt; color: ${wear.color}; font-weight: bold;">${wear.usedPct}% Used</div>
+        <div style="font-size:8px;color:${wear.color};font-weight:700;">${wear.usedPct}% Used</div>
       </td>
-      <td style="text-align: center; font-size: 8pt; font-weight: bold;">
-        <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; background: ${statusBg}; color: ${statusColor};">
+      <td style="text-align:center;">
+        <span style="display:inline-block;padding:1px 6px;border-radius:999px;font-size:8.5px;font-weight:700;background:${statusBg};color:${statusColor};">
           ${escapeHtml(g.gauge_status)}
         </span>
       </td>
     </tr>`;
   }).join('');
 
-  return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<title>Master Thread Gauge Calibration Register - ${escapeHtml(companyName)}</title>
-<style>
-  @page {
-    size: A4 landscape;
-    margin: 12mm 10mm;
-  }
-  * { box-sizing: border-box; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    color: #0f172a;
-    font-size: 9pt;
-    line-height: 1.3;
-    padding: 10px;
-  }
-  .doc-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    border-bottom: 2px solid #0f172a;
-    padding-bottom: 8px;
-    margin-bottom: 12px;
-  }
-  .doc-title {
-    font-size: 14pt;
-    font-weight: 800;
-    text-transform: uppercase;
-    color: #047857;
-  }
-  .doc-meta {
-    text-align: right;
-    font-size: 8.5pt;
-    color: #475569;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 8px;
-  }
-  th, td {
-    border: 1px solid #cbd5e1;
-    padding: 5px 6px;
-    font-size: 8.5pt;
-  }
-  th {
-    background: #f1f5f9;
-    font-weight: 700;
-    color: #1e293b;
-    text-align: left;
-  }
-  .sign-grid {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 30px;
-    padding-top: 15px;
-  }
-  .sign-box {
-    width: 28%;
-    border-top: 1px solid #000;
-    text-align: center;
-    font-size: 8.5pt;
-    padding-top: 4px;
-    font-weight: 600;
-  }
-</style>
-</head>
-<body>
-  <div class="doc-header">
-    <div>
-      <div class="doc-title">Master Thread Gauge Calibration & Wear Life Register</div>
-      <div style="font-size: 11pt; font-weight: bold; margin-top: 2px;">${escapeHtml(companyName)}</div>
-      <div style="font-size: 8pt; color: #64748b;">Quality Assurance & Precision Metrology Department • Jamnagar Plant</div>
-    </div>
-    <div class="doc-meta">
-      <div><strong>ISO 9001:2015 / IATF 16949</strong> Control Doc</div>
-      <div><strong>Report Date:</strong> ${printDate}</div>
-      <div><strong>Total Gauges:</strong> ${gauges.length} registered</div>
-    </div>
-  </div>
+  const bodyHtml = `
+    <!-- Master Thread Gauge Calibration & Wear Life Register -->
+    <div class="doc-sheet">
+      ${printKit.renderMasthead(company, {
+        kicker: 'ISO 9001:2015 / IATF 16949 METROLOGY AUDIT',
+        title: 'Master Thread Gauge Calibration & Wear Life Register',
+        subtitle: `${gauges.length} Gauges · As on ${printDate}`
+      })}
 
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 25px; text-align: center;">#</th>
-        <th>Gauge Ctrl #</th>
-        <th>Thread Size & Fit</th>
-        <th>Type</th>
-        <th>Standard</th>
-        <th style="text-align: right;">Go Nominal</th>
-        <th style="text-align: right;">NoGo Nominal</th>
-        <th>Location / Machine</th>
-        <th style="text-align: center;">Last Calib</th>
-        <th style="text-align: center;">Next Due</th>
-        <th style="text-align: right;">Checks / Life</th>
-        <th style="text-align: center;">Status</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rowsHtml || '<tr><td colspan="12" style="text-align: center; padding: 20px;">No gauges found.</td></tr>'}
-    </tbody>
-  </table>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width:28px;text-align:center;">#</th>
+            <th>Gauge Ctrl #</th>
+            <th>Thread Size &amp; Fit</th>
+            <th>Type</th>
+            <th>Standard</th>
+            <th class="doc-num">Go Nominal</th>
+            <th class="doc-num">NoGo Nominal</th>
+            <th>Location / Machine</th>
+            <th style="text-align:center;">Last Calib</th>
+            <th style="text-align:center;">Next Due</th>
+            <th class="doc-num">Checks / Life</th>
+            <th style="text-align:center;">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml || '<tr><td colspan="12" style="text-align:center;padding:16px;color:#64748b;">No gauges registered.</td></tr>'}
+        </tbody>
+      </table>
 
-  <div class="sign-grid">
-    <div class="sign-box">Prepared By (Tool Crib In-Charge)</div>
-    <div class="sign-box">Verified By (QA Metrologist)</div>
-    <div class="sign-box">Approved By (Quality Head / Works Manager)</div>
-  </div>
-</body>
-</html>`;
+      ${printKit.renderSignatures(company, {
+        leftLabel: 'Prepared By (Tool Crib In-Charge)',
+        middleLabel: 'Verified By (QA Metrologist)',
+        rightLabel: 'Quality Head / Works Manager',
+        footerNote: `Master Thread Gauge Register — ${companyName}`
+      })}
+    </div>
+  `;
+
+  return printKit.wrapStandaloneHtml({
+    title: `Master Thread Gauge Calibration Register - ${companyName}`,
+    bodyHtml,
+    size: 'A4',
+    orientation: 'landscape',
+    margin: '9mm 10mm'
+  });
 }
 
 module.exports = {

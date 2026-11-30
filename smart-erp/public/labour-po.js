@@ -505,118 +505,80 @@
       alert("No data to Print...");
       return;
     }
-    const comp = await apiGet("/api/print-head");
-    if (comp.error) {
-      alert(comp.error);
+    const rawComp = await apiGet("/api/print-head");
+    if (rawComp.error) {
+      alert(rawComp.error);
       return;
     }
 
-    const headLines = (comp.head || "").split(/\r\n|\n|\r/).filter(Boolean);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
-
+    const PK = window.PrintKit;
+    const comp = PK.companyContext(rawComp);
     const html = `
-      <div style="font-family:'Segoe UI', Tahoma, Arial, sans-serif; font-size:11px; color:#000; padding:6px;">
-        <div style="text-align:center; border:2px solid #000; border-bottom:none; padding:8px; background:#fafafa;">
-          <div style="font-size:16px; font-weight:bold; text-transform:uppercase;">LABOUR WORK ORDER (INWARDS)</div>
-          <div style="font-size:10px; font-style:italic;">(Job Work Order / Customer Purchase Order)</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Job Work Order", title: "LABOUR WORK ORDER (INWARDS)", subtitle: currentNote.poNo, copyLabel: "WORK ORDER COPY" })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("Customer Details", {
+            name: currentNote.custName || "-",
+            address: currentNote.custAddr || "",
+            phone: currentNote.custContact || ""
+          })}
+          ${PK.metaCard("Work Order Reference", [
+            ["Work Order No.", currentNote.poNo, true],
+            ["Work Order Date", PK.fmtDate(currentNote.poDate)],
+            ["Valid Period", `${PK.fmtDate(currentNote.validFrom)} to ${PK.fmtDate(currentNote.validTo)}`],
+            ["PO Type", currentNote.isOpenPo ? "Open PO" : (currentNote.isSchPo ? "Scheduled PO" : "Regular PO")],
+            ["Payment Terms", currentNote.payTerm || ""]
+          ])}
         </div>
-
-        <table style="width:100%; border-collapse:collapse; border:2px solid #000; font-size:11px;">
-          <tr>
-            <td style="width:50%; border-right:1px solid #000; padding:6px; vertical-align:top;">
-              <div style="font-size:13px; font-weight:bold; color:#000080;">${escapeHtml(compName)}</div>
-              <div style="margin-top:3px; line-height:1.3;">${compAddr}</div>
-              <div style="margin-top:6px; font-size:10px;">
-                <b>GSTIN:</b> ${escapeHtml(comp.gstin || "29AABCB1234F1Z5")}&nbsp;&nbsp;
-                ${comp.pan ? `<b>PAN:</b> ${escapeHtml(comp.pan)}` : ""}
-              </div>
-            </td>
-            <td style="width:50%; padding:6px; vertical-align:top;">
-              <table style="width:100%; border-collapse:collapse; font-size:11px;">
-                <tr><td style="font-weight:bold; padding:2px; width:45%;">Work Order No:</td><td style="padding:2px;"><b>${escapeHtml(currentNote.poNo)}</b></td></tr>
-                <tr><td style="font-weight:bold; padding:2px;">Work Order Date:</td><td style="padding:2px;">${escapeHtml(currentNote.poDate || "-")}</td></tr>
-                <tr><td style="font-weight:bold; padding:2px;">Valid Period:</td><td style="padding:2px;">${escapeHtml(currentNote.validFrom || "-")} to ${escapeHtml(currentNote.validTo || "-")}</td></tr>
-                <tr><td style="font-weight:bold; padding:2px;">PO Type:</td><td style="padding:2px;">${currentNote.isOpenPo ? "Open PO" : (currentNote.isSchPo ? "Scheduled PO" : "Regular PO")}</td></tr>
-                <tr><td style="font-weight:bold; padding:2px;">Payment Terms:</td><td style="padding:2px;">${escapeHtml(currentNote.payTerm || "-")}</td></tr>
-              </table>
-            </td>
-          </tr>
-          <tr style="border-top:1px solid #000;">
-            <td colspan="2" style="padding:6px; vertical-align:top;">
-              <div style="font-weight:bold; text-decoration:underline; margin-bottom:2px;">Customer Details:</div>
-              <div style="font-weight:bold; font-size:12px;">${escapeHtml(currentNote.custName)}</div>
-              <div style="white-space:pre-wrap; line-height:1.3;">${escapeHtml(currentNote.custAddr)}</div>
-              ${currentNote.custContact ? `<div><b>Contact:</b> ${escapeHtml(currentNote.custContact)}</div>` : ""}
-            </td>
-          </tr>
-        </table>
-
-        <table style="width:100%; border-collapse:collapse; border:2px solid #000; border-top:none; font-size:11px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background:#e8e8e8; border-bottom:1px solid #000;">
-              <th style="width:35px; border-right:1px solid #000; padding:4px; text-align:center;">Sl.</th>
-              <th style="width:130px; border-right:1px solid #000; padding:4px; text-align:left;">Part No.</th>
-              <th style="border-right:1px solid #000; padding:4px; text-align:left;">Item / Component Name</th>
-              <th style="width:50px; border-right:1px solid #000; padding:4px; text-align:center;">UOM</th>
-              <th style="width:65px; border-right:1px solid #000; padding:4px; text-align:right;">Qty</th>
-              <th style="width:75px; border-right:1px solid #000; padding:4px; text-align:right;">Rate (Rs)</th>
-              <th style="width:55px; border-right:1px solid #000; padding:4px; text-align:right;">Disc %</th>
-              <th style="width:90px; padding:4px; text-align:right;">Amount (Rs)</th>
+            <tr>
+              <th class="doc-center" style="width:32px;">Sl</th>
+              <th>Part No. / Component Name</th>
+              <th class="doc-center" style="width:48px;">UOM</th>
+              <th class="doc-num" style="width:66px;">Qty</th>
+              <th class="doc-num" style="width:74px;">Rate (Rs.)</th>
+              <th class="doc-num" style="width:54px;">Disc %</th>
+              <th class="doc-num" style="width:88px;">Amount (Rs.)</th>
             </tr>
           </thead>
           <tbody>
             ${lines.map((l, i) => `
-              <tr style="border-bottom:1px dotted #ccc;">
-                <td style="border-right:1px solid #000; padding:4px; text-align:center;">${i + 1}</td>
-                <td style="border-right:1px solid #000; padding:4px;"><b>${escapeHtml(l.code || "")}</b></td>
-                <td style="border-right:1px solid #000; padding:4px;">${escapeHtml(l.name || "")}</td>
-                <td style="border-right:1px solid #000; padding:4px; text-align:center;">${escapeHtml(l.uom || "")}</td>
-                <td style="border-right:1px solid #000; padding:4px; text-align:right;">${fmt2(l.qty)}</td>
-                <td style="border-right:1px solid #000; padding:4px; text-align:right;">${fmt2(l.rate)}</td>
-                <td style="border-right:1px solid #000; padding:4px; text-align:right;">${fmt2(l.discount)}</td>
-                <td style="padding:4px; text-align:right; font-weight:bold;">${fmt2(l.amount)}</td>
+              <tr>
+                <td class="doc-center">${i + 1}</td>
+                <td><div class="doc-item-code">${PK.esc(l.code || "")}</div><div class="doc-item-desc">${PK.esc(l.name || "")}</div></td>
+                <td class="doc-center">${PK.esc(l.uom || "")}</td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+                <td class="doc-num">${PK.fmtNum(l.rate, 2)}</td>
+                <td class="doc-num">${Number(l.discount || 0) ? PK.fmtNum(l.discount, 2) + "%" : "-"}</td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.amount, 2)}</strong></td>
               </tr>
             `).join("")}
-            <tr style="border-top:2px solid #000; background:#f0f0f0; font-weight:bold;">
-              <td colspan="7" style="border-right:1px solid #000; padding:4px; text-align:right;">Total Work Order Value:</td>
-              <td style="padding:4px; text-align:right; color:#000080; font-size:12px;">Rs. ${fmt2(currentNote.purchVal)}</td>
-            </tr>
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="6" class="doc-num">Total Work Order Value</td>
+              <td class="doc-num">${PK.fmtRs(currentNote.purchVal)}</td>
+            </tr>
+          </tfoot>
         </table>
-
-        ${currentNote.remark ? `
-          <div style="border:2px solid #000; border-top:none; padding:6px; font-size:10px;">
-            <b>Remarks:</b> ${escapeHtml(currentNote.remark)}
-          </div>
-        ` : ""}
-
-        <table style="width:100%; border-collapse:collapse; border:2px solid #000; border-top:none; font-size:11px;">
-          <tr>
-            <td style="width:50%; padding:10px; vertical-align:bottom;">
-              <div style="font-size:10px; color:#555;">Customer Seal &amp; Signature</div>
-            </td>
-            <td style="width:50%; padding:10px; text-align:right; vertical-align:bottom;">
-              <div style="font-weight:bold; margin-bottom:30px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight:bold; font-size:10px;">Authorised Signatory</div>
-            </td>
-          </tr>
-        </table>
+        <div class="doc-words-bar">
+          <strong>Work Order Value in Words</strong>
+          ${PK.esc(PK.wordsINR(currentNote.purchVal))}
+        </div>
+        ${currentNote.remark ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(currentNote.remark)}</div></div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Customer Seal & Signature", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`Print Preview - Labour Work Order (${currentNote.poNo})`, html);
-    } else {
-      let root = document.getElementById("print-root");
-      if (!root) {
-        root = document.createElement("div");
-        root.id = "print-root";
-        document.body.appendChild(root);
-      }
-      root.innerHTML = html;
-      window.print();
-    }
+    window.openPrintPreview({
+      title: `Labour Work Order - ${currentNote.poNo}`,
+      html,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "WORK ORDER COPY"
+    });
   });
 
   dom.btnX.addEventListener("click", () => window.closeLabourPO());

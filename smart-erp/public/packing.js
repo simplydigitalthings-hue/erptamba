@@ -748,7 +748,12 @@
               alert("Please save the consignment first before printing individual labels.");
               return;
             }
-            window.open(`/api/print?type=carton_label&id=${consignment.packing_id}&box=${c.carton_no}`, "_blank");
+            const url = `/api/print?type=carton_label&id=${consignment.packing_id}&box=${c.carton_no}`;
+            if (typeof window.openServerPrintPreview === "function") {
+              window.openServerPrintPreview(url, { title: `Carton Label #${c.carton_no}`, size: "thermal", orientation: "portrait" });
+            } else {
+              window.open(url, "_blank");
+            }
           });
         }
       });
@@ -891,11 +896,21 @@
     // Print Handlers
     function printMasterList() {
       if (!isSaved) return;
-      window.open(`/api/print?type=packing_list&id=${consignment.packing_id}`, "_blank");
+      const url = `/api/print?type=packing_list&id=${consignment.packing_id}`;
+      if (typeof window.openServerPrintPreview === "function") {
+        window.openServerPrintPreview(url, { title: "Master Packing List", size: "a4", orientation: "portrait" });
+      } else {
+        window.open(url, "_blank");
+      }
     }
 
     function printAllLabels() {
       if (!isSaved) return;
+      if (cartons.length === 1 && typeof window.openServerPrintPreview === "function") {
+        const url = `/api/print?type=carton_label&id=${consignment.packing_id}&box=${cartons[0].carton_no}`;
+        window.openServerPrintPreview(url, { title: `Carton Label #${cartons[0].carton_no}`, size: "thermal", orientation: "portrait" });
+        return;
+      }
       cartons.forEach((c) => {
         window.open(`/api/print?type=carton_label&id=${consignment.packing_id}&box=${c.carton_no}`, "_blank");
       });

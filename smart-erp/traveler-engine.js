@@ -5,6 +5,7 @@
  */
 
 const { generateCode128Svg, generateQrCodeSvg } = require('./barcode-engine');
+const printKit = require('./print-kit');
 
 function escapeHtml(text) {
   return String(text || '').replace(/[&<>"']/g, (m) => ({
@@ -534,9 +535,20 @@ async function updateStageProgress(pool, {
  * Generate Printable Industrial A4/A5 Route Card Traveler HTML
  */
 async function renderTravelerPrintHtml({ traveler, companyInfo = {}, origin = '', drawing = null }) {
-  const compName = companyInfo.print_head || 'BHARANI BRASS INDUSTRIES';
-  const compAddr = companyInfo.print_short_addr || 'Factory & Works, Jamnagar, Gujarat';
-  const gst = companyInfo.gstin || '24AABCB1234F1Z5';
+  const parsedHead = companyInfo.name
+    ? companyInfo
+    : {
+        name: companyInfo.print_head ? printKit.parsePrintHead(companyInfo.print_head).name : 'Tamba ERP Operating Unit',
+        addressLines: companyInfo.print_short_addr
+          ? printKit.parsePrintHead(companyInfo.print_short_addr).addressLines
+          : [],
+        gstin: companyInfo.gstin || '',
+        phone: companyInfo.phone || '',
+        email: companyInfo.email || '',
+        logoData: companyInfo.logoData || '',
+        stateName: companyInfo.stateName || '',
+        stateCode: companyInfo.stateCode || ''
+      };
 
   let drawingPrintHtml = '';
   if (drawing && drawing.file_data && String(drawing.mime_type || '').startsWith('image/')) {
@@ -545,28 +557,25 @@ async function renderTravelerPrintHtml({ traveler, companyInfo = {}, origin = ''
       ? ` (Linked from Recipe ${traveler.drawing_recipe_code})`
       : '';
     drawingPrintHtml = `
-      <div style="border: 1px solid #c2dbd7; border-radius: 4px; padding: 8px; margin-bottom: 12px; background: #fff; text-align: center;">
-        <div style="font-size: 10px; font-weight: 700; color: #134e48; text-transform: uppercase; margin-bottom: 6px; text-align: left;">
+      <div class="doc-card doc-avoid-break" style="text-align:center;margin-bottom:10px;">
+        <div class="doc-card-label" style="text-align:left;">
           Engineering Drawing Reference: ${escapeHtml(drawing.file_name || '')}${escapeHtml(srcNote)}
         </div>
-        <img src="${imgSrc}" alt="Part Drawing" style="max-width: 100%; max-height: 240px; object-fit: contain; display: block; margin: 0 auto;">
+        <img src="${imgSrc}" alt="Part Drawing" style="max-width:100%;max-height:220px;object-fit:contain;display:block;margin:6px auto 0;">
       </div>
     `;
   } else if (traveler.drawing_file_name) {
     const srcNote = traveler.drawing_source === 'RECIPE' && traveler.drawing_recipe_code
-      ? ` — Linked from Recipe ${traveler.drawing_recipe_code}`
+      ? ` - Linked from Recipe ${traveler.drawing_recipe_code}`
       : '';
     drawingPrintHtml = `
-      <div style="border: 1px solid #c2dbd7; border-radius: 4px; padding: 6px 10px; margin-bottom: 10px; background: #fafcfb; font-size: 10.5px;">
+      <div class="doc-card doc-card--tinted" style="margin-bottom:10px;font-size:10px;">
         <strong>Attached Engineering Drawing:</strong> ${escapeHtml(traveler.drawing_file_name)} (${escapeHtml(traveler.drawing_mime_type || 'PDF')})${escapeHtml(srcNote)}
       </div>
     `;
   }
 
-  // Generate 1D Code 128 SVG
-  const code128 = generateCode128Svg(traveler.traveler_no, { height: 38, moduleWidth: 1.5, fontSize: 10 });
-
-  // Generate QR Code SVG encoding digital traveler passport
+  const code128 = generateCode128Svg(traveler.traveler_no, { height: 34, moduleWidth: 1.4, fontSize: 9 });
   const qrPayload = JSON.stringify({
     travelerNo: traveler.traveler_no,
     woNo: traveler.dc_no,
@@ -576,211 +585,161 @@ async function renderTravelerPrintHtml({ traveler, companyInfo = {}, origin = ''
     qty: traveler.planned_qty,
     url: `${origin}/traveler?no=${encodeURIComponent(traveler.traveler_no)}`
   });
-
-  const qrSvg = await generateQrCodeSvg(qrPayload, { width: 110, margin: 1 });
+  const qrSvg = await generateQrCodeSvg(qrPayload, { width: 86, margin: 1 });
 
   const stagesHtml = (traveler.stages || []).map((s) => {
     const isPassed = s.stage_status === 'PASSED';
     const isRunning = s.stage_status === 'RUNNING';
-    const badgeBg = isPassed ? '#e6f4ea' : isRunning ? '#feefe3' : '#f1f3f4';
-    const badgeColor = isPassed ? '#137333' : isRunning ? '#b06000' : '#5f6368';
-    const statusText = isPassed ? '✔ PASSED' : isRunning ? '⚡ IN PROGRESS' : 'PENDING';
-
+    const badgeClass = isPassed ? 'trav-st--pass' : isRunning ? 'trav-st--run' : 'trav-st--pend';
+    const statusText = isPassed ? 'PASSED' : isRunning ? 'IN PROGRESS' : 'PENDING';
     return `
       <tr>
-        <td style="text-align: center; font-weight: bold; width: 32px;">${s.seq_no}</td>
+        <td class="doc-num" style="text-align:center;font-weight:700;">${s.seq_no}</td>
         <td>
-          <div style="font-weight: 600; font-size: 11px;">${escapeHtml(s.stage_name)}</div>
-          <div style="font-size: 10px; color: #555;">Station / Machine: <b>${escapeHtml(s.machine_name || '-')}</b></div>
+          <div style="font-weight:700;color:#0f172a;">${escapeHtml(s.stage_name)}</div>
+          <div style="font-size:9px;color:#475569;">Station: <strong>${escapeHtml(s.machine_name || '-')}</strong></div>
         </td>
-        <td style="text-align: center; font-size: 10px;">
-          <span style="display: inline-block; padding: 2px 6px; border-radius: 3px; font-weight: 600; background: ${badgeBg}; color: ${badgeColor};">
-            ${statusText}
-          </span>
+        <td style="text-align:center;"><span class="trav-st ${badgeClass}">${statusText}</span></td>
+        <td class="doc-num">${s.qty_in || '-'}</td>
+        <td class="doc-num" style="font-weight:700;color:#0f4f42;">${s.qty_ok || '-'}</td>
+        <td class="doc-num" style="color:${s.qty_scrap > 0 ? '#b91c1c' : '#64748b'};font-weight:600;">${s.qty_scrap > 0 ? s.qty_scrap : '-'}</td>
+        <td style="font-size:9px;">
+          <div style="font-weight:600;">${escapeHtml(s.operator_name || '-')}</div>
+          <div style="color:#64748b;">${formatDate(s.completed_at || s.started_at)}</div>
         </td>
-        <td style="text-align: right; font-weight: 600; font-size: 11px;">${s.qty_in || '-'}</td>
-        <td style="text-align: right; font-weight: bold; color: #0f5132; font-size: 11px;">${s.qty_ok || '-'}</td>
-        <td style="text-align: right; font-weight: 600; color: #842029; font-size: 11px;">${s.qty_scrap > 0 ? s.qty_scrap : '-'}</td>
-        <td style="font-size: 10px;">
-          <div>${escapeHtml(s.operator_name || '')}</div>
-          <div style="color: #666; font-size: 9px;">${formatDate(s.completed_at || s.started_at)}</div>
-        </td>
-        <td style="font-size: 10px;">
-          <div style="font-weight: 600; color: #003366;">${escapeHtml(s.qc_signoff_by || '')}</div>
-          <div style="font-size: 9px; color: #555;">${escapeHtml(s.qc_notes || '')}</div>
+        <td style="font-size:9px;">
+          <div style="font-weight:700;color:#0f4f42;">${escapeHtml(s.qc_signoff_by || '')}</div>
+          <div style="color:#475569;">${escapeHtml(s.qc_notes || '')}</div>
         </td>
       </tr>
     `;
   }).join('');
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Shop Traveler - ${escapeHtml(traveler.traveler_no)}</title>
-  <style>
-    @page { size: A4 portrait; margin: 8mm; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
-      margin: 0; padding: 12px; color: #1a1a1a; background: #fff; line-height: 1.3;
-      font-size: 11px;
+  const extraCss = `
+    .trav-code-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
     }
-    .traveler-sheet {
-      max-width: 820px; margin: 0 auto; border: 2px solid #1c625a; padding: 14px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    .trav-st {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
     }
-    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; border-bottom: 2px solid #1c625a; padding-bottom: 8px; }
-    .header-table td { vertical-align: top; }
-    .comp-title { font-size: 16px; font-weight: 800; color: #1c625a; text-transform: uppercase; margin: 0; letter-spacing: 0.5px; }
-    .doc-badge {
-      display: inline-block; background: #1c625a; color: #fff; font-weight: bold;
-      padding: 3px 8px; border-radius: 3px; font-size: 11px; text-transform: uppercase;
-      letter-spacing: 0.8px; margin-top: 4px;
+    .trav-st--pass { background: #dcfce7; color: #166534; }
+    .trav-st--run { background: #fef3c7; color: #92400e; }
+    .trav-st--pend { background: #f1f5f9; color: #475569; }
+    .trav-compliance {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-left: 3px solid #0f4f42;
+      border-radius: 4px;
+      padding: 7px 10px;
+      font-size: 9.5px;
+      color: #166534;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
     }
-    .barcode-box { text-align: right; }
-    .pedigree-grid {
-      width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px;
-      background: #fafcfb; border: 1px solid #c2dbd7;
-    }
-    .pedigree-grid th {
-      background: #e8f3f1; color: #134e48; font-weight: 700; padding: 5px 8px;
-      text-align: left; border: 1px solid #c2dbd7; width: 18%; font-size: 10px; text-transform: uppercase;
-    }
-    .pedigree-grid td {
-      padding: 5px 8px; border: 1px solid #c2dbd7; width: 32%; font-weight: 600;
-    }
-    .highlight-heat { color: #800000; font-family: monospace; font-size: 12px; font-weight: bold; }
-    .highlight-batch { color: #004d40; font-family: monospace; font-size: 12px; font-weight: bold; }
-    .table-stages {
-      width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 11px;
-    }
-    .table-stages th {
-      background: #1c625a; color: #fff; padding: 6px 6px; text-align: left;
-      font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; border: 1px solid #144943;
-    }
-    .table-stages td {
-      border: 1px solid #c2dbd7; padding: 6px 6px; vertical-align: middle;
-    }
-    .table-stages tr:nth-child(even) { background: #fdfdfd; }
-    .footer-auth {
-      display: flex; justify-content: space-between; border-top: 1px dashed #777;
-      padding-top: 18px; margin-top: 16px; font-size: 10px; font-weight: 600;
-    }
-    .footer-auth div { text-align: center; width: 22%; border-top: 1px solid #222; padding-top: 4px; }
-    .compliance-banner {
-      background: #e6f4ea; border: 1px solid #34a853; border-radius: 4px; padding: 6px 10px;
-      font-size: 10px; color: #137333; font-weight: 600; margin-top: 10px; display: flex;
-      justify-content: space-between; align-items: center;
-    }
-    @media print {
-      body { padding: 0; background: none; }
-      .traveler-sheet { border: 1.5px solid #000; box-shadow: none; max-width: 100%; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; max-width: 820px; margin-left: auto; margin-right: auto;">
-    <div style="font-size: 12px; color: #555;">
-      Traveler: <b>${escapeHtml(traveler.traveler_no)}</b> &bull; Status: <b>${escapeHtml(traveler.status)}</b>
-    </div>
-    <div>
-      <button onclick="window.print()" style="background: #1c625a; color: #fff; border: none; padding: 6px 16px; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 12px;">🖨️ Print Route Card (A4/A5)</button>
-    </div>
-  </div>
+  `;
 
-  <div class="traveler-sheet">
-    <!-- Header Block -->
-    <table class="header-table">
-      <tr>
-        <td style="width: 58%;">
-          <div class="comp-title">${escapeHtml(compName)}</div>
-          <div style="font-size: 11px; color: #444; margin-top: 2px;">${escapeHtml(compAddr)} &bull; GSTIN: <b>${escapeHtml(gst)}</b></div>
-          <div class="doc-badge">DIGITAL SHOP TRAVELER &bull; ROUTE CARD</div>
-        </td>
-        <td style="width: 22%; text-align: center; vertical-align: middle;">
-          <div style="display: inline-block;">${qrSvg}</div>
-          <div style="font-size: 9px; color: #666; margin-top: 2px;">Scan via Mobile / Gun</div>
-        </td>
-        <td style="width: 20%; text-align: right; vertical-align: top;">
-          <div class="barcode-box">
-            ${code128}
-            <div style="font-size: 10px; font-weight: bold; margin-top: 4px; color: #1c625a;">DATE: ${formatDate(traveler.created_at)}</div>
+  const bodyHtml = `
+    <div class="doc-sheet">
+      ${printKit.renderMasthead(parsedHead, {
+        kicker: 'DIGITAL SHOP TRAVELER',
+        title: 'ROUTE CARD',
+        subtitle: `${traveler.traveler_no} · ${traveler.status || 'ACTIVE'}`
+      })}
+
+      <div class="trav-code-strip doc-avoid-break">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="background:#fff;border:1px solid #e2e8f0;padding:3px;border-radius:4px;">${qrSvg}</div>
+          <div>
+            <div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#64748b;">Traveler Serial &amp; Date</div>
+            <div style="font-size:13px;font-weight:800;color:#0f4f42;font-family:Consolas,monospace;">${escapeHtml(traveler.traveler_no)}</div>
+            <div style="font-size:9.5px;color:#475569;">Issued: ${formatDate(traveler.created_at)} · Scan QR via Shopfloor Mobile</div>
           </div>
-        </td>
-      </tr>
-    </table>
-
-    <!-- Material Genealogy & Pedigree Matrix -->
-    <table class="pedigree-grid">
-      <tr>
-        <th>Work Order No:</th>
-        <td>${escapeHtml(traveler.dc_no || '-')}</td>
-        <th>Target Component:</th>
-        <td><b style="font-size: 12px; color: #003366;">${escapeHtml(traveler.part_code)}</b> - ${escapeHtml(traveler.part_name)}</td>
-      </tr>
-      <tr>
-        <th>Melt / Heat No:</th>
-        <td class="highlight-heat">${escapeHtml(traveler.heat_no || 'HT-BRASS-704')}</td>
-        <th>Drawing Revision:</th>
-        <td>${escapeHtml(traveler.drawing_rev || 'REV-01')}</td>
-      </tr>
-      <tr>
-        <th>Production Batch:</th>
-        <td class="highlight-batch">${escapeHtml(traveler.batch_no || '-')}</td>
-        <th>Planned Lot Qty:</th>
-        <td><b style="font-size: 13px; color: #1c625a;">${traveler.planned_qty} NOS</b></td>
-      </tr>
-      <tr>
-        <th>Raw Material Spec:</th>
-        <td>IS 319 Gr. 1 Extruded Brass Rod</td>
-        <th>Current Stage:</th>
-        <td><b style="color: #b06000;">${escapeHtml(traveler.current_stage_name || '-')}</b></td>
-      </tr>
-    </table>
-
-    ${drawingPrintHtml}
-
-    <!-- Stage-by-Stage Operational Routing Table -->
-    <table class="table-stages">
-      <thead>
-        <tr>
-          <th style="width: 28px; text-align: center;">Op#</th>
-          <th>Operation Description &amp; Station</th>
-          <th style="width: 95px; text-align: center;">Status</th>
-          <th style="width: 55px; text-align: right;">Qty In</th>
-          <th style="width: 55px; text-align: right;">Qty OK</th>
-          <th style="width: 55px; text-align: right;">Scrap</th>
-          <th style="width: 105px;">Operator</th>
-          <th style="width: 115px;">QC Sign-off</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${stagesHtml}
-      </tbody>
-    </table>
-
-    <!-- Compliance & Traceability Banner -->
-    <div class="compliance-banner">
-      <div>
-        <span>🛡️ <b>EN 10204 Type 3.1 Traceability Guaranteed:</b> This traveler binds Heat #${escapeHtml(traveler.heat_no)} directly to finished part ${escapeHtml(traveler.part_code)}.</span>
+        </div>
+        <div style="text-align:right;">${code128}</div>
       </div>
-      <div>
-        <span>ISO 9001:2015 Registered Factory</span>
-      </div>
-    </div>
 
-    <!-- Sign-off Authority Blocks -->
-    <div class="footer-auth">
-      <div>Production Planning</div>
-      <div>Machine Shop In-Charge</div>
-      <div>Subcontract Supervisor</div>
-      <div>Quality Assurance (QA Head)</div>
+      <div class="doc-meta-grid">
+        <div class="doc-card doc-card--tinted">
+          <div class="doc-card-label">Material Genealogy &amp; Traceability</div>
+          <table class="doc-kv-table">
+            ${printKit.renderKvRows([
+              ['Work Order No.', traveler.dc_no || '-'],
+              ['Melt / Heat No.', traveler.heat_no || 'HT-BRASS-704', true],
+              ['Production Batch', traveler.batch_no || '-', true],
+              ['Raw Material Spec', 'IS 319 Gr. 1 Extruded Brass Rod']
+            ])}
+          </table>
+        </div>
+        <div class="doc-card">
+          <div class="doc-card-label">Component &amp; Routing Target</div>
+          <table class="doc-kv-table">
+            ${printKit.renderKvRows([
+              ['Target Component', `${traveler.part_code || ''} - ${traveler.part_name || ''}`, true],
+              ['Drawing Revision', traveler.drawing_rev || 'REV-01'],
+              ['Planned Lot Qty', `${traveler.planned_qty} NOS`, true],
+              ['Current Stage', traveler.current_stage_name || '-']
+            ])}
+          </table>
+        </div>
+      </div>
+
+      ${drawingPrintHtml}
+
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width:32px;text-align:center;">Op#</th>
+            <th>Operation Description &amp; Station</th>
+            <th style="width:82px;text-align:center;">Status</th>
+            <th class="doc-num" style="width:52px;">Qty In</th>
+            <th class="doc-num" style="width:52px;">Qty OK</th>
+            <th class="doc-num" style="width:48px;">Scrap</th>
+            <th style="width:92px;">Operator</th>
+            <th style="width:105px;">QC Sign-off</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${stagesHtml || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No routing stages recorded.</td></tr>'}
+        </tbody>
+      </table>
+
+      <div class="trav-compliance doc-avoid-break">
+        <span><strong>EN 10204 Type 3.1 Traceability Guaranteed:</strong> Binds Heat #${escapeHtml(traveler.heat_no || '-')} directly to part ${escapeHtml(traveler.part_code || '-')}.</span>
+        <span><strong>ISO 9001:2015</strong> Shopfloor Controlled Doc</span>
+      </div>
+
+      ${printKit.renderSignatures(parsedHead, {
+        leftLabel: 'Production Planning',
+        middleLabel: 'Machine Shop / Subcon In-Charge',
+        rightLabel: 'Quality Assurance (QA Head)',
+        footerNote: `Route Card ${traveler.traveler_no} — Shopfloor Inspection Record`
+      })}
     </div>
-  </div>
-</body>
-</html>`;
+  `;
+
+  return printKit.wrapStandaloneHtml({
+    title: `Shop Traveler - ${traveler.traveler_no}`,
+    bodyHtml,
+    size: 'A4',
+    orientation: 'portrait',
+    margin: '9mm 10mm',
+    extraCss
+  });
 }
 
 module.exports = {

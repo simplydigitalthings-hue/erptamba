@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css?v=20261108_1">
-  <link rel="stylesheet" href="/modern-theme.css?v=20261130_4">
+  <link rel="stylesheet" href="/modern-theme.css?v=20261130_5">
+  <link rel="stylesheet" href="/print-theme.css?v=20261130_2">
   <link rel="stylesheet" href="/premium-login.css?v=20261109_1">
   <link rel="stylesheet" href="/workspace-layout.css?v=20261110_1">
   <link rel="stylesheet" href="/onboarding.css?v=20261110_1">
@@ -252,6 +253,23 @@ License Date   :   01/04/2008</div>
                 <label class="line"><span>* Prefix to P.O. (Purchase)</span><input id="prefix-po"></label>
                 <label class="line"><span>* Prefix to P.O. (SubCon)</span><input id="prefix-wo"></label>
                 <label class="line"><span>* Prefix to Enquiry No.</span><input id="prefix-enq"></label>
+              </fieldset>
+              <fieldset>
+                <legend>Print Branding &amp; Bank Details (Optional)</legend>
+                <label class="line"><span>* Contact Phone</span><input id="company-phone" type="text" placeholder="+91 ..."></label>
+                <label class="line"><span>* Contact Email</span><input id="company-email" type="email" placeholder="accounts@company.com"></label>
+                <label class="line"><span>* Bank Name</span><input id="company-bank-name" type="text" placeholder="HDFC Bank / SBI"></label>
+                <label class="line"><span>* Bank A/c No.</span><input id="company-bank-ac" type="text"></label>
+                <label class="line"><span>* IFSC Code</span><input id="company-bank-ifsc" type="text" maxlength="15"></label>
+                <label class="line"><span>* Bank Branch</span><input id="company-bank-branch" type="text"></label>
+                <div class="line" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+                  <span>* Print Logo</span>
+                  <div style="display:flex;align-items:center;gap:6px;flex:1;justify-content:flex-end;">
+                    <img id="company-logo-preview" alt="Logo preview" style="height:28px;max-width:90px;object-fit:contain;border:1px solid #cbd5e1;border-radius:4px;padding:2px;background:#fff;" hidden>
+                    <input id="company-logo-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="max-width:170px;font-size:11px;">
+                    <button id="company-logo-clear" type="button" style="font-size:11px;padding:2px 8px;">Clear</button>
+                  </div>
+                </div>
               </fieldset>
             </div>
           </div>
@@ -9366,26 +9384,53 @@ License Date   :   01/04/2008</div>
     </div>
   </section>
 
-  <!-- Print Preview Modal -->
-  <div id="print-preview-modal" class="ask" hidden style="z-index: 99999; background: rgba(0,0,0,0.65);">
-    <div style="display: flex; flex-direction: column; width: 950px; max-width: 96vw; height: 92vh; background: #525659; border: 2px outset #ffffff; box-shadow: 0 8px 32px rgba(0,0,0,0.5); border-radius: 4px; overflow: hidden;">
-      <!-- Titlebar / Action Bar -->
-      <div style="background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; user-select: none;">
-        <div style="font-weight: bold; font-size: 13px; display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 15px;"></span>
+  <!-- Print Preview Studio Modal -->
+  <div id="print-preview-modal" class="ask" hidden>
+    <div class="print-studio-shell">
+      <div class="print-studio-bar">
+        <div class="print-studio-title-wrap" style="order:1;">
+          <span class="print-studio-badge">Print Studio</span>
           <span id="print-preview-title">Print Preview</span>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <button type="button" id="print-preview-btn-print" class="btn" style="background: #0055aa; color: #fff; font-weight: bold; padding: 4px 16px; border: 1px outset #fff; cursor: pointer;">Print</button>
-          <button type="button" id="print-preview-btn-close" class="btn invmfg-close-btn window-close-btn-top" title="Close [Esc]" aria-label="Close" style="min-width: 24px;">✕</button>
-          <button type="button" id="print-preview-btn-x" style="background: transparent; border: none; color: #fff; font-size: 18px; line-height: 1; font-weight: bold; cursor: pointer; padding: 0 4px; margin-left: 4px;">×</button>
+        <button type="button" id="print-preview-btn-close" class="btn invmfg-close-btn window-close-btn-top" style="order:3;" title="Close [Esc]" aria-label="Close">✕</button>
+        <div class="print-studio-controls" style="order:2;margin-left:auto;">
+          <span class="print-studio-field">
+            <label for="print-preview-paper">Paper</label>
+            <select id="print-preview-paper">
+              <option value="a4-portrait">A4 Portrait</option>
+              <option value="a4-landscape">A4 Landscape</option>
+              <option value="a5-portrait">A5 Portrait</option>
+              <option value="a5-landscape">A5 Half-A4 Slip</option>
+              <option value="thermal-portrait" hidden>Thermal / Calibrated</option>
+            </select>
+          </span>
+          <span id="print-preview-copy-wrap" class="print-studio-field" hidden>
+            <label for="print-preview-copy">Copy</label>
+            <select id="print-preview-copy">
+              <option value="ORIGINAL FOR RECIPIENT">Original for Recipient</option>
+              <option value="DUPLICATE FOR TRANSPORTER">Duplicate for Transporter</option>
+              <option value="TRIPLICATE FOR SUPPLIER">Triplicate for Supplier</option>
+              <option value="OFFICE COPY">Office Copy</option>
+              <option value="">None</option>
+            </select>
+          </span>
+          <span class="print-studio-field">
+            <label for="print-preview-zoom">Zoom</label>
+            <select id="print-preview-zoom">
+              <option value="0.75">75%</option>
+              <option value="0.9">90%</option>
+              <option value="1" selected>100%</option>
+              <option value="fit">Fit Width</option>
+            </select>
+          </span>
+          <button type="button" id="print-preview-btn-pdf" class="print-studio-btn print-studio-btn--pdf">Download PDF</button>
+          <button type="button" id="print-preview-btn-tab" class="print-studio-btn">Open Tab</button>
+          <button type="button" id="print-preview-btn-print" class="print-studio-btn print-studio-btn--primary">Print</button>
+          <button type="button" id="print-preview-btn-x" hidden aria-hidden="true">×</button>
         </div>
       </div>
-      <!-- Document Scroll Area -->
-      <div style="flex: 1; overflow: auto; padding: 20px; background: #606468; display: flex; justify-content: center; align-items: flex-start;">
-        <!-- A4 Page Simulation Sheet -->
-        <div id="print-preview-sheet" style="width: 210mm; max-width: 100%; min-height: 297mm; background: #ffffff; box-shadow: 0 4px 20px rgba(0,0,0,0.4); padding: 10mm; box-sizing: border-box; color: #000; font-family: 'Segoe UI', Tahoma, Arial, sans-serif;">
-        </div>
+      <div class="print-studio-stage">
+        <div id="print-preview-sheet" data-size="a4" data-orientation="portrait"></div>
       </div>
     </div>
   </div>
@@ -9434,11 +9479,11 @@ License Date   :   01/04/2008</div>
     </div>
   </section>
 
-  <script src="/print.js?v=8"></script>
+  <script src="/print.js?v=20261130_2"></script>
   <script src="/onboarding.js?v=20261110_1"></script>
   <script src="/app.js?v=20261119_clean"></script>
   <script src="/menu-layout.js?v=20261109_1"></script>
-  <script src="/company.js"></script>
+  <script src="/company.js?v=20261130_1"></script>
   <script src="/users.js?v=9"></script>
   <script src="/user-rights.js?v=1"></script>
   <script src="/user-status.js?v=1"></script>
@@ -9456,64 +9501,64 @@ License Date   :   01/04/2008</div>
   <script src="/process.js?v=1"></script>
   <script src="/expense.js?v=1"></script>
   <script src="/prodn.js?v=1"></script>
-  <script src="/iwo.js?v=1"></script>
+  <script src="/iwo.js?v=20261130_print"></script>
   <script src="/iwo-return.js?v=1"></script>
   <script src="/scn.js?v=1"></script>
-  <script src="/assm.js?v=1"></script>
+  <script src="/assm.js?v=20261130_print"></script>
   <script src="/mat.js?v=1"></script>
   <script src="/plan.js?v=1"></script>
   <script src="/capa.js?v=1"></script>
-  <script src="/schd.js?v=1"></script>
-  <script src="/esti.js?v=1"></script>
-  <script src="/stock.js?v=20261107_12"></script>
-  <script src="/traceability.js?v=20261107_12"></script>
+  <script src="/schd.js?v=20261130_print"></script>
+  <script src="/esti.js?v=20261130_print"></script>
+  <script src="/stock.js?v=20261130_print"></script>
+  <script src="/traceability.js?v=20261130_print"></script>
   <script src="/drawing-ui.js?v=20261128"></script>
-  <script src="/traveler.js?v=20261128"></script>
-  <script src="/spectro.js?v=20261117"></script>
-  <script src="/packing.js?v=20261117"></script>
-  <script src="/gauge.js?v=20261117"></script>
-  <script src="/recipe.js?v=20261128"></script>
-  <script src="/issue.js?v=1"></script>
-  <script src="/tool.js?v=1"></script>
-  <script src="/scngen.js?v=3"></script>
-  <script src="/ist.js?v=2"></script>
+  <script src="/traveler.js?v=20261130_print"></script>
+  <script src="/spectro.js?v=20261130_print"></script>
+  <script src="/packing.js?v=20261130_print"></script>
+  <script src="/gauge.js?v=20261130_print"></script>
+  <script src="/recipe.js?v=20261130_print"></script>
+  <script src="/issue.js?v=20261130_print"></script>
+  <script src="/tool.js?v=20261130_print"></script>
+  <script src="/scngen.js?v=20261130_print"></script>
+  <script src="/ist.js?v=20261130_print"></script>
   <script src="/enq.js?v=8"></script>
-  <script src="/po.js?v=20261130_3"></script>
-  <script src="/grn.js?v=1"></script>
-  <script src="/scnpurch.js?v=20261107"></script>
-  <script src="/invpurch.js?v=20261107_5"></script>
-  <script src="/quote.js?v=20261130"></script>
-  <script src="/mfgpo.js?v=20261107"></script>
-  <script src="/dc.js?v=20261130"></script>
-  <script src="/invoice-mfg.js?v=20261107_5"></script>
-  <script src="/labour-po.js?v=20261107"></script>
-  <script src="/labour-dc-in.js?v=20261107"></script>
-  <script src="/labour-dc-out.js?v=20261107"></script>
-  <script src="/labour-invoice.js?v=20261107_5"></script>
-    <script src="/subcon-po.js?v=20261107"></script>
-    <script src="/subcon-dc-out.js?v=20261107"></script>
-    <script src="/subcon-dc-in.js?v=20261107"></script>
-    <script src="/subcon-scn.js?v=20261107"></script>
-    <script src="/subcon-invoice.js?v=20261107_5"></script>
-    <script src="/payments.js?v=20261107"></script>
-    <script src="/receipts.js?v=20261107"></script>
+  <script src="/po.js?v=20261130_print"></script>
+  <script src="/grn.js?v=20261130_print"></script>
+  <script src="/scnpurch.js?v=20261130_print"></script>
+  <script src="/invpurch.js?v=20261130_print"></script>
+  <script src="/quote.js?v=20261130_print"></script>
+  <script src="/mfgpo.js?v=20261130_print"></script>
+  <script src="/dc.js?v=20261130_print"></script>
+  <script src="/invoice-mfg.js?v=20261130_print"></script>
+  <script src="/labour-po.js?v=20261130_print"></script>
+  <script src="/labour-dc-in.js?v=20261130_print"></script>
+  <script src="/labour-dc-out.js?v=20261130_print"></script>
+  <script src="/labour-invoice.js?v=20261130_print"></script>
+    <script src="/subcon-po.js?v=20261130_print"></script>
+    <script src="/subcon-dc-out.js?v=20261130_print"></script>
+    <script src="/subcon-dc-in.js?v=20261130_print"></script>
+    <script src="/subcon-scn.js?v=20261130_print"></script>
+    <script src="/subcon-invoice.js?v=20261130_print"></script>
+    <script src="/payments.js?v=20261130_print"></script>
+    <script src="/receipts.js?v=20261130_print"></script>
     <script src="/bank-trans.js?v=20261107"></script>
     <script src="/adv-adjust.js?v=20261107"></script>
-    <script src="/cashflow.js?v=20261116"></script>
-    <script src="/inspection-random.js?v=20261107"></script>
-    <script src="/inspection-inde.js?v=20261107"></script>
-  <script src="/inspection-sc.js?v=20261107"></script>
-  <script src="/inspection-in.js?v=20261107"></script>
-  <script src="/attendance.js?v=20261107"></script>
-    <script src="/staff-loan.js?v=20261107"></script>
-    <script src="/salary.js?v=20261107"></script>
+    <script src="/cashflow.js?v=20261130_print"></script>
+    <script src="/inspection-random.js?v=20261130_print"></script>
+    <script src="/inspection-inde.js?v=20261130_print"></script>
+  <script src="/inspection-sc.js?v=20261130_print"></script>
+  <script src="/inspection-in.js?v=20261130_print"></script>
+  <script src="/attendance.js?v=20261130_print"></script>
+    <script src="/staff-loan.js?v=20261130_print"></script>
+    <script src="/salary.js?v=20261130_print"></script>
     <script src="/maintain-sch.js?v=20261107"></script>
     <script src="/maintain-pro.js?v=20261107"></script>
     <script src="/breakdown.js?v=20261107"></script>
     <script src="/calibrate.js?v=20261107"></script>
     <script src="/convert.js?v=20261107"></script>
   <script src="/corres.js?v=20261107"></script>
-  <script src="/gst-reports.js?v=20261107_10"></script>
+  <script src="/gst-reports.js?v=20261130_print"></script>
   <script src="/gst-portal.js?v=20261107_9"></script>
   <script src="/accounts.js?v=20261107"></script>
   <script src="/prod-setup.js?v=20261107"></script>

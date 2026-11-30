@@ -523,7 +523,12 @@
     const btnPrint = getEl('gauge-btn-print-sticker');
     if (btnPrint) {
       btnPrint.addEventListener('click', () => {
-        window.open(`/api/print?type=gauge_label&id=${gauge.gauge_id}`, '_blank', 'width=520,height=420');
+        const url = `/api/print?type=gauge_label&id=${gauge.gauge_id}`;
+        if (typeof window.openServerPrintPreview === 'function') {
+          window.openServerPrintPreview(url, { title: `Gauge Calibration Sticker`, size: 'thermal', orientation: 'portrait' });
+        } else {
+          window.open(url, '_blank', 'width=520,height=420');
+        }
       });
     }
 
@@ -824,7 +829,12 @@
     const btnMasterSched = getEl('gauge-btn-master-schedule');
     if (btnMasterSched) {
       btnMasterSched.addEventListener('click', () => {
-        window.open('/api/print?type=gauge_schedule', '_blank', 'width=1000,height=750');
+        const url = '/api/print?type=gauge_schedule';
+        if (typeof window.openServerPrintPreview === 'function') {
+          window.openServerPrintPreview(url, { title: 'Master Gauge Calibration Schedule', size: 'a4', orientation: 'landscape' });
+        } else {
+          window.open(url, '_blank', 'width=1000,height=750');
+        }
       });
     }
 

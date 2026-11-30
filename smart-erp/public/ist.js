@@ -376,7 +376,12 @@
       alert("Please select or save an Inter-Store Transfer first.");
       return;
     }
-    window.open(`/api/print?type=ist&id=${data.note.id}`, "_blank");
+    const url = `/api/print?type=ist&id=${data.note.id}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Inter-Store Transfer Note", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
   document.querySelector("#ist-delete").addEventListener("click", async () => {
     if (!saved || !data.note) return;

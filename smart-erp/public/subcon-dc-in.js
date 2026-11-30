@@ -1069,7 +1069,11 @@
     try {
       const id = state.currentId;
       const printUrl = `/api/print?type=grn-subcon&id=${encodeURIComponent(id)}`;
-      window.open(printUrl, "_blank");
+      if (typeof window.openServerPrintPreview === "function") {
+        await window.openServerPrintPreview(printUrl, { title: "Subcontract GRN / DC-In", size: "a4", orientation: "portrait" });
+      } else {
+        window.open(printUrl, "_blank");
+      }
     } catch (err) {
       console.error("printRecord error:", err);
       alert("Error printing record: " + (err.message || err));

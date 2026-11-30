@@ -790,119 +790,106 @@
       alert("No Quotation record loaded to print.");
       return;
     }
+    const PK = window.PrintKit;
     const note = currentNote;
     const cust = (meta.customers || []).find((c) => Number(c.id) === Number(note.custId)) || {};
-    let comp = { head: "SMART ENTERPRISES" };
+    let compRaw = { head: "Tamba ERP" };
     try {
       const resp = await fetch("/api/print-head");
       if (resp.ok) {
         const d = await resp.json();
-        if (d && d.head) comp = d;
+        if (d && d.head) compRaw = d;
       }
     } catch (e) {}
+    const comp = PK.companyContext(compRaw);
+    const quoteFullNo = `${dom.quotePrefix.value || ""} ${note.quoteNo}`.trim();
 
-    const headLines = String(comp.head || "SMART ENTERPRISES").split(/\r\n|\n|\r/).filter(Boolean);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+    const rowsHtml = (note.lines || []).map((l, i) => {
+      const amt = Number(l.amount || (Number(l.moq || 0) * Number(l.rate || 0)));
+      return `
+        <tr>
+          <td class="doc-center">${i + 1}</td>
+          <td>
+            <div class="doc-item-code">${PK.esc(l.itemCode || "")}</div>
+            <div class="doc-item-desc">${PK.esc(l.itemName || "")}</div>
+          </td>
+          <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
+          <td class="doc-num"><strong>${l.moq ? PK.fmtNum(l.moq, 2) : "-"}</strong></td>
+          <td class="doc-num">${PK.fmtNum(l.rate, 2)}</td>
+          <td class="doc-num"><strong>${PK.fmtNum(amt, 2)}</strong></td>
+        </tr>
+      `;
+    }).join("");
 
-    const rowsHtml = (note.lines || []).map((l, i) => `
-      <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.itemCode || "")}</b><br><small>${escapeHtml(l.itemName || "")}</small></td>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${escapeHtml(l.uom || "NOS")}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${l.moq || "-"}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px;">${fmt2(l.rate)}</td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${fmt2(l.amount || (Number(l.moq || 0) * Number(l.rate || 0)))}</td>
-      </tr>
-    `).join("");
+    const totalVal = Number(note.totVal || (note.lines || []).reduce((sum, l) => sum + Number(l.amount || (Number(l.moq || 0) * Number(l.rate || 0))), 0));
 
-    const totalVal = note.totVal || (note.lines || []).reduce((sum, l) => sum + Number(l.amount || (Number(l.moq || 0) * Number(l.rate || 0))), 0);
+    const termsPairs = [
+      ["Payment Terms", note.payment],
+      ["Delivery Schedule", note.delivery],
+      ["Packing & Forwarding", note.packing],
+      ["Freight / Dispatch", note.freight],
+      ["Remarks", note.remarks]
+    ];
 
     const docHtml = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 8px;">
-        <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-          <div style="font-size: 16px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-          <div style="font-size: 11px; line-height: 1.3; margin-top: 3px;">${compAddr}</div>
-          <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">QUOTATION</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Commercial Proposal", title: "QUOTATION", subtitle: quoteFullNo })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("Customer / Party", {
+            name: cust.name || dom.cust.selectedOptions[0]?.textContent?.trim() || "-",
+            address: cust.address || dom.custAddr.value || "",
+            gstin: cust.gstin || "",
+            attn: note.kindAttn || ""
+          })}
+          ${PK.metaCard("Quotation Metadata", [
+            ["Quotation No.", quoteFullNo, true],
+            ["Quotation Date", PK.fmtDate(note.quoteDate)],
+            ["Customer Enquiry", note.enqRef ? `${note.enqRef}${note.enqDate ? " Dt " + PK.fmtDate(note.enqDate) : ""}` : ""],
+            ["Offer Validity", note.validity || ""]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-              <b>Customer / Party:</b><br>
-              <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(cust.name || dom.cust.selectedOptions[0]?.textContent || "")}</div>
-              <div style="margin-top: 4px;">${escapeHtml(cust.address || dom.custAddr.value || "")}</div>
-              ${note.kindAttn ? `<div style="margin-top: 4px;"><b>Kind Attn:</b> ${escapeHtml(note.kindAttn)}</div>` : ""}
-            </td>
-            <td style="width: 50%; padding: 8px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="padding: 2px 0;"><b>Quotation No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(dom.quotePrefix.value || "")} ${escapeHtml(note.quoteNo)}</td></tr>
-                <tr><td style="padding: 2px 0;"><b>Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.quoteDate || "")}</td></tr>
-                ${note.enqRef ? `<tr><td style="padding: 2px 0;"><b>Ref Enquiry:</b></td><td style="padding: 2px 0;">${escapeHtml(note.enqRef)} ${note.enqDate ? 'Dt: ' + escapeHtml(note.enqDate) : ''}</td></tr>` : ""}
-                ${note.validity ? `<tr><td style="padding: 2px 0;"><b>Validity:</b></td><td style="padding: 2px 0;">${escapeHtml(note.validity)}</td></tr>` : ""}
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-              <th style="padding: 4px; border-right: 1px solid #777; width: 30px;">Sl</th>
-              <th style="padding: 4px; border-right: 1px solid #777;">Item Code / Description</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 50px; text-align: center;">UOM</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 60px; text-align: right;">MOQ</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 75px; text-align: right;">Rate (Rs)</th>
-              <th style="padding: 4px; width: 90px; text-align: right;">Amount (Rs)</th>
+            <tr>
+              <th class="doc-center" style="width:32px;">Sl</th>
+              <th>Item Code / Specification</th>
+              <th class="doc-center" style="width:52px;">UOM</th>
+              <th class="doc-num" style="width:72px;">MOQ / Qty</th>
+              <th class="doc-num" style="width:82px;">Rate (Rs.)</th>
+              <th class="doc-num" style="width:94px;">Amount (Rs.)</th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="6" style="text-align: center; padding: 10px;">No items quoted</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="6" class="doc-center">No items quoted</td></tr>`}
           </tbody>
           <tfoot>
-            <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-              <td colspan="5" style="padding: 6px; text-align: right; border-right: 1px solid #777;">Total Quotation Value:</td>
-              <td style="padding: 6px; text-align: right; color: #000080;">Rs. ${fmt2(totalVal)}</td>
+            <tr>
+              <td colspan="5" class="doc-num">Total Quotation Value (Excl. Taxes Unless Stated)</td>
+              <td class="doc-num">${PK.fmtRs(totalVal)}</td>
             </tr>
           </tfoot>
         </table>
-
-        <div style="border: 2px solid #000; border-top: none; padding: 8px; font-size: 10px;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
-            ${note.payment ? `<tr><td style="width: 120px; font-weight: bold;">Payment Terms:</td><td>${escapeHtml(note.payment)}</td></tr>` : ""}
-            ${note.delivery ? `<tr><td style="font-weight: bold;">Delivery Terms:</td><td>${escapeHtml(note.delivery)}</td></tr>` : ""}
-            ${note.packing ? `<tr><td style="font-weight: bold;">Packing / Forwarding:</td><td>${escapeHtml(note.packing)}</td></tr>` : ""}
-            ${note.freight ? `<tr><td style="font-weight: bold;">Freight:</td><td>${escapeHtml(note.freight)}</td></tr>` : ""}
-            ${note.remarks ? `<tr><td style="font-weight: bold;">Remarks:</td><td>${escapeHtml(note.remarks)}</td></tr>` : ""}
-          </table>
+        <div class="doc-words-bar">
+          <strong>Quoted Value in Words</strong>
+          ${PK.esc(PK.wordsINR(totalVal))}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; padding: 12px 8px; vertical-align: bottom;">
-              <div>Customer Confirmation &amp; Acceptance</div>
-            </td>
-            <td style="width: 50%; padding: 12px 8px; text-align: right; vertical-align: bottom;">
-              <div style="font-weight: bold; margin-bottom: 35px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight: bold;">Authorised Signatory</div>
-            </td>
-          </tr>
-        </table>
+        <div class="doc-bank-terms-grid">
+          <div class="doc-card">
+            <div class="doc-card-label">Commercial Terms &amp; Conditions</div>
+            <table class="doc-kv-table">${PK.kvRows(termsPairs)}</table>
+          </div>
+          ${PK.bankBox(comp)}
+        </div>
+        ${PK.signatures(comp, { leftLabel: "Customer Confirmation & Acceptance", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`Quotation - ${note.quoteNo}`, docHtml);
-    } else {
-      let root = document.getElementById("print-root");
-      if (!root) {
-        root = document.createElement("div");
-        root.id = "print-root";
-        document.body.appendChild(root);
-      }
-      root.innerHTML = docHtml;
-      window.print();
-    }
+    window.openPrintPreview({
+      title: `Quotation - ${quoteFullNo}`,
+      html: docHtml,
+      size: "a4",
+      orientation: "portrait"
+    });
   }
 
   dom.btnPrint.addEventListener("click", () => {

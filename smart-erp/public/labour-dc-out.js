@@ -609,111 +609,83 @@
     }
   }
 
-  function doPrint() {
+  async function doPrint() {
     if (!currentNote) {
       alert("No Delivery Challan to print.");
       return;
     }
+    const PK = window.PrintKit;
+    let compRaw = { head: "Tamba ERP" };
+    try {
+      const resp = await fetch("/api/print-head");
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.head) compRaw = d;
+      }
+    } catch (e) {}
+    const comp = PK.companyContext(compRaw);
     const custSel = dom.cust.selectedOptions[0];
-    const custName = custSel ? custSel.textContent : (currentNote.custname || "-");
+    const custName = custSel ? custSel.textContent.trim() : (currentNote.custname || "-");
+    const totalQty = lines.reduce((acc, l) => acc + Number(l.qty || 0), 0);
 
     const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>DELIVERY CHALLAN - OUTWARDS (LABOUR)</title>
-        <style>
-          @page { size: A4; margin: 15mm; }
-          body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 12px; color: #111; margin: 0; padding: 10px; }
-          .header-box { border: 2px solid #000; padding: 10px; margin-bottom: 12px; }
-          .title { text-align: center; font-size: 16px; font-weight: bold; text-decoration: underline; margin-bottom: 8px; }
-          .subtitle { text-align: center; font-size: 11px; margin-bottom: 12px; color: #444; }
-          .info-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-          .info-table td { padding: 4px; vertical-align: top; }
-          .data-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-          .data-table th, .data-table td { border: 1px solid #000; padding: 6px; }
-          .data-table th { background: #eee; font-weight: bold; }
-          .footer { margin-top: 40px; display: flex; justify-content: space-between; }
-          .sign-box { width: 200px; text-align: center; border-top: 1px solid #000; padding-top: 4px; }
-          @media print {
-            .no-print { display: none; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="no-print" style="margin-bottom: 10px; text-align: right;">
-          <button onclick="window.print()" style="padding: 6px 14px; font-weight: bold; cursor: pointer;">Print</button>
-          <button onclick="window.close()" style="padding: 6px 14px; cursor: pointer;">Close</button>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Job Work Outward Challan", title: "DELIVERY CHALLAN - OUTWARDS (LABOUR)", subtitle: currentNote.dcno, copyLabel: "ORIGINAL FOR RECIPIENT" })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("To Customer / Consignee", {
+            name: custName,
+            address: [currentNote.transfrom ? `From: ${currentNote.transfrom}` : "", currentNote.transto ? `To: ${currentNote.transto}` : ""].filter(Boolean).join("\n")
+          })}
+          ${PK.metaCard("Challan & Dispatch Info", [
+            ["DC No.", currentNote.dcno, true],
+            ["DC Date", PK.fmtDate(currentNote.dcdate)],
+            ["Ref Customer DC", currentNote.refdcno || ""],
+            ["Customer PO", currentNote.pono || ""],
+            ["Mode / Vehicle", `${currentNote.transport || "-"}${currentNote.vehicleno ? " (" + currentNote.vehicleno + ")" : ""}`]
+          ])}
         </div>
-        <div class="header-box">
-          <div class="title">DELIVERY CHALLAN - OUTWARDS (LABOUR)</div>
-          <div class="subtitle">(Under Rule 4(5)(a) / 57AC of Central Excise Rules)</div>
-          <table class="info-table">
+        <table class="doc-table">
+          <thead>
             <tr>
-              <td style="width: 50%;">
-                <b>To Customer:</b><br>
-                ${escapeHtml(custName)}<br>
-                ${escapeHtml(currentNote.transfrom ? `From: ${currentNote.transfrom}` : "")}<br>
-                ${escapeHtml(currentNote.transto ? `To: ${currentNote.transto}` : "")}
-              </td>
-              <td style="width: 50%;">
-                <b>DC No.:</b> ${escapeHtml(currentNote.dcno)}<br>
-                <b>DC Date:</b> ${currentNote.dcdate ? String(currentNote.dcdate).slice(0, 10) : ""}<br>
-                <b>Ref. Customer DC:</b> ${escapeHtml(currentNote.refdcno || "-")}<br>
-                <b>Customer PO No.:</b> ${escapeHtml(currentNote.pono || "-")}<br>
-                <b>Mode of Transport:</b> ${escapeHtml(currentNote.transport || "-")}<br>
-                <b>Vehicle No.:</b> ${escapeHtml(currentNote.vehicleno || "-")}
-              </td>
+              <th class="doc-center" style="width:32px;">Sl</th>
+              <th>Item Code / Particulars</th>
+              <th class="doc-num" style="width:76px;">Qty</th>
+              <th style="width:120px;">Remarks</th>
+              <th style="width:96px;">Inward DC No</th>
             </tr>
-          </table>
-
-          <table class="data-table">
-            <thead>
+          </thead>
+          <tbody>
+            ${lines.map((l, i) => `
               <tr>
-                <th style="width: 40px; text-align: center;">Sl.No</th>
-                <th style="text-align: left;">Item Code / Part No.</th>
-                <th style="text-align: left;">Particulars</th>
-                <th style="width: 80px; text-align: right;">Qty</th>
-                <th style="text-align: left;">Remarks</th>
-                <th style="width: 100px; text-align: left;">Inward DC No</th>
+                <td class="doc-center">${i + 1}</td>
+                <td><div class="doc-item-code">${PK.esc(l.code)}</div><div class="doc-item-desc">${PK.esc(l.name || l.description)}</div></td>
+                <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+                <td>${PK.esc(l.dcrowrem || "")}</td>
+                <td>${PK.esc(l.refdcno || "-")}</td>
               </tr>
-            </thead>
-            <tbody>
-              ${lines.map((l, i) => `
-                <tr>
-                  <td style="text-align: center;">${i + 1}</td>
-                  <td>${escapeHtml(l.code)}</td>
-                  <td>${escapeHtml(l.name || l.description)}</td>
-                  <td style="text-align: right; font-weight: bold;">${fmt2(l.qty)}</td>
-                  <td>${escapeHtml(l.dcrowrem || "")}</td>
-                  <td>${escapeHtml(l.refdcno || "-")}</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-
-          ${currentNote.dcrem ? `<p style="margin-top: 10px;"><b>Remarks:</b> ${escapeHtml(currentNote.dcrem)}</p>` : ""}
-
-          <div class="footer">
-            <div class="sign-box">Prepared By</div>
-            <div class="sign-box">Receiver's Signature</div>
-            <div class="sign-box">Authorised Signatory</div>
-          </div>
-        </div>
-      </body>
-      </html>
+            `).join("")}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2" class="doc-num">Total Quantity Dispatched</td>
+              <td class="doc-num">${PK.fmtNum(totalQty, 2)}</td>
+              <td colspan="2"></td>
+            </tr>
+          </tfoot>
+        </table>
+        ${currentNote.dcrem ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(currentNote.dcrem)}</div></div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Prepared By", middleLabel: "Receiver's Signature", rightLabel: "Authorised Signatory" })}
+      </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`Delivery Challan - Outwards (${currentNote.dcno})`, html);
-    } else {
-      const win = window.open("", "_blank", "width=850,height=900");
-      if (win) {
-        win.document.open();
-        win.document.write(html);
-        win.document.close();
-      }
-    }
+    window.openPrintPreview({
+      title: `Labour DC Outwards - ${currentNote.dcno}`,
+      html,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "ORIGINAL FOR RECIPIENT"
+    });
   }
 
   function bindEvents() {

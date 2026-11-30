@@ -880,116 +880,85 @@
       alert("No Delivery Challan loaded to print.");
       return;
     }
+    const PK = window.PrintKit;
     const note = currentNote;
     const cust = (meta.customers || []).find((c) => Number(c.id) === Number(note.custId)) || {};
-    let comp = { head: "SMART ENTERPRISES" };
+    let compRaw = { head: "Tamba ERP" };
     try {
       const resp = await fetch("/api/print-head");
       if (resp.ok) {
         const d = await resp.json();
-        if (d && d.head) comp = d;
+        if (d && d.head) compRaw = d;
       }
     } catch (e) {}
-
-    const headLines = String(comp.head || "SMART ENTERPRISES").split(/\r\n|\n|\r/).filter(Boolean);
-    const compName = headLines[0] || "SMART ENTERPRISES";
-    const compAddr = headLines.slice(1).join("<br>");
+    const comp = PK.companyContext(compRaw);
+    const dcFullNo = `${dom.prefix.value || ""} ${note.dcNo}`.trim();
 
     const rowsHtml = (lines || []).filter(l => l.code || l.name).map((l, i) => `
       <tr>
-        <td style="text-align: center; border: 1px solid #777; padding: 4px;">${i + 1}</td>
-        <td style="border: 1px solid #777; padding: 4px;"><b>${escapeHtml(l.code || "")}</b><br><small>${escapeHtml(l.name || "")}</small></td>
-        <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${fmt2(l.qty)}</td>
-        <td style="border: 1px solid #777; padding: 4px;">${escapeHtml(l.remarks || "")}</td>
+        <td class="doc-center">${i + 1}</td>
+        <td>
+          <div class="doc-item-code">${PK.esc(l.code || "")}</div>
+          <div class="doc-item-desc">${PK.esc(l.name || "")}</div>
+        </td>
+        <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+        <td>${PK.esc(l.remarks || "")}</td>
       </tr>
     `).join("");
 
     const totalQty = (lines || []).reduce((acc, l) => acc + (Number(l.qty) || 0), 0);
 
     const docHtml = `
-      <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 11px; color: #000; padding: 8px;">
-        <div style="border: 2px solid #000; padding: 8px; text-align: center; background: #fafafa;">
-          <div style="font-size: 16px; font-weight: bold; color: #000080;">${escapeHtml(compName)}</div>
-          <div style="font-size: 11px; line-height: 1.3; margin-top: 3px;">${compAddr}</div>
-          <div style="font-size: 15px; font-weight: bold; margin-top: 6px; text-decoration: underline; text-transform: uppercase;">DELIVERY CHALLAN</div>
+      <div class="doc-sheet">
+        ${PK.masthead(comp, { kicker: "Rule 55 GST Dispatch Challan", title: "DELIVERY CHALLAN", subtitle: dcFullNo, copyLabel: "ORIGINAL FOR RECIPIENT" })}
+        <div class="doc-meta-grid">
+          ${PK.partyCard("Consignee / Customer", {
+            name: cust.name || dom.cust.selectedOptions[0]?.textContent?.trim() || "-",
+            address: cust.address || dom.custAddr.value || "",
+            gstin: cust.gstin || ""
+          })}
+          ${PK.metaCard("Dispatch & Transport", [
+            ["D.C. No.", dcFullNo, true],
+            ["D.C. Date", PK.fmtDate(note.dcDate)],
+            ["Customer PO", note.poNo ? `${note.poNo}${note.poDate ? " Dt " + PK.fmtDate(note.poDate) : ""}` : ""],
+            ["Mode / Carrier", note.carrier || ""],
+            ["Vehicle No.", note.vehNo || ""],
+            ["Challan Type", note.dcType || ""]
+          ])}
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 50%; border-right: 1px solid #000; padding: 8px; vertical-align: top;">
-              <b>Consignee / Customer:</b><br>
-              <div style="font-size: 13px; font-weight: bold; color: #333; margin-top: 2px;">${escapeHtml(cust.name || dom.cust.selectedOptions[0]?.textContent || "")}</div>
-              <div style="margin-top: 4px;">${escapeHtml(cust.address || dom.custAddr.value || "")}</div>
-            </td>
-            <td style="width: 50%; padding: 8px; vertical-align: top;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <tr><td style="padding: 2px 0;"><b>D.C. No:</b></td><td style="padding: 2px 0; font-weight: bold; color: #000080;">${escapeHtml(dom.prefix.value || "")} ${escapeHtml(note.dcNo)}</td></tr>
-                <tr><td style="padding: 2px 0;"><b>D.C. Date:</b></td><td style="padding: 2px 0;">${escapeHtml(note.dcDate || "")}</td></tr>
-                ${note.poNo ? `<tr><td style="padding: 2px 0;"><b>Customer PO:</b></td><td style="padding: 2px 0;">${escapeHtml(note.poNo)} ${note.poDate ? 'Dt: ' + escapeHtml(note.poDate) : ''}</td></tr>` : ""}
-                ${note.carrier ? `<tr><td style="padding: 2px 0;"><b>Transport:</b></td><td style="padding: 2px 0;">${escapeHtml(note.carrier)}</td></tr>` : ""}
-                ${note.vehNo ? `<tr><td style="padding: 2px 0;"><b>Vehicle No:</b></td><td style="padding: 2px 0;">${escapeHtml(note.vehNo)}</td></tr>` : ""}
-                ${note.dcType ? `<tr><td style="padding: 2px 0;"><b>Challan Type:</b></td><td style="padding: 2px 0;">${escapeHtml(note.dcType)}</td></tr>` : ""}
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
+        <table class="doc-table">
           <thead>
-            <tr style="background: #e9ecef; border-bottom: 2px solid #000;">
-              <th style="padding: 4px; border-right: 1px solid #777; width: 35px;">Sl</th>
-              <th style="padding: 4px; border-right: 1px solid #777;">Item Code / Description</th>
-              <th style="padding: 4px; border-right: 1px solid #777; width: 80px; text-align: right;">Dispatch Qty</th>
-              <th style="padding: 4px; width: 140px;">Remarks</th>
+            <tr>
+              <th class="doc-center" style="width:36px;">Sl</th>
+              <th>Item Code / Specification</th>
+              <th class="doc-num" style="width:96px;">Dispatch Qty</th>
+              <th style="width:170px;">Remarks / Heat / Batch</th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="4" style="text-align: center; padding: 10px;">No items in delivery challan</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="4" class="doc-center">No items in delivery challan</td></tr>`}
           </tbody>
           <tfoot>
-            <tr style="border-top: 2px solid #000; font-weight: bold; background: #f0f0f0;">
-              <td colspan="2" style="padding: 6px; text-align: right; border-right: 1px solid #777;">Total Quantity Dispatched:</td>
-              <td style="padding: 6px; text-align: right; color: #000080; border-right: 1px solid #777;">${fmt2(totalQty)}</td>
+            <tr>
+              <td colspan="2" class="doc-num">Total Quantity Dispatched</td>
+              <td class="doc-num">${PK.fmtNum(totalQty, 2)}</td>
               <td></td>
             </tr>
           </tfoot>
         </table>
-
-        ${note.remarks ? `
-          <div style="border: 2px solid #000; border-top: none; padding: 6px; font-size: 10px;">
-            <b>Remarks:</b> ${escapeHtml(note.remarks)}
-          </div>
-        ` : ""}
-
-        <table style="width: 100%; border-collapse: collapse; border: 2px solid #000; border-top: none; font-size: 11px;">
-          <tr>
-            <td style="width: 33%; padding: 16px 8px; vertical-align: bottom;">
-              <div>Prepared By</div>
-            </td>
-            <td style="width: 33%; padding: 16px 8px; text-align: center; vertical-align: bottom;">
-              <div>Receiver's Signature</div>
-            </td>
-            <td style="width: 34%; padding: 16px 8px; text-align: right; vertical-align: bottom;">
-              <div style="font-weight: bold; margin-bottom: 30px;">For ${escapeHtml(compName)}</div>
-              <div style="font-weight: bold;">Authorised Signatory</div>
-            </td>
-          </tr>
-        </table>
+        ${note.remarks ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Dispatch Remarks</div><div class="doc-terms-list">${PK.esc(note.remarks)}</div></div>` : ""}
+        ${PK.signatures(comp, { leftLabel: "Prepared By", middleLabel: "Receiver's Signature", rightLabel: "Authorised Signatory" })}
       </div>
     `;
 
-    if (window.openPrintPreview) {
-      window.openPrintPreview(`Delivery Challan - ${note.dcNo}`, docHtml);
-    } else {
-      let root = document.getElementById("print-root");
-      if (!root) {
-        root = document.createElement("div");
-        root.id = "print-root";
-        document.body.appendChild(root);
-      }
-      root.innerHTML = docHtml;
-      window.print();
-    }
+    window.openPrintPreview({
+      title: `Delivery Challan - ${dcFullNo}`,
+      html: docHtml,
+      size: "a4",
+      orientation: "portrait",
+      supportsCopySelector: true,
+      defaultCopy: "ORIGINAL FOR RECIPIENT"
+    });
   }
 
   dom.btnPrint.addEventListener("click", () => {
@@ -1033,7 +1002,12 @@
         heat = prompt("Enter Heat Number for MTC 3.1 Certificate:", "HT-BRASS-701");
       }
       if (heat && heat.trim()) {
-        window.open(`/api/print?type=mtc&heat_no=${encodeURIComponent(heat.trim())}`, "_blank");
+        const url = `/api/print?type=mtc&heat_no=${encodeURIComponent(heat.trim())}`;
+        if (typeof window.openServerPrintPreview === "function") {
+          window.openServerPrintPreview(url, { title: `EN 10204 3.1 MTC (${heat.trim()})`, size: "a4", orientation: "portrait" });
+        } else {
+          window.open(url, "_blank");
+        }
       }
     });
   }

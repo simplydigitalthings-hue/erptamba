@@ -190,7 +190,12 @@
       return showInfo("No data to Print...");
     }
     const d = document.querySelector("#tool-date").value || "";
-    window.open(`/api/print?type=tool-crib&date=${encodeURIComponent(asOf(d))}`, "_blank");
+    const url = `/api/print?type=tool-crib&date=${encodeURIComponent(asOf(d))}`;
+    if (typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(url, { title: "Tool Crib Open Register", size: "a4", orientation: "portrait" });
+    } else {
+      window.open(url, "_blank");
+    }
   });
   document.querySelector("#tool-close").addEventListener("click", () => { panel.hidden = true; });
 

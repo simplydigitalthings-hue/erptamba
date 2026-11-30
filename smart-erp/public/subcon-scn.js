@@ -492,15 +492,9 @@
       return;
     }
     const printUrl = `/api/print?type=subcon-scn&id=${state.note.scnSubConId}`;
-    try {
-      const res = await fetch(printUrl);
-      const html = await res.text();
-      if (window.openPrintPreview) {
-        window.openPrintPreview(`Store Credit Note - ${state.note.scnSubConId}`, html);
-      } else {
-        const w = window.open(printUrl, "_blank");
-      }
-    } catch (err) {
+    if (window.openServerPrintPreview) {
+      window.openServerPrintPreview(printUrl, { title: `Store Credit Note - ${state.note.scnSubConId}` });
+    } else {
       window.open(printUrl, "_blank");
     }
   }

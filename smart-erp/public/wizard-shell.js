@@ -973,10 +973,14 @@
     }
   }
 
+  let lastPostSaveModalAt = 0;
+
   function openPostSaveModal(section) {
     if (!section || section.hidden) return;
+    if (Date.now() - lastPostSaveModalAt < 1500) return;
     const cfg = NEXT_FLOW_MAP[section.id];
     if (!cfg) return;
+    lastPostSaveModalAt = Date.now();
     const modal = ensurePostSaveModal();
     const specTitle = WIZARD_SPECS[section.id]?.title || BROWSE_ONLY_SPECS[section.id]?.title || "Document";
     const printBtn = section.querySelector("button[id$='-print'], button[id$='-btn-print'], button[id$='-printer']");
@@ -1049,7 +1053,58 @@
     obs.observe(saveBtn, { attributes: true, attributeFilter: ["disabled"] });
   }
 
+  function installSaveFetchHook() {
+    if (window._erpSaveFetchHooked || typeof window.fetch !== "function") return;
+    window._erpSaveFetchHooked = true;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      const resp = await origFetch(input, init);
+      try {
+        const urlStr = typeof input === "string" ? input : (input && input.url) || "";
+        const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+        if (method === "POST" && /\/api\/[a-z0-9-]+\/save(?:\?|$)/i.test(urlStr) && resp.ok) {
+          const cloned = resp.clone();
+          cloned.json().then((json) => {
+            if (json && (json.error || json.ok === false || json.confirm || json.needsConfirm)) return;
+            const active = Object.keys(NEXT_FLOW_MAP)
+              .map((id) => document.getElementById(id))
+              .find((sec) => sec && !sec.hidden);
+            if (!active) return;
+
+            const dlg = document.getElementById("dialog-modal");
+            const trigger = () => openPostSaveModal(active);
+            if (dlg && !dlg.hidden) {
+              const dlgObs = new MutationObserver(() => {
+                if (dlg.hidden) {
+                  dlgObs.disconnect();
+                  setTimeout(trigger, 60);
+                }
+              });
+              dlgObs.observe(dlg, { attributes: true, attributeFilter: ["hidden"] });
+            } else {
+              setTimeout(() => {
+                if (dlg && !dlg.hidden) {
+                  const dlgObs = new MutationObserver(() => {
+                    if (dlg.hidden) {
+                      dlgObs.disconnect();
+                      setTimeout(trigger, 60);
+                    }
+                  });
+                  dlgObs.observe(dlg, { attributes: true, attributeFilter: ["hidden"] });
+                } else {
+                  trigger();
+                }
+              }, 160);
+            }
+          }).catch(() => {});
+        }
+      } catch {}
+      return resp;
+    };
+  }
+
   function init() {
+    installSaveFetchHook();
     Object.entries(WIZARD_SPECS).forEach(([id, spec]) => enhanceSection(id, spec));
     Object.entries(BROWSE_ONLY_SPECS).forEach(([id, spec]) => enhanceBrowseHeader(id, spec));
     Object.keys(FIRST_SELECTION_MAP).forEach((id) => {

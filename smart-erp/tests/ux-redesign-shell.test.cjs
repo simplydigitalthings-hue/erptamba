@@ -84,7 +84,7 @@ test("UX Redesign wizard-shell.js: 3-Step Wizard, All-Steps Toggle & Browse Reco
   assert.ok(wizardShellJs.includes("const FIRST_SELECTION_MAP ="), "wizard-shell.js must define FIRST_SELECTION_MAP");
   assert.ok(wizardShellJs.includes("function startFormFresh(") && wizardShellJs.includes("function focusFirstSelection(") && wizardShellJs.includes("function enableEnterNextField("), "wizard-shell.js must provide startFormFresh, focusFirstSelection, and enableEnterNextField");
   assert.ok(wizardShellJs.includes("function validateStep(") && wizardShellJs.includes("function tryGoToStep(") && wizardShellJs.includes('nextBtn.style.setProperty("display", "none", "important")'), "wizard-shell.js must enforce step validation and hide Next Step on last step");
-  assert.ok(wizardShellJs.includes("const NEXT_FLOW_MAP =") && wizardShellJs.includes("function ensurePostSaveModal(") && wizardShellJs.includes("function openPostSaveModal(") && wizardShellJs.includes("function attachSaveObserver("), "wizard-shell.js must implement 3-option Post-Save Workflow Modal");
+  assert.ok(wizardShellJs.includes("const NEXT_FLOW_MAP =") && wizardShellJs.includes("function ensurePostSaveModal(") && wizardShellJs.includes("function openPostSaveModal(") && wizardShellJs.includes("function attachSaveObserver(") && wizardShellJs.includes("function installSaveFetchHook("), "wizard-shell.js must implement 3-option Post-Save Workflow Modal and /api/*/save fetch hook");
   assert.ok(modernCss.includes(".erp-start-pulse") && modernCss.includes(".erp-wiz-next[hidden]") && modernCss.includes(".erp-wiz-error") && modernCss.includes(".erp-post-save-panel"), "modern-theme.css must style .erp-start-pulse, .erp-wiz-next[hidden], .erp-wiz-error, and .erp-post-save-panel");
 });
 

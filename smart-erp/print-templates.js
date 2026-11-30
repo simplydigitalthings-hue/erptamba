@@ -1502,13 +1502,14 @@ function renderGrn(company, { note, vendor, lines }) {
 }
 
 function renderScnPurch(company, { note, lines }) {
-  const totalQty = lines.reduce((acc, l) => acc + (Number(l.qty) || 0), 0);
+  const getQty = (l) => Number(l.qtyAccp ?? l.qtyToStock ?? l.qty ?? 0);
+  const totalQty = lines.reduce((acc, l) => acc + getQty(l), 0);
   const rowsHtml = lines.map((l, i) => `
     <tr>
       <td class="doc-center">${i + 1}</td>
       <td><div class="doc-item-code">${esc(l.itemCode || "")}</div><div class="doc-item-desc">${esc(l.itemName || "")}</div></td>
       <td class="doc-center">${esc(l.uom || "NOS")}</td>
-      <td class="doc-num"><strong>${fmtNum(l.qty, 2)}</strong></td>
+      <td class="doc-num"><strong>${fmtNum(getQty(l), 2)}</strong></td>
       <td>${esc(l.remarks || "")}</td>
     </tr>
   `).join("");

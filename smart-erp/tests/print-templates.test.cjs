@@ -221,6 +221,12 @@ test("PDF Engine & Print Studio Wiring Integrity", () => {
   });
   assert.ok(grnHtml.includes("120.00") && grnHtml.includes("115.00") && grnHtml.includes("5.00"), "renderGrn must render dnQty, qty, and rejQty from grnBundle lines");
 
+  const scnHtml = printTemplates.renderScnPurch(sampleCompany, {
+    note: { scnPurchId: 4, scnPurchDate: "2026-11-30", purchId: 4, grnDate: "2026-11-30", vendorName: "MAHALAXMI EXTRUSION", dcNo: "1425", dcDate: "2026-11-30" },
+    lines: [{ itemCode: "BBI-01", itemName: "1254", uom: "NOS", qtyAccp: 250, remarks: "OK" }]
+  });
+  assert.ok(scnHtml.includes("250.00"), "renderScnPurch must render qtyAccp from scnpurchBundle lines");
+
   const dcHtml = printTemplates.renderDeliveryChallan(sampleCompany, {
     note: { dcNo: "1", dcDate: "2026-11-15", poNo: "154" },
     cust: { name: "GHANSHYAM INDUSTRIES", address: "Plot 3239/B, Jamnagar" },

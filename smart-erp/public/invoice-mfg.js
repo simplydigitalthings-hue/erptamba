@@ -894,15 +894,15 @@
         <table class="doc-table">
           <thead>
             <tr>
-              <th class="doc-center" style="width:28px;">Sl</th>
+              <th class="doc-center" style="width:22px;">Sl</th>
               <th>Description of Excisable Goods</th>
-              <th class="doc-center" style="width:62px;">Tariff Head</th>
-              <th class="doc-num" style="width:62px;">Qty</th>
-              <th class="doc-num" style="width:76px;">Assessable</th>
-              <th class="doc-num" style="width:66px;">CE Duty</th>
-              <th class="doc-num" style="width:56px;">ED Cess</th>
-              <th class="doc-num" style="width:56px;">H.ED Cess</th>
-              <th class="doc-num" style="width:78px;">Total Duty</th>
+              <th class="doc-center" style="width:52px;">Tariff</th>
+              <th class="doc-num" style="width:56px;">Qty</th>
+              <th class="doc-num" style="width:66px;">Assessable</th>
+              <th class="doc-num" style="width:52px;">CE Duty</th>
+              <th class="doc-num" style="width:48px;">ED Cess</th>
+              <th class="doc-num" style="width:52px;">H.ED Cess</th>
+              <th class="doc-num" style="width:64px;">Total Duty</th>
             </tr>
           </thead>
           <tbody>
@@ -916,7 +916,7 @@
                   <td class="doc-center">${i + 1}</td>
                   <td><div class="doc-item-code">${PK.esc(l.code || "")}</div><div class="doc-item-desc">${PK.esc(l.name || "")}</div></td>
                   <td class="doc-center">8481.80</td>
-                  <td class="doc-num">${PK.fmtNum(l.qty, 2)} ${PK.esc(l.uom || "")}</td>
+                  <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong>${l.uom ? `<div class="doc-item-meta">${PK.esc(l.uom)}</div>` : ""}</td>
                   <td class="doc-num">${PK.fmtNum(lineAssessable, 2)}</td>
                   <td class="doc-num">${PK.fmtNum(lineExcise, 2)}<div class="doc-item-meta">${excisePerc}%</div></td>
                   <td class="doc-num">${PK.fmtNum(lineCess, 2)}<div class="doc-item-meta">${cessPerc}%</div></td>
@@ -950,7 +950,7 @@
       size: "a4",
       orientation: "portrait",
       supportsCopySelector: true,
-      defaultCopy: "ORIGINAL FOR BUYER"
+      defaultCopy: "ORIGINAL FOR RECIPIENT"
     });
   }
 

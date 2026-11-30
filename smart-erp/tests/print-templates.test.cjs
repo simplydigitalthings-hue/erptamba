@@ -183,13 +183,20 @@ test("PDF Engine & Print Studio Wiring Integrity", () => {
   assert.ok(indexHtml.includes('/print-theme.css?v='), "index.html must load print-theme.css");
   assert.ok(indexHtml.includes('id="print-preview-paper"'), "Print Studio must include paper size/orientation selector");
   assert.ok(indexHtml.includes('id="print-preview-copy"'), "Print Studio must include copy badge selector");
+  assert.ok(indexHtml.includes('value="ALL_3"'), "Print Studio copy selector must include All 3 Copies option");
   assert.ok(indexHtml.includes('id="print-preview-btn-pdf"'), "Print Studio must include Download PDF action");
   assert.ok(indexHtml.includes('id="company-logo-input"'), "Company setup must include print logo uploader");
   assert.ok(indexHtml.includes('id="company-bank-name"'), "Company setup must include bank details inputs");
 
+  const printThemeCss = fs.readFileSync(path.join(__dirname, "../public/print-theme.css"), "utf8");
+  assert.ok(printThemeCss.includes("minmax(0, 1fr) minmax(0, 1fr)"), "3-column metadata grid must constrain tracks with minmax(0, ...)");
+  assert.ok(printThemeCss.includes("overflow-wrap: anywhere"), "Metadata values must wrap long strings without horizontal overflow");
+  assert.ok(printThemeCss.includes(".doc-copy-page"), "Print stylesheet must define multi-copy page breaks");
+
   const printJs = fs.readFileSync(path.join(__dirname, "../public/print.js"), "utf8");
   assert.ok(printJs.includes("window.PrintKit"), "public/print.js must export window.PrintKit");
   assert.ok(printJs.includes("window.openServerPrintPreview"), "public/print.js must export window.openServerPrintPreview");
+  assert.ok(printJs.includes("buildCopyAwareHtml") && printJs.includes("ALL_3_COPIES"), "public/print.js must render All 3 Copies mode");
 
   // Ensure legacy raw window.open('/api/print?...') in standard UI modules are wrapped cleanly with openServerPrintPreview
   const publicDir = path.join(__dirname, "../public");

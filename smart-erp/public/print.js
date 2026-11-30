@@ -366,11 +366,37 @@
     });
   }
 
+  const ALL_3_COPIES = [
+    "ORIGINAL FOR RECIPIENT",
+    "DUPLICATE FOR TRANSPORTER",
+    "TRIPLICATE FOR SUPPLIER"
+  ];
+
+  function buildCopyAwareHtml(baseHtml, copyMode) {
+    if (copyMode !== "ALL_3") {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = baseHtml;
+      syncCopyBadgeInContainer(wrap, copyMode);
+      return wrap.innerHTML;
+    }
+    return ALL_3_COPIES.map((label, idx) => {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = baseHtml;
+      syncCopyBadgeInContainer(wrap, label);
+      const divider = idx < ALL_3_COPIES.length - 1
+        ? `<div class="doc-copy-divider no-print"><span>Next Copy: ${esc(ALL_3_COPIES[idx + 1])}</span></div>`
+        : "";
+      return `<div class="doc-copy-page">${wrap.innerHTML}</div>${divider}`;
+    }).join("");
+  }
+
   let studioState = {
     title: "Print Preview",
     html: "",
+    baseHtml: "",
     extraCss: "",
     sourceUrl: "",
+    isMultiCopy: false,
     size: "a4",
     orientation: "portrait"
   };
@@ -447,7 +473,7 @@
   }
 
   function openStandaloneTabFromStudio() {
-    if (studioState.sourceUrl) {
+    if (studioState.sourceUrl && !studioState.isMultiCopy) {
       window.open(studioState.sourceUrl, "_blank");
       return;
     }
@@ -504,8 +530,10 @@
     studioState = {
       title,
       html: rawHtml,
+      baseHtml: rawHtml,
       extraCss,
       sourceUrl: String(opts.sourceUrl || ""),
+      isMultiCopy: false,
       size,
       orientation
     };
@@ -546,14 +574,30 @@
       if (copyWrap && copySel) {
         const hasBadgeSlot = Boolean(sheet.querySelector("[data-doc-copy-badge]")) || Boolean(opts.supportsCopySelector);
         copyWrap.hidden = !hasBadgeSlot;
+        copySel.querySelectorAll('option[data-custom-copy="true"]').forEach((opt) => opt.remove());
         if (hasBadgeSlot) {
-          if (opts.defaultCopy !== undefined) copySel.value = opts.defaultCopy;
-          syncCopyBadgeInContainer(sheet, copySel.value);
-          syncCopyBadgeInContainer(r, copySel.value);
-          copySel.onchange = () => {
-            syncCopyBadgeInContainer(sheet, copySel.value);
-            syncCopyBadgeInContainer(r, copySel.value);
+          if (opts.defaultCopy !== undefined) {
+            const targetVal = String(opts.defaultCopy);
+            if (targetVal && ![...copySel.options].some((o) => o.value === targetVal)) {
+              const customOpt = document.createElement("option");
+              customOpt.value = targetVal;
+              customOpt.textContent = targetVal;
+              customOpt.setAttribute("data-custom-copy", "true");
+              copySel.insertBefore(customOpt, copySel.firstChild);
+            }
+            copySel.value = targetVal;
+          }
+          const applyCopyMode = () => {
+            const mode = copySel.value;
+            studioState.isMultiCopy = mode === "ALL_3";
+            const rendered = buildCopyAwareHtml(studioState.baseHtml, mode);
+            studioState.html = rendered;
+            sheet.innerHTML = styleTag + rendered;
+            r.innerHTML = styleTag + rendered;
+            requestAnimationFrame(applySheetTransform);
           };
+          applyCopyMode();
+          copySel.onchange = applyCopyMode;
         }
       }
 

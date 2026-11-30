@@ -535,6 +535,11 @@
     }
   });
 
+  grid.addEventListener("focusin", (event) => {
+    const input = event.target;
+    if (input.matches("[data-code]")) showMenu(input, input.value);
+  });
+
   grid.addEventListener("keydown", (event) => {
     digitsOnly(event);
     const input = event.target;

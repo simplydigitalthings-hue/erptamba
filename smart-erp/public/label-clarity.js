@@ -82,9 +82,10 @@
   }
 
   function run() {
-    const main = document.getElementById("main-window");
-    if (!main) return;
-    main.querySelectorAll("label").forEach(normalizeLabel);
+    document.querySelectorAll("label").forEach((label) => {
+      if (label.closest("#login-window, #license-modal, #closed")) return;
+      normalizeLabel(label);
+    });
     normalizeLegends();
   }
 

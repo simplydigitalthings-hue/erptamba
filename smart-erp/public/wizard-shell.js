@@ -330,7 +330,7 @@
     const itemsBridge = document.createElement("div");
     itemsBridge.className = "erp-wiz-items-bridge";
     const reviewCard = document.createElement("div");
-    reviewCard.className = "erp-wiz-review-card";
+    reviewCard.className = "erp-wiz-review-box";
     if (footerEl && footerEl.parentNode) {
       footerEl.parentNode.insertBefore(itemsBridge, footerEl);
       footerEl.parentNode.insertBefore(reviewCard, footerEl);
@@ -346,15 +346,21 @@
       const rows = Array.from(gridRoot.querySelectorAll("tbody tr"));
       const items = [];
       rows.forEach((tr) => {
-        const codeEl = tr.querySelector("input[data-code], input[data-field='code'], input");
-        const codeVal = codeEl ? String(codeEl.value || "").trim() : "";
-        const textCells = Array.from(tr.cells).map((c) => c.textContent.trim()).filter(Boolean);
-        const qtyEl = tr.querySelector("input[data-qty], input[data-moq], input[data-field='qty'], input[data-field='moq']");
-        const qtyVal = qtyEl ? String(qtyEl.value || "").trim() : "";
-        const label = codeVal || (textCells.length > 1 ? textCells[1] : "");
-        if (label) {
-          items.push(qtyVal ? `${label} (${qtyVal})` : label);
+        const codeEl = tr.querySelector("input[data-code], input[data-field='code'], td:nth-child(2) input");
+        if (codeEl) {
+          const codeVal = String(codeEl.value || "").trim();
+          if (!codeVal) return;
+          const qtyEl = tr.querySelector("input[data-qty], input[data-moq], input[data-field='qty'], input[data-field='moq']");
+          const qtyVal = qtyEl ? String(qtyEl.value || "").trim() : "";
+          items.push(qtyVal ? `${codeVal} (${qtyVal})` : codeVal);
+          return;
         }
+        const cloneCells = Array.from(tr.cells).map((c) => {
+          const clone = c.cloneNode(true);
+          clone.querySelectorAll("button").forEach((b) => b.remove());
+          return clone.textContent.trim();
+        }).filter(Boolean);
+        if (cloneCells.length > 1) items.push(cloneCells[1]);
       });
       return items;
     }

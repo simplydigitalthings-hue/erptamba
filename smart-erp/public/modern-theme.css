@@ -6724,11 +6724,12 @@ body.dark-theme .sal-netpay-amount {
   color: var(--primary) !important;
 }
 
+:is(#main-window, body) .erp-workspace-window .wiz-step-hidden,
 .wiz-step-hidden {
   display: none !important;
 }
 
-.erp-wiz-review-card {
+.erp-wiz-review-box {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--primary-border);
   border-radius: var(--radius-md);

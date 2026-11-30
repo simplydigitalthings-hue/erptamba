@@ -91,5 +91,40 @@ test("UX Redesign Add Item & Step 1 Bridge: PO, Enquiry, Quote, DC & Wizard Shel
   assert.ok(indexHtml.includes('id="quote-btn-add-line"') && quoteJs.includes("quote-btn-add-line"), "Quotation must provide + Add Item button");
   assert.ok(indexHtml.includes('id="dc-btn-add-line"') && dcJs.includes("dc-btn-add-line"), "Delivery Challan must provide + Add Item button");
   assert.ok(wizardShellJs.includes("erp-wiz-items-bridge") && wizardShellJs.includes("+ Add Items (Step 2) ->"), "wizard-shell.js must render Step 1 items summary and jump button");
-  assert.ok(labelClarityJs.includes("erp-lbl-wrap") && labelClarityJs.includes('document.addEventListener("erp:panels-changed", run)'), "label-clarity.js must wrap label badges inline and re-run on panel changes");
+  assert.ok(wizardShellJs.includes("erp-wiz-review-box") && !wizardShellJs.includes("erp-wiz-review-card"), "wizard-shell.js must use .erp-wiz-review-box (never -card) so workspace-layout.js does not expand hidden steps");
+  assert.ok(poJs.includes('grid.addEventListener("focusin"') && enqJs.includes('grid.addEventListener("focusin"'), "po.js and enq.js must auto-open item picker on Item Code focus");
+  assert.ok(labelClarityJs.includes("erp-lbl-wrap") && labelClarityJs.includes('document.addEventListener("erp:panels-changed", run)') && labelClarityJs.includes('document.querySelectorAll("label")'), "label-clarity.js must normalize labels across document, wrap inline, and re-run on panel changes");
+});
+
+test("UX Redesign HTML Structure: All core sections sit cleanly inside #main-window and .stage with balanced tags", () => {
+  const lines = indexHtml.split(/\r?\n/);
+  const stack = [];
+  const voidTags = new Set(["meta","link","input","br","hr","img","source","wbr","col","param","area","base","embed","track"]);
+  const tracked = {};
+  for (let i = 0; i < lines.length; i++) {
+    const re = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>/g;
+    let m;
+    while ((m = re.exec(lines[i]))) {
+      const isClose = m[1] === "/";
+      const tag = m[2].toLowerCase();
+      if (voidTags.has(tag) || m[3].endsWith("/")) continue;
+      if (!isClose) {
+        const idM = m[3].match(/id=["']([^"']+)["']/i);
+        const entry = { tag, id: idM ? idM[1] : "" };
+        if (entry.id && ["enq","po","grn","quote","dc","invoice-mfg"].includes(entry.id)) {
+          tracked[entry.id] = stack.map((s) => s.id || s.tag);
+        }
+        stack.push(entry);
+      } else {
+        const idx = stack.map((x) => x.tag).lastIndexOf(tag);
+        assert.notStrictEqual(idx, -1, `Unexpected closing </${tag}> at line ${i + 1}`);
+        const popped = stack.splice(idx);
+        assert.strictEqual(popped.length, 1, `Mismatched closing </${tag}> at line ${i + 1}`);
+      }
+    }
+  }
+  assert.strictEqual(stack.length, 0, "index.html must have zero unclosed tags");
+  for (const id of ["enq","po","grn","quote","dc","invoice-mfg"]) {
+    assert.ok(tracked[id] && tracked[id].includes("main-window"), `#${id} must remain nested inside #main-window`);
+  }
 });

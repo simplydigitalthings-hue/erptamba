@@ -584,10 +584,13 @@
     });
 
     // Reset back to Step 1 neatly when New button is clicked
+    section._erpResetWizard = () => {
+      if (!isAllStepsMode()) setStep(0);
+    };
     const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
     if (newBtn) {
       newBtn.addEventListener("click", () => {
-        if (!isAllStepsMode()) setStep(0);
+        section._erpResetWizard();
       });
     }
 
@@ -668,9 +671,144 @@
     }
   }
 
+  const FIRST_SELECTION_MAP = {
+    enq: "#enq-vendor",
+    po: "#po-vendor",
+    grn: "#grn-vendor",
+    quote: "#quote-cust",
+    dc: "#dc-cust",
+    "invoice-mfg": "#invmfg-cust",
+    scnpurch: "#scnpurch-grn-id",
+    invpurch: "#invpurch-vendor",
+    mfgpo: "#mfgpo-cust",
+    "labour-po": "#labpo-cust",
+    "labour-dc-in": "#dcin-cust",
+    "labour-dc-out": "#dcout-cust",
+    "labour-invoice": "#invlab-cust",
+    "subcon-po": "#subconpo-supp",
+    "subcon-dc-out": "#subcondcout-supp",
+    "subcon-dc-in": "#subcondcin-supp",
+    "subcon-scn": "#subcon-scn-dc-id",
+    "subcon-invoice": "#subcon-inv-supp",
+    payments: "#pay-exp-type",
+    receipts: "#recp-inc-type",
+    iwo: "#iwo-whom",
+    issue: "#issue-store",
+    scngen: "#scngen-store",
+    ist: "#ist-from",
+    esti: "#esti-cust",
+    "inspection-random": "#ins-dc-type",
+    "inspection-inde": "#insinde-sno",
+    "inspection-sc": "#inssc-dc-type",
+    "inspection-in": "#insin-cust"
+  };
+
+  function focusFirstSelection(section) {
+    if (!section || section.hidden) return;
+    const stage = document.querySelector(".stage");
+    if (stage) stage.scrollTop = 0;
+    section.scrollTop = 0;
+
+    const preferredSel = FIRST_SELECTION_MAP[section.id];
+    let target = preferredSel ? section.querySelector(preferredSel) : null;
+    if (!target || target.disabled || target.offsetParent === null) {
+      target = Array.from(section.querySelectorAll("select, input:not([type='hidden']):not([type='search']):not([readonly])"))
+        .find((el) => !el.disabled && el.offsetParent !== null && !/(-find|search)/i.test(el.id || ""));
+    }
+    if (!target) return;
+
+    try {
+      target.focus({ preventScroll: true });
+    } catch {
+      target.focus();
+    }
+    target.classList.remove("erp-start-pulse");
+    void target.offsetWidth;
+    target.classList.add("erp-start-pulse");
+    clearTimeout(target._erpPulseTimer);
+    target._erpPulseTimer = setTimeout(() => target.classList.remove("erp-start-pulse"), 1400);
+  }
+
+  function startFormFresh(section) {
+    if (!section || section.hidden) return;
+    let finished = false;
+    let settleTimer = null;
+    let maxTimer = null;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(settleTimer);
+      clearTimeout(maxTimer);
+      observer.disconnect();
+      if (section.hidden) return;
+      const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
+      if (newBtn && !newBtn.disabled && !newBtn.hidden) {
+        newBtn.click();
+      }
+      if (typeof section._erpResetWizard === "function") {
+        section._erpResetWizard();
+      }
+      setTimeout(() => focusFirstSelection(section), 40);
+    };
+
+    const observer = new MutationObserver(() => {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(finish, 180);
+    });
+    observer.observe(section, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    settleTimer = setTimeout(finish, 180);
+    maxTimer = setTimeout(finish, 1200);
+  }
+
+  function enableEnterNextField(section) {
+    if (!section || section.dataset.enterNavReady === "true") return;
+    section.dataset.enterNavReady = "true";
+    section.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const t = e.target;
+      if (!t || !t.matches("input, select")) return;
+      if (t.type === "search" || /(-find|search)/i.test(t.id || "")) return;
+      if (t.closest("textarea, button, table, .item-menu, .erp-register-panel, .erp-wizard-bar")) return;
+
+      const fields = Array.from(section.querySelectorAll("input:not([type='hidden']):not([type='search']), select"))
+        .filter((el) => {
+          if (el.disabled || el.readOnly) return false;
+          if (el.offsetParent === null) return false;
+          if (/(-find|search)/i.test(el.id || "")) return false;
+          if (el.closest("table, .erp-wizard-bar, .actions, .mfgpo-actions, .invmfg-actions")) return false;
+          return true;
+        });
+      const idx = fields.indexOf(t);
+      if (idx >= 0 && idx + 1 < fields.length) {
+        e.preventDefault();
+        fields[idx + 1].focus();
+      }
+    });
+  }
+
   function init() {
     Object.entries(WIZARD_SPECS).forEach(([id, spec]) => enhanceSection(id, spec));
     Object.entries(BROWSE_ONLY_SPECS).forEach(([id, spec]) => enhanceBrowseHeader(id, spec));
+    Object.keys(FIRST_SELECTION_MAP).forEach((id) => {
+      const sec = document.getElementById(id);
+      if (!sec) return;
+      enableEnterNextField(sec);
+      const newBtn = sec.querySelector("button[id$='-new'], button[id$='-btn-new']");
+      if (newBtn && newBtn.dataset.focusHooked !== "true") {
+        newBtn.dataset.focusHooked = "true";
+        newBtn.addEventListener("click", () => {
+          setTimeout(() => focusFirstSelection(sec), 50);
+        });
+      }
+    });
+
+    document.addEventListener("erp:form-opened", () => {
+      const active = Object.keys(FIRST_SELECTION_MAP)
+        .map((id) => document.getElementById(id))
+        .find((sec) => sec && !sec.hidden);
+      if (active) startFormFresh(active);
+    });
   }
 
   if (document.readyState === "loading") {

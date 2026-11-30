@@ -386,6 +386,11 @@ function dispatchMenuItem(item) {
       if (typeof window.toggleDashboard === "function") {
         window.toggleDashboard(false);
       }
+      setTimeout(() => {
+        document.dispatchEvent(new CustomEvent("erp:form-opened", {
+          detail: { form: item?.form || "", label: item?.label || "" }
+        }));
+      }, 0);
       if (!window.ERP_MULTI_TAB) {
         if (item.form !== "frmProdn" && window.closeProdn) window.closeProdn();
         if (item.form !== "frmProdnWOIssue" && window.closeIwo) window.closeIwo();

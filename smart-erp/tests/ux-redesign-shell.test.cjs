@@ -20,7 +20,7 @@ test("UX Redesign Shell: Header, Open Tab Strip, Command Palette & Script Tags i
   assert.ok(indexHtml.includes('id="erp-tab-strip"'), "Workspace must include #erp-tab-strip");
   assert.ok(indexHtml.includes('id="cmd-palette-modal"'), "DOM must include #cmd-palette-modal");
   assert.ok(indexHtml.includes('/nav-shell.js?v=20261130'), "Must load nav-shell.js");
-  assert.ok(indexHtml.includes('/wizard-shell.js?v=20261130'), "Must load wizard-shell.js");
+  assert.ok(indexHtml.includes('/wizard-shell.js?v=2026'), "Must load wizard-shell.js");
   assert.ok(indexHtml.includes('/label-clarity.js?v=20261130'), "Must load label-clarity.js");
 });
 
@@ -80,6 +80,10 @@ test("UX Redesign wizard-shell.js: 3-Step Wizard, All-Steps Toggle & Browse Reco
   assert.ok(wizardShellJs.includes("function enhanceBrowseHeader("), "wizard-shell.js must define enhanceBrowseHeader");
   assert.ok(wizardShellJs.includes('id="erp-reg-year"'), "Register drawer must include Financial Year filter dropdown");
   assert.ok(wizardShellJs.includes("erp-reg-print-btn"), "Register drawer must include quick Print action");
+  assert.ok(appJs.includes("erp:form-opened"), "app.js must emit erp:form-opened on dispatchMenuItem");
+  assert.ok(wizardShellJs.includes("const FIRST_SELECTION_MAP ="), "wizard-shell.js must define FIRST_SELECTION_MAP");
+  assert.ok(wizardShellJs.includes("function startFormFresh(") && wizardShellJs.includes("function focusFirstSelection(") && wizardShellJs.includes("function enableEnterNextField("), "wizard-shell.js must provide startFormFresh, focusFirstSelection, and enableEnterNextField");
+  assert.ok(modernCss.includes(".erp-start-pulse"), "modern-theme.css must style .erp-start-pulse");
 });
 
 test("UX Redesign label-clarity.js & modern-theme.css: Required vs Optional & Complete Styling", () => {

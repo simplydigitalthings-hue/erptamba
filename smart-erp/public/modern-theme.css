@@ -6956,6 +6956,26 @@ body.dark-theme .sal-netpay-amount {
   background: var(--primary-subtle);
 }
 
+@keyframes erpStartPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(15, 79, 66, 0.45);
+    border-color: var(--primary);
+  }
+  60% {
+    box-shadow: 0 0 0 4px rgba(15, 79, 66, 0.18);
+    border-color: var(--primary);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(15, 79, 66, 0);
+  }
+}
+
+.erp-start-pulse {
+  animation: erpStartPulse 1.3s ease-out 1;
+  outline: 2px solid rgba(15, 79, 66, 0.25);
+  outline-offset: 1px;
+}
+
 .erp-register-table-wrap {
   flex: 1;
   overflow: auto;

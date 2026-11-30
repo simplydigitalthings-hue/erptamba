@@ -7137,10 +7137,33 @@ body.dark-theme .sal-netpay-amount {
   background: var(--danger-subtle) !important;
 }
 
-#po[data-wizard-ready="true"] .issue-grid,
-#enq[data-wizard-ready="true"] .issue-grid {
+:is(#main-window, body) section[data-wizard-ready="true"] .erp-table-scroll,
+:is(#main-window, body) section[data-wizard-ready="true"] .issue-grid {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
   max-height: none !important;
+  background: var(--bg-surface) !important;
+  border-color: var(--border-color) !important;
   overflow: visible !important;
+}
+
+.item-menu {
+  background: var(--bg-surface-elevated) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.item-menu button {
+  color: var(--text-main) !important;
+  background: transparent !important;
+}
+
+.item-menu button:hover,
+.item-menu button.on {
+  background: var(--primary-subtle) !important;
+  color: var(--primary) !important;
 }
 
 @media screen and (max-width: 900px) {

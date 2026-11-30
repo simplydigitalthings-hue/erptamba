@@ -518,6 +518,11 @@
       if (input) showMenu(input, "");
       return;
     }
+    const codeInput = event.target.closest("[data-code]");
+    if (codeInput) {
+      showMenu(codeInput, codeInput.value);
+      return;
+    }
     if (event.target.tagName === "TH" && !lines.length) {
       lines.push(emptyLine());
       paint();
@@ -533,11 +538,6 @@
       readLines();
       total();
     }
-  });
-
-  grid.addEventListener("focusin", (event) => {
-    const input = event.target;
-    if (input.matches("[data-code]")) showMenu(input, input.value);
   });
 
   grid.addEventListener("keydown", (event) => {

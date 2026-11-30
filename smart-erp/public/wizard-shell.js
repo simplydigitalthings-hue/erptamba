@@ -329,6 +329,29 @@
     const footerEl = section.querySelector(spec.footerSelector);
     const itemsBridge = document.createElement("div");
     itemsBridge.className = "erp-wiz-items-bridge";
+    itemsBridge.innerHTML = `
+      <div class="erp-wiz-bridge-info">
+        <div class="erp-wiz-bridge-title">
+          <span>Line Items</span>
+          <span class="erp-wiz-count-pill">0 items</span>
+        </div>
+        <div class="erp-wiz-bridge-body"></div>
+      </div>
+      <button type="button" class="btn erp-btn-primary erp-wiz-jump-items">+ Add Items (Step 2) -&gt;</button>
+    `;
+    const bridgeCountPill = itemsBridge.querySelector(".erp-wiz-count-pill");
+    const bridgeBody = itemsBridge.querySelector(".erp-wiz-bridge-body");
+    const bridgeJumpBtn = itemsBridge.querySelector(".erp-wiz-jump-items");
+    bridgeJumpBtn.addEventListener("click", () => {
+      setStep(1);
+      const targetSel = spec.steps[1] && spec.steps[1].selectors[0];
+      const targetRoot = targetSel ? section.querySelector(targetSel) : null;
+      if (targetRoot) {
+        const focusEl = targetRoot.querySelector("[data-code='0'], [data-field='code'], input, button.erp-btn-add-line");
+        if (focusEl && !focusEl.disabled) focusEl.focus({ preventScroll: true });
+      }
+    });
+
     const reviewCard = document.createElement("div");
     reviewCard.className = "erp-wiz-review-box";
     if (footerEl && footerEl.parentNode) {
@@ -376,25 +399,9 @@
         ? `<div class="erp-wiz-chips">${items.slice(0, 5).map((t) => `<span class="erp-wiz-chip">${esc(t)}</span>`).join("")}${count > 5 ? `<span class="erp-wiz-chip muted">+${count - 5} more</span>` : ""}</div>`
         : `<p class="erp-wiz-bridge-hint">${isInvoice ? "Select a Customer and one or more DCs above, then review invoice items in Step 2." : "No items added yet. Click '+ Add Items (Step 2)' to enter item codes, quantities, and rates."}</p>`;
 
-      itemsBridge.innerHTML = `
-        <div class="erp-wiz-bridge-info">
-          <div class="erp-wiz-bridge-title">
-            <span>Line Items</span>
-            <span class="erp-wiz-count-pill">${count} ${count === 1 ? "item" : "items"}</span>
-          </div>
-          ${previewHtml}
-        </div>
-        <button type="button" class="btn erp-btn-primary erp-wiz-jump-items">${esc(btnLabel)}</button>
-      `;
-      itemsBridge.querySelector(".erp-wiz-jump-items").addEventListener("click", () => {
-        setStep(1);
-        const targetSel = spec.steps[1] && spec.steps[1].selectors[0];
-        const targetRoot = targetSel ? section.querySelector(targetSel) : null;
-        if (targetRoot) {
-          const focusEl = targetRoot.querySelector("[data-code='0'], [data-field='code'], input, button.erp-btn-add-line");
-          if (focusEl && !focusEl.disabled) focusEl.focus();
-        }
-      });
+      bridgeCountPill.textContent = `${count} ${count === 1 ? "item" : "items"}`;
+      bridgeBody.innerHTML = previewHtml;
+      bridgeJumpBtn.textContent = btnLabel;
     }
 
     // 3. Inject Prev / Next step buttons cleanly inside footer bar

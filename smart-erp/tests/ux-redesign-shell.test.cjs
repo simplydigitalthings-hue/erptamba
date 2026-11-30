@@ -92,7 +92,8 @@ test("UX Redesign Add Item & Step 1 Bridge: PO, Enquiry, Quote, DC & Wizard Shel
   assert.ok(indexHtml.includes('id="dc-btn-add-line"') && dcJs.includes("dc-btn-add-line"), "Delivery Challan must provide + Add Item button");
   assert.ok(wizardShellJs.includes("erp-wiz-items-bridge") && wizardShellJs.includes("+ Add Items (Step 2) ->"), "wizard-shell.js must render Step 1 items summary and jump button");
   assert.ok(wizardShellJs.includes("erp-wiz-review-box") && !wizardShellJs.includes("erp-wiz-review-card"), "wizard-shell.js must use .erp-wiz-review-box (never -card) so workspace-layout.js does not expand hidden steps");
-  assert.ok(poJs.includes('grid.addEventListener("focusin"') && enqJs.includes('grid.addEventListener("focusin"'), "po.js and enq.js must auto-open item picker on Item Code focus");
+  assert.ok(wizardShellJs.includes("const bridgeJumpBtn = itemsBridge.querySelector") && !wizardShellJs.includes("itemsBridge.innerHTML = `\n        <div class=\"erp-wiz-bridge-info\">"), "wizard-shell.js must keep a persistent jump button across updates so blur/change never drops clicks");
+  assert.ok(poJs.includes('event.target.closest("[data-code]")') && enqJs.includes('event.target.closest("[data-code]")'), "po.js and enq.js must open item picker on Item Code click");
   assert.ok(labelClarityJs.includes("erp-lbl-wrap") && labelClarityJs.includes('document.addEventListener("erp:panels-changed", run)') && labelClarityJs.includes('document.querySelectorAll("label")'), "label-clarity.js must normalize labels across document, wrap inline, and re-run on panel changes");
 });
 

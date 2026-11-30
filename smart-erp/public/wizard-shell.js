@@ -884,6 +884,171 @@
     });
   }
 
+  const NEXT_FLOW_MAP = {
+    enq: { nextForm: "frmPurchasePO", nextLabel: "Purchase Order", customNext: () => {
+      const enqId = Number(document.getElementById("enq-id")?.value || 0);
+      if (enqId > 0 && typeof window.openPoFromEnquiry === "function") {
+        window.openPoFromEnquiry(enqId);
+        return true;
+      }
+      return false;
+    } },
+    po: { nextForm: "frmPurchaseGRN", nextLabel: "Goods Receipt Note (GRN)" },
+    grn: { nextForm: "frmPurchStoreCrNote", nextLabel: "Purchase SCN" },
+    scnpurch: { nextForm: "frmInvoicePurch", nextLabel: "Purchase Invoice" },
+    invpurch: { nextForm: "NEW", nextLabel: "New Purchase Invoice" },
+    esti: { nextForm: "frmQuote", nextLabel: "Quotation" },
+    quote: { nextForm: "frmMfgPO", nextLabel: "Manufacturing PO (Inwards)" },
+    mfgpo: { nextForm: "frmDC", nextLabel: "Delivery Challan" },
+    dc: { nextForm: "frmInvoice", nextLabel: "Manufacturing Invoice" },
+    "invoice-mfg": { nextForm: "frmReceipts", nextLabel: "Receipt Voucher" },
+    "labour-po": { nextForm: "frmDCIncoming", nextLabel: "Labour DC Inwards" },
+    "labour-dc-in": { nextForm: "frmDCOutgoing", nextLabel: "Labour DC Outwards" },
+    "labour-dc-out": { nextForm: "frmInvoiceL", nextLabel: "Labour Invoice" },
+    "labour-invoice": { nextForm: "NEW", nextLabel: "New Labour Invoice" },
+    "subcon-po": { nextForm: "frmDCSubConOut", nextLabel: "Subcontract DC Outwards" },
+    "subcon-dc-out": { nextForm: "frmDCSubConIn", nextLabel: "Subcontract DC Inwards" },
+    "subcon-dc-in": { nextForm: "frmDcSubConStoreCrNote", nextLabel: "Subcontract SCN" },
+    "subcon-scn": { nextForm: "frmInvoiceSC", nextLabel: "Subcontract Invoice" },
+    "subcon-invoice": { nextForm: "NEW", nextLabel: "New Subcontract Invoice" },
+    iwo: { nextForm: "frmStockIssue", nextLabel: "Material Issue Note" },
+    issue: { nextForm: "NEW", nextLabel: "New Material Issue" },
+    scngen: { nextForm: "NEW", nextLabel: "New General SCN" },
+    ist: { nextForm: "NEW", nextLabel: "New Inter-Store Transfer" },
+    payments: { nextForm: "NEW", nextLabel: "New Payment Voucher" },
+    receipts: { nextForm: "NEW", nextLabel: "New Receipt Voucher" },
+    "inspection-random": { nextForm: "NEW", nextLabel: "New Inspection Report" },
+    "inspection-inde": { nextForm: "NEW", nextLabel: "New Individual Inspection" },
+    "inspection-sc": { nextForm: "NEW", nextLabel: "New Subcontract Inspection" },
+    "inspection-in": { nextForm: "NEW", nextLabel: "New Incoming Inspection" }
+  };
+
+  function ensurePostSaveModal() {
+    let modal = document.getElementById("erp-post-save-modal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "erp-post-save-modal";
+    modal.className = "erp-register-backdrop";
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="erp-post-save-panel" role="dialog" aria-modal="true" aria-labelledby="erp-ps-title">
+        <div class="erp-register-head">
+          <div>
+            <h2 id="erp-ps-title">Record Saved</h2>
+            <p id="erp-ps-sub">Choose what you would like to do next.</p>
+          </div>
+          <button type="button" id="erp-ps-close" class="erp-reg-close-btn" title="Stay here">×</button>
+        </div>
+        <div class="erp-post-save-actions">
+          <button type="button" id="erp-ps-print" class="btn erp-post-save-btn">Print</button>
+          <button type="button" id="erp-ps-print-continue" class="btn erp-btn-primary erp-post-save-btn erp-post-save-btn--primary">Print &amp; Continue</button>
+          <button type="button" id="erp-ps-continue" class="btn erp-post-save-btn">Continue</button>
+          <button type="button" id="erp-ps-stay" class="btn erp-post-save-btn erp-post-save-btn--ghost">Stay on Screen</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
+    modal.querySelector("#erp-ps-close").addEventListener("click", () => { modal.hidden = true; });
+    modal.querySelector("#erp-ps-stay").addEventListener("click", () => { modal.hidden = true; });
+    return modal;
+  }
+
+  function runContinueFlow(section, cfg) {
+    if (!cfg) return;
+    if (typeof cfg.customNext === "function" && cfg.customNext()) return;
+    if (cfg.nextForm === "NEW") {
+      const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
+      if (newBtn && !newBtn.disabled) newBtn.click();
+      if (typeof section._erpResetWizard === "function") section._erpResetWizard();
+      setTimeout(() => focusFirstSelection(section), 50);
+      return;
+    }
+    if (window.ERP_NAV && typeof window.ERP_NAV.dispatchMenuItem === "function") {
+      window.ERP_NAV.dispatchMenuItem({ form: cfg.nextForm, label: cfg.nextLabel });
+    }
+  }
+
+  function openPostSaveModal(section) {
+    if (!section || section.hidden) return;
+    const cfg = NEXT_FLOW_MAP[section.id];
+    if (!cfg) return;
+    const modal = ensurePostSaveModal();
+    const specTitle = WIZARD_SPECS[section.id]?.title || BROWSE_ONLY_SPECS[section.id]?.title || "Document";
+    const printBtn = section.querySelector("button[id$='-print'], button[id$='-btn-print'], button[id$='-printer']");
+    const hasPrint = Boolean(printBtn && !printBtn.hidden);
+
+    modal.querySelector("#erp-ps-title").textContent = `${specTitle} Saved`;
+    modal.querySelector("#erp-ps-sub").textContent = `Next step: ${cfg.nextLabel}`;
+
+    const btnPrint = modal.querySelector("#erp-ps-print");
+    const btnPrintContinue = modal.querySelector("#erp-ps-print-continue");
+    const btnContinue = modal.querySelector("#erp-ps-continue");
+
+    btnPrint.hidden = !hasPrint;
+    btnPrintContinue.hidden = !hasPrint;
+    btnPrintContinue.textContent = `Print & Continue -> ${cfg.nextLabel}`;
+    btnContinue.textContent = `Continue -> ${cfg.nextLabel}`;
+
+    btnPrint.onclick = () => {
+      modal.hidden = true;
+      if (printBtn) printBtn.click();
+    };
+    btnContinue.onclick = () => {
+      modal.hidden = true;
+      runContinueFlow(section, cfg);
+    };
+    btnPrintContinue.onclick = () => {
+      modal.hidden = true;
+      const previewModal = document.getElementById("print-preview-modal");
+      if (previewModal) {
+        let sawOpen = !previewModal.hidden;
+        const obs = new MutationObserver(() => {
+          if (!previewModal.hidden) {
+            sawOpen = true;
+          } else if (sawOpen) {
+            obs.disconnect();
+            runContinueFlow(section, cfg);
+          }
+        });
+        obs.observe(previewModal, { attributes: true, attributeFilter: ["hidden"] });
+      }
+      if (printBtn) printBtn.click();
+    };
+
+    modal.hidden = false;
+    setTimeout(() => (hasPrint ? btnPrintContinue : btnContinue).focus(), 20);
+  }
+
+  function attachSaveObserver(section) {
+    if (!section || section.dataset.saveObsReady === "true") return;
+    const saveBtn = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
+    if (!saveBtn) return;
+    section.dataset.saveObsReady = "true";
+
+    let pendingSaveAt = 0;
+    saveBtn.addEventListener("click", () => {
+      pendingSaveAt = Date.now();
+    });
+
+    const obs = new MutationObserver(() => {
+      if (!pendingSaveAt) return;
+      if (Date.now() - pendingSaveAt > 8000) {
+        pendingSaveAt = 0;
+        return;
+      }
+      if (saveBtn.disabled && !section.hidden) {
+        pendingSaveAt = 0;
+        setTimeout(() => openPostSaveModal(section), 120);
+      }
+    });
+    obs.observe(saveBtn, { attributes: true, attributeFilter: ["disabled"] });
+  }
+
   function init() {
     Object.entries(WIZARD_SPECS).forEach(([id, spec]) => enhanceSection(id, spec));
     Object.entries(BROWSE_ONLY_SPECS).forEach(([id, spec]) => enhanceBrowseHeader(id, spec));
@@ -891,6 +1056,7 @@
       const sec = document.getElementById(id);
       if (!sec) return;
       enableEnterNextField(sec);
+      attachSaveObserver(sec);
       const newBtn = sec.querySelector("button[id$='-new'], button[id$='-btn-new']");
       if (newBtn && newBtn.dataset.focusHooked !== "true") {
         newBtn.dataset.focusHooked = "true";

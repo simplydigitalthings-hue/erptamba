@@ -6996,6 +6996,40 @@ body.dark-theme .sal-netpay-amount {
   outline-offset: 1px;
 }
 
+.erp-post-save-panel {
+  width: min(480px, 94vw);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+}
+
+.erp-post-save-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px 18px;
+}
+
+.erp-post-save-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 14px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+.erp-post-save-btn[hidden] {
+  display: none !important;
+}
+
+.erp-post-save-btn--ghost {
+  background: transparent !important;
+  color: var(--text-muted) !important;
+  border-color: transparent !important;
+}
+
 .erp-register-table-wrap {
   flex: 1;
   overflow: auto;

@@ -74,7 +74,22 @@ test("UX Redesign label-clarity.js & modern-theme.css: Required vs Optional & Co
   assert.ok(labelClarityJs.includes("req-star"), "label-clarity.js must attach red required stars");
   assert.ok(labelClarityJs.includes("Required field"), "label-clarity.js must normalize Optional Fields legends");
 
-  for (const cls of [".cmd-palette-trigger", ".erp-tab-strip", ".erp-wizard-bar", ".erp-register-panel", ".wiz-step-hidden", ".opt-tag", ".req-star"]) {
+  for (const cls of [".cmd-palette-trigger", ".erp-tab-strip", ".erp-wizard-bar", ".erp-register-panel", ".wiz-step-hidden", ".opt-tag", ".req-star", ".erp-wiz-items-bridge", ".erp-grid-add-bar", ".erp-btn-add-line", ".erp-row-del", ".erp-lbl-wrap"]) {
     assert.ok(modernCss.includes(cls), `modern-theme.css must define ${cls}`);
   }
+});
+
+test("UX Redesign Add Item & Step 1 Bridge: PO, Enquiry, Quote, DC & Wizard Shell", () => {
+  const poJs = fs.readFileSync(path.join(root, "public", "po.js"), "utf8");
+  const enqJs = fs.readFileSync(path.join(root, "public", "enq.js"), "utf8");
+  const quoteJs = fs.readFileSync(path.join(root, "public", "quote.js"), "utf8");
+  const dcJs = fs.readFileSync(path.join(root, "public", "dc.js"), "utf8");
+
+  assert.ok(poJs.includes("id=\"po-btn-add-line\"") && poJs.includes("if (blank && lines.length === 0) lines.push(emptyLine())"), "po.js must render + Add Item button and seed Row 1 on New");
+  assert.ok(enqJs.includes("id=\"enq-btn-add-line\"") && enqJs.includes("if (blank && lines.length === 0) lines.push(emptyLine())"), "enq.js must render + Add Item button and seed Row 1 on New");
+  assert.ok(poJs.includes("data-del=\"") && enqJs.includes("data-del=\""), "PO and Enquiry grids must provide per-row delete buttons");
+  assert.ok(indexHtml.includes('id="quote-btn-add-line"') && quoteJs.includes("quote-btn-add-line"), "Quotation must provide + Add Item button");
+  assert.ok(indexHtml.includes('id="dc-btn-add-line"') && dcJs.includes("dc-btn-add-line"), "Delivery Challan must provide + Add Item button");
+  assert.ok(wizardShellJs.includes("erp-wiz-items-bridge") && wizardShellJs.includes("+ Add Items (Step 2) ->"), "wizard-shell.js must render Step 1 items summary and jump button");
+  assert.ok(labelClarityJs.includes("erp-lbl-wrap") && labelClarityJs.includes('document.addEventListener("erp:panels-changed", run)'), "label-clarity.js must wrap label badges inline and re-run on panel changes");
 });

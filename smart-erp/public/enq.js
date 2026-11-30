@@ -131,19 +131,28 @@
     document.querySelector("#enq-total").value = money(sum);
   }
 
+  function emptyLine() {
+    return { code: "", name: "", uom: "", moq: "", rate: "", amount: "0.00" };
+  }
+
   function paint() {
     menu.hidden = true;
     grid.innerHTML = `<table><thead><tr>
-      <th>Sl.No</th><th>Item Code / Part No.</th><th>Item/Component Name</th><th>UOM</th><th>MOQ</th><th>Rate</th><th>Amount</th>
+      <th>Sl.No</th><th>Item Code / Part No.</th><th>Item/Component Name</th><th>UOM</th><th>MOQ</th><th>Rate</th><th>Amount</th><th style="width:36px"></th>
     </tr></thead><tbody>${lines.map((line, index) => `<tr>
       <td>${index + 1}</td>
-      <td><div class="item-pick"><input data-code="${index}" value="${esc(line.code)}" autocomplete="off"><button type="button" class="item-open" data-open="${index}" tabindex="-1">&#9662;</button></div></td>
+      <td><div class="item-pick"><input data-code="${index}" value="${esc(line.code)}" autocomplete="off" placeholder="Pick item..."><button type="button" class="item-open" data-open="${index}" tabindex="-1" title="Choose item">&#9662;</button></div></td>
       <td><input data-name="${index}" value="${esc(line.name)}"></td>
       <td><input data-uom="${index}" value="${esc(line.uom)}"></td>
-      <td><input data-moq="${index}" value="${esc(line.moq)}"></td>
-      <td><input data-rate="${index}" value="${esc(line.rate)}"></td>
+      <td><input data-moq="${index}" value="${esc(line.moq)}" placeholder="0"></td>
+      <td><input data-rate="${index}" value="${esc(line.rate)}" placeholder="0.00"></td>
       <td><input data-amt="${index}" class="calc" value="${esc(line.amount || "0.00")}" readonly></td>
-    </tr>`).join("")}</tbody></table>`;
+      <td style="text-align:center"><button type="button" class="erp-row-del" data-del="${index}" title="Remove row" tabindex="-1">&times;</button></td>
+    </tr>`).join("")}</tbody></table>
+    <div class="erp-grid-add-bar">
+      <button type="button" id="enq-btn-add-line" class="btn erp-btn-add-line">+ Add Item</button>
+      <span class="erp-grid-hint">Type Item Code, click the arrow to pick, or press [F5] Item Master</span>
+    </div>`;
   }
 
   function readLines() {
@@ -190,6 +199,7 @@
     document.querySelector("#enq-remark").value = note ? note.remark : "";
     document.querySelector("#enq-cert").checked = note ? note.cert : false;
     lines = note ? note.lines.map((line) => ({ ...line })) : [];
+    if (blank && lines.length === 0) lines.push(emptyLine());
     document.querySelector("#enq-new").disabled = !saved && blank;
     document.querySelector("#enq-modify").disabled = !saved;
     document.querySelector("#enq-delete").disabled = !saved;
@@ -223,6 +233,7 @@
   function payload() {
     readLines();
     total();
+    const cleanLines = lines.filter((l) => String(l.code || "").trim() || String(l.name || "").trim() || Number(l.moq) > 0);
     return {
       id: saved && data.note ? data.note.id : 0,
       no: document.querySelector("#enq-no").value,
@@ -231,7 +242,7 @@
       attn: document.querySelector("#enq-attn").value,
       remark: document.querySelector("#enq-remark").value,
       cert: document.querySelector("#enq-cert").checked,
-      lines
+      lines: cleanLines
     };
   }
 
@@ -282,6 +293,25 @@
   }
 
   grid.addEventListener("click", (event) => {
+    if (event.target.closest("#enq-btn-add-line")) {
+      readLines();
+      lines.push(emptyLine());
+      paint();
+      total();
+      const input = grid.querySelector(`[data-code="${lines.length - 1}"]`);
+      if (input) input.focus();
+      return;
+    }
+    const delBtn = event.target.closest("[data-del]");
+    if (delBtn) {
+      readLines();
+      const idx = Number(delBtn.dataset.del);
+      if (lines.length <= 1) lines = [emptyLine()];
+      else lines.splice(idx, 1);
+      paint();
+      total();
+      return;
+    }
     const open = event.target.closest("[data-open]");
     if (open) {
       const input = grid.querySelector(`[data-code="${open.dataset.open}"]`);
@@ -289,7 +319,7 @@
       return;
     }
     if (event.target.tagName === "TH" && !lines.length) {
-      lines.push({ code: "", name: "", uom: "", moq: "", rate: "", amount: "0.00" });
+      lines.push(emptyLine());
       paint();
       const input = grid.querySelector('[data-code="0"]');
       if (input) input.focus();

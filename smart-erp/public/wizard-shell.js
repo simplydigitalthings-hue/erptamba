@@ -108,7 +108,7 @@
       }),
       steps: [
         { id: "party", label: "1. Customer & Ref", selectors: [".quote-header-grid"] },
-        { id: "items", label: "2. Quoted Items & Rates", selectors: [".quote-grid-wrap"] },
+        { id: "items", label: "2. Quoted Items & Rates", selectors: [".quote-grid-wrap", "#quote-add-bar"] },
         { id: "review", label: "3. Terms, Summary & Print", selectors: [".quote-terms-box", ".quote-legend-row"] }
       ]
     },
@@ -136,7 +136,7 @@
       }),
       steps: [
         { id: "party", label: "1. Customer & Dispatch", selectors: [".dc-panels"] },
-        { id: "items", label: "2. Dispatch Items & Qty", selectors: [".dc-grid-section"] },
+        { id: "items", label: "2. Dispatch Items & Qty", selectors: [".dc-grid-section", "#dc-add-bar"] },
         { id: "review", label: "3. Review, E-Way & Print", selectors: [] }
       ]
     },
@@ -325,14 +325,70 @@
     const f5Btn = bar.querySelector(".erp-wiz-f5");
     const modeBtn = bar.querySelector(".erp-wiz-mode-toggle");
 
-    // 2. Create Review Summary Card anchored inside Step 3 (before footer)
+    // 2. Create Step 1 Items Preview & Quick-Jump Card + Step 3 Review Card (before footer)
     const footerEl = section.querySelector(spec.footerSelector);
+    const itemsBridge = document.createElement("div");
+    itemsBridge.className = "erp-wiz-items-bridge";
     const reviewCard = document.createElement("div");
     reviewCard.className = "erp-wiz-review-card";
     if (footerEl && footerEl.parentNode) {
+      footerEl.parentNode.insertBefore(itemsBridge, footerEl);
       footerEl.parentNode.insertBefore(reviewCard, footerEl);
     } else {
+      section.appendChild(itemsBridge);
       section.appendChild(reviewCard);
+    }
+
+    function readGridPreview() {
+      const gridSel = spec.steps[1] && spec.steps[1].selectors[0];
+      const gridRoot = gridSel ? section.querySelector(gridSel) : null;
+      if (!gridRoot) return [];
+      const rows = Array.from(gridRoot.querySelectorAll("tbody tr"));
+      const items = [];
+      rows.forEach((tr) => {
+        const codeEl = tr.querySelector("input[data-code], input[data-field='code'], input");
+        const codeVal = codeEl ? String(codeEl.value || "").trim() : "";
+        const textCells = Array.from(tr.cells).map((c) => c.textContent.trim()).filter(Boolean);
+        const qtyEl = tr.querySelector("input[data-qty], input[data-moq], input[data-field='qty'], input[data-field='moq']");
+        const qtyVal = qtyEl ? String(qtyEl.value || "").trim() : "";
+        const label = codeVal || (textCells.length > 1 ? textCells[1] : "");
+        if (label) {
+          items.push(qtyVal ? `${label} (${qtyVal})` : label);
+        }
+      });
+      return items;
+    }
+
+    function updateItemsBridge() {
+      const items = readGridPreview();
+      const count = items.length;
+      const isInvoice = sectionId === "invoice-mfg";
+      const btnLabel = isInvoice
+        ? "View / Check Items ->"
+        : (count > 0 ? `Edit Items (${count}) ->` : "+ Add Items (Step 2) ->");
+      const previewHtml = count > 0
+        ? `<div class="erp-wiz-chips">${items.slice(0, 5).map((t) => `<span class="erp-wiz-chip">${esc(t)}</span>`).join("")}${count > 5 ? `<span class="erp-wiz-chip muted">+${count - 5} more</span>` : ""}</div>`
+        : `<p class="erp-wiz-bridge-hint">${isInvoice ? "Select a Customer and one or more DCs above, then review invoice items in Step 2." : "No items added yet. Click '+ Add Items (Step 2)' to enter item codes, quantities, and rates."}</p>`;
+
+      itemsBridge.innerHTML = `
+        <div class="erp-wiz-bridge-info">
+          <div class="erp-wiz-bridge-title">
+            <span>Line Items</span>
+            <span class="erp-wiz-count-pill">${count} ${count === 1 ? "item" : "items"}</span>
+          </div>
+          ${previewHtml}
+        </div>
+        <button type="button" class="btn erp-btn-primary erp-wiz-jump-items">${esc(btnLabel)}</button>
+      `;
+      itemsBridge.querySelector(".erp-wiz-jump-items").addEventListener("click", () => {
+        setStep(1);
+        const targetSel = spec.steps[1] && spec.steps[1].selectors[0];
+        const targetRoot = targetSel ? section.querySelector(targetSel) : null;
+        if (targetRoot) {
+          const focusEl = targetRoot.querySelector("[data-code='0'], [data-field='code'], input, button.erp-btn-add-line");
+          if (focusEl && !focusEl.disabled) focusEl.focus();
+        }
+      });
     }
 
     // 3. Inject Prev / Next step buttons cleanly inside footer bar
@@ -404,6 +460,10 @@
         });
       });
 
+      const showBridge = !allMode && activeStepIdx === 0;
+      itemsBridge.classList.toggle("wiz-step-hidden", !showBridge);
+      if (showBridge) updateItemsBridge();
+
       const showReview = !allMode && activeStepIdx === spec.steps.length - 1;
       reviewCard.classList.toggle("wiz-step-hidden", !showReview);
       if (showReview) updateReviewCard();
@@ -414,10 +474,22 @@
         const nextBtn = stepNavWrap.querySelector(".erp-wiz-next");
         prevBtn.disabled = activeStepIdx === 0;
         nextBtn.hidden = activeStepIdx >= spec.steps.length - 1;
+        nextBtn.classList.toggle("erp-btn-primary", activeStepIdx < spec.steps.length - 1);
       }
 
       section.scrollTop = 0;
     }
+
+    let bridgeTimer = null;
+    const scheduleBridgeSync = () => {
+      if (bridgeTimer || isAllStepsMode() || activeStepIdx !== 0) return;
+      bridgeTimer = setTimeout(() => {
+        bridgeTimer = null;
+        if (!isAllStepsMode() && activeStepIdx === 0) updateItemsBridge();
+      }, 60);
+    };
+    section.addEventListener("change", scheduleBridgeSync);
+    new MutationObserver(scheduleBridgeSync).observe(section, { subtree: true, childList: true });
 
     browseBtn.addEventListener("click", () => openRegisterFor(spec));
     f5Btn.addEventListener("click", () => {

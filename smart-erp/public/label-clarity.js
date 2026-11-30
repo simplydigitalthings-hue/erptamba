@@ -41,15 +41,15 @@
     // Case 1: Legacy "* Field" actually meant Optional in VB6 port
     if (/^\*\s+/.test(trimmed)) {
       const cleaned = trimmed.replace(/^\*\s+/, "");
-      firstText.nodeValue = raw.replace(trimmed, cleaned + " ");
+      const wrap = document.createElement("span");
+      wrap.className = "erp-lbl-wrap";
+      wrap.textContent = cleaned + " ";
       const optBadge = document.createElement("span");
       optBadge.className = "opt-tag";
       optBadge.textContent = "(Optional)";
-      if (firstText.nextSibling) {
-        label.insertBefore(optBadge, firstText.nextSibling);
-      } else {
-        label.appendChild(optBadge);
-      }
+      wrap.appendChild(optBadge);
+      label.insertBefore(wrap, firstText);
+      firstText.remove();
       return;
     }
 
@@ -58,15 +58,16 @@
     const innerControl = label.querySelector("input, select, textarea");
     const ctrlId = forAttr || (innerControl ? innerControl.id : "");
     if (REQUIRED_LABEL_FOR.has(ctrlId) || REQUIRED_TEXT_EXACT.has(trimmed)) {
+      const wrap = document.createElement("span");
+      wrap.className = "erp-lbl-wrap";
+      wrap.textContent = trimmed + " ";
       const star = document.createElement("span");
       star.className = "req-star";
       star.setAttribute("aria-hidden", "true");
-      star.textContent = " *";
-      if (firstText.nextSibling) {
-        label.insertBefore(star, firstText.nextSibling);
-      } else {
-        label.appendChild(star);
-      }
+      star.textContent = "*";
+      wrap.appendChild(star);
+      label.insertBefore(wrap, firstText);
+      firstText.remove();
     }
   }
 
@@ -86,6 +87,8 @@
     main.querySelectorAll("label").forEach(normalizeLabel);
     normalizeLegends();
   }
+
+  document.addEventListener("erp:panels-changed", run);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", run, { once: true });

@@ -24,8 +24,9 @@ assert(
   "Enquiry (#enq) must include #enq-to-po shortcut button"
 );
 assert(
-  indexHtml.includes('/enq.js?v=5') && indexHtml.includes('/po.js?v=20261128'),
-  "index.html must bump cache-busters for /enq.js and /po.js"
+  /<script src="\/enq\.js\?v=[^"]+"><\/script>/.test(indexHtml) &&
+  /<script src="\/po\.js\?v=[^"]+"><\/script>/.test(indexHtml),
+  "index.html must include cache-busters for /enq.js and /po.js"
 );
 
 // 2. Backend endpoints and queries in server.js

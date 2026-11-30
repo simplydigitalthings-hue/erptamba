@@ -142,6 +142,19 @@
     }
   }
 
+  function emptyLine() {
+    return {
+      code: "",
+      name: "",
+      uom: (data && data.measurements && data.measurements[0]) || "NOS",
+      qty: "",
+      rate: "",
+      discount: "0",
+      dueDate: today(),
+      currentStock: 0
+    };
+  }
+
   function paint() {
     menu.hidden = true;
     const uoms = (data && data.measurements) ? data.measurements : ["NOS", "KGS", "MTR", "SET"];
@@ -155,21 +168,27 @@
       <th style="width:60px">Disc %</th>
       <th style="width:105px">Due Date</th>
       <th style="width:80px">Current Stk.Qty</th>
+      <th style="width:36px"></th>
     </tr></thead><tbody>${lines.map((line, index) => `<tr>
       <td style="text-align:center">${index + 1}</td>
-      <td><div class="item-pick"><input data-code="${index}" value="${esc(line.code)}" autocomplete="off"><button type="button" class="item-open" data-open="${index}" tabindex="-1">&#9662;</button></div></td>
+      <td><div class="item-pick"><input data-code="${index}" value="${esc(line.code)}" autocomplete="off" placeholder="Pick item..."><button type="button" class="item-open" data-open="${index}" tabindex="-1" title="Choose item">&#9662;</button></div></td>
       <td><input data-name="${index}" value="${esc(line.name)}" readonly></td>
       <td>
         <select data-uom="${index}">
           ${uoms.map((u) => `<option value="${esc(u)}" ${u === line.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}
         </select>
       </td>
-      <td><input data-qty="${index}" value="${esc(line.qty)}" style="text-align:right"></td>
-      <td><input data-rate="${index}" value="${esc(line.rate)}" style="text-align:right"></td>
+      <td><input data-qty="${index}" value="${esc(line.qty)}" style="text-align:right" placeholder="0"></td>
+      <td><input data-rate="${index}" value="${esc(line.rate)}" style="text-align:right" placeholder="0.00"></td>
       <td><input data-disc="${index}" value="${esc(line.discount)}" style="text-align:right"></td>
       <td><input data-due="${index}" type="date" value="${esc(line.dueDate || "")}"></td>
       <td><input data-stk="${index}" class="calc" value="${esc(line.currentStock ?? "")}" readonly style="text-align:right"></td>
-    </tr>`).join("")}</tbody></table>`;
+      <td style="text-align:center"><button type="button" class="erp-row-del" data-del="${index}" title="Remove row" tabindex="-1">&times;</button></td>
+    </tr>`).join("")}</tbody></table>
+    <div class="erp-grid-add-bar">
+      <button type="button" id="po-btn-add-line" class="btn erp-btn-add-line">+ Add Item</button>
+      <span class="erp-grid-hint">Type Item Code, click the arrow to pick, or press [F5] Item Master</span>
+    </div>`;
   }
 
   function readLines() {
@@ -329,6 +348,7 @@
     document.querySelector("#po-retrk").checked = note ? note.retrkRej : (data.defaultRetrkRej ?? false);
 
     lines = note ? note.lines.map((line) => ({ ...line })) : [];
+    if (blank && lines.length === 0) lines.push(emptyLine());
 
     document.querySelector("#po-new").disabled = !saved && blank;
     document.querySelector("#po-modify").disabled = !saved;
@@ -473,6 +493,25 @@
   }
 
   grid.addEventListener("click", (event) => {
+    if (event.target.closest("#po-btn-add-line")) {
+      readLines();
+      lines.push(emptyLine());
+      paint();
+      total();
+      const input = grid.querySelector(`[data-code="${lines.length - 1}"]`);
+      if (input) input.focus();
+      return;
+    }
+    const delBtn = event.target.closest("[data-del]");
+    if (delBtn) {
+      readLines();
+      const idx = Number(delBtn.dataset.del);
+      if (lines.length <= 1) lines = [emptyLine()];
+      else lines.splice(idx, 1);
+      paint();
+      total();
+      return;
+    }
     const openBtn = event.target.closest("[data-open]");
     if (openBtn) {
       const input = grid.querySelector(`[data-code="${openBtn.dataset.open}"]`);
@@ -480,7 +519,7 @@
       return;
     }
     if (event.target.tagName === "TH" && !lines.length) {
-      lines.push({ code: "", name: "", uom: (data.measurements && data.measurements[0]) || "NOS", qty: "", rate: "", discount: "0", dueDate: today(), currentStock: 0 });
+      lines.push(emptyLine());
       paint();
       const input = grid.querySelector('[data-code="0"]');
       if (input) input.focus();

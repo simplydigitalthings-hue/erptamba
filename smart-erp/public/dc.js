@@ -117,6 +117,8 @@
     dom.btnLast.disabled = isEdit || meta.ids.length === 0;
     dom.btnFind.disabled = isEdit;
     dom.searchInput.disabled = isEdit;
+    const addLineBtn = document.getElementById("dc-btn-add-line");
+    if (addLineBtn) addLineBtn.disabled = !isEdit;
 
     renderGrid();
   }
@@ -844,6 +846,24 @@
       return;
     }
     await fetchBundle(0, false, dcNo);
+  });
+
+  document.getElementById("dc-btn-add-line")?.addEventListener("click", () => {
+    if (mode !== "new" && mode !== "modify") return;
+    lines.push({
+      slno: lines.length + 1,
+      itemId: 0,
+      code: "",
+      name: "",
+      qty: "",
+      remarks: "",
+      stkQty: "0.00",
+      poBalQty: "0.00"
+    });
+    renderGrid();
+    const newRow = dom.gridBody.rows[lines.length - 1];
+    const nextCode = newRow && newRow.querySelector('[data-field="code"]');
+    if (nextCode) nextCode.focus();
   });
 
   // Correspondences & Print & Close

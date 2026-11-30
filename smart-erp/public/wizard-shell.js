@@ -386,6 +386,25 @@
     `;
     titleEl.after(bar);
 
+    const errorBar = document.createElement("div");
+    errorBar.className = "erp-wiz-error";
+    errorBar.hidden = true;
+    errorBar.setAttribute("role", "alert");
+    bar.after(errorBar);
+
+    let errTimer = null;
+    function clearWizError() {
+      clearTimeout(errTimer);
+      errorBar.hidden = true;
+      errorBar.textContent = "";
+    }
+    function showWizError(msg) {
+      errorBar.textContent = msg;
+      errorBar.hidden = false;
+      clearTimeout(errTimer);
+      errTimer = setTimeout(clearWizError, 4500);
+    }
+
     const stepsContainer = bar.querySelector(".erp-wiz-steps");
     const browseBtn = bar.querySelector(".erp-wiz-browse");
     const f5Btn = bar.querySelector(".erp-wiz-f5");
@@ -409,7 +428,7 @@
     const bridgeBody = itemsBridge.querySelector(".erp-wiz-bridge-body");
     const bridgeJumpBtn = itemsBridge.querySelector(".erp-wiz-jump-items");
     bridgeJumpBtn.addEventListener("click", () => {
-      setStep(1);
+      if (!tryGoToStep(1)) return;
       const targetSel = spec.steps[1] && spec.steps[1].selectors[0];
       const targetRoot = targetSel ? section.querySelector(targetSel) : null;
       if (targetRoot) {
@@ -481,10 +500,10 @@
       `;
       footerEl.insertBefore(stepNavWrap, footerEl.firstChild);
       stepNavWrap.querySelector(".erp-wiz-prev").addEventListener("click", () => {
-        if (activeStepIdx > 0) setStep(activeStepIdx - 1);
+        if (activeStepIdx > 0) tryGoToStep(activeStepIdx - 1);
       });
       stepNavWrap.querySelector(".erp-wiz-next").addEventListener("click", () => {
-        if (activeStepIdx < spec.steps.length - 1) setStep(activeStepIdx + 1);
+        if (activeStepIdx < spec.steps.length - 1) tryGoToStep(activeStepIdx + 1);
       });
     }
 
@@ -495,9 +514,81 @@
       btn.className = "erp-wiz-step-btn";
       btn.textContent = step.label;
       btn.setAttribute("role", "tab");
-      btn.addEventListener("click", () => setStep(idx));
+      btn.addEventListener("click", () => tryGoToStep(idx));
       stepsContainer.appendChild(btn);
     });
+
+    function validateStep(stepIdx) {
+      if (stepIdx === 0) {
+        const partySel = FIRST_SELECTION_MAP[sectionId];
+        const partyEl = partySel ? section.querySelector(partySel) : null;
+        if (partyEl && (!String(partyEl.value || "").trim() || String(partyEl.value).trim() === "0")) {
+          try { partyEl.focus({ preventScroll: true }); } catch { partyEl.focus(); }
+          partyEl.classList.remove("erp-start-pulse");
+          void partyEl.offsetWidth;
+          partyEl.classList.add("erp-start-pulse");
+          return "Please select a Vendor / Customer before moving to Step 2.";
+        }
+      }
+      if (stepIdx === 1) {
+        const gridSel = spec.steps[1] && spec.steps[1].selectors[0];
+        const gridRoot = gridSel ? section.querySelector(gridSel) : null;
+        if (gridRoot) {
+          const rows = Array.from(gridRoot.querySelectorAll("tbody tr"));
+          let validCount = 0;
+          let firstMissing = null;
+          for (const tr of rows) {
+            const codeEl = tr.querySelector("input[data-code], input[data-field='code'], td:nth-child(2) input");
+            if (codeEl) {
+              const codeVal = String(codeEl.value || "").trim();
+              const qtyEl = tr.querySelector("input[data-qty], input[data-moq], input[data-field='qty'], input[data-field='moq'], input[type='number']");
+              const qtyVal = qtyEl ? Number(qtyEl.value || 0) : 1;
+              if (codeVal && qtyVal > 0) {
+                validCount++;
+              } else if (!firstMissing) {
+                firstMissing = !codeVal ? codeEl : qtyEl;
+              }
+            } else {
+              const txt = tr.textContent.replace(/\s+/g, " ").trim();
+              if (!txt || /no items|no pending|click/i.test(txt)) continue;
+              const qtyEl = tr.querySelector("input[type='number'], input[data-qty]");
+              if (qtyEl && Number(qtyEl.value || 0) <= 0) {
+                if (!firstMissing) firstMissing = qtyEl;
+                continue;
+              }
+              validCount++;
+            }
+          }
+          if (validCount === 0) {
+            const target = firstMissing || gridRoot.querySelector("button.erp-btn-add-line, input");
+            if (target && !target.disabled) {
+              try { target.focus({ preventScroll: true }); } catch { target.focus(); }
+            }
+            return "Please add at least one item with Qty > 0 before moving to Review.";
+          }
+        }
+      }
+      return "";
+    }
+
+    function tryGoToStep(targetIdx) {
+      if (isAllStepsMode() || targetIdx <= activeStepIdx) {
+        clearWizError();
+        setStep(targetIdx);
+        return true;
+      }
+      for (let s = activeStepIdx; s < targetIdx; s++) {
+        const msg = validateStep(s);
+        if (msg) {
+          if (s !== activeStepIdx) setStep(s);
+          showWizError(msg);
+          return false;
+        }
+      }
+      clearWizError();
+      setStep(targetIdx);
+      return true;
+    }
 
     function updateReviewCard() {
       const s = spec.summaryFields();
@@ -551,13 +642,19 @@
         stepNavWrap.hidden = allMode;
         const prevBtn = stepNavWrap.querySelector(".erp-wiz-prev");
         const nextBtn = stepNavWrap.querySelector(".erp-wiz-next");
+        const isLast = activeStepIdx >= spec.steps.length - 1;
         prevBtn.disabled = activeStepIdx === 0;
-        nextBtn.hidden = activeStepIdx >= spec.steps.length - 1;
-        nextBtn.classList.toggle("erp-btn-primary", activeStepIdx < spec.steps.length - 1);
+        nextBtn.hidden = isLast;
+        if (isLast) nextBtn.style.setProperty("display", "none", "important");
+        else nextBtn.style.removeProperty("display");
+        nextBtn.classList.toggle("erp-btn-primary", !isLast);
       }
 
       section.scrollTop = 0;
     }
+
+    section.addEventListener("input", clearWizError);
+    section.addEventListener("change", clearWizError);
 
     let bridgeTimer = null;
     const scheduleBridgeSync = () => {

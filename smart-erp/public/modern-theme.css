@@ -6787,6 +6787,26 @@ body.dark-theme .sal-netpay-amount {
   font-weight: 700 !important;
 }
 
+.erp-wiz-footer-nav .erp-wiz-next[hidden],
+.erp-wiz-next[hidden] {
+  display: none !important;
+}
+
+.erp-wiz-error {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.erp-wiz-error[hidden] {
+  display: none !important;
+}
+
 /* Button Hierarchy */
 .erp-btn-primary:not(:disabled) {
   background: var(--primary) !important;

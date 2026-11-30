@@ -83,7 +83,8 @@ test("UX Redesign wizard-shell.js: 3-Step Wizard, All-Steps Toggle & Browse Reco
   assert.ok(appJs.includes("erp:form-opened"), "app.js must emit erp:form-opened on dispatchMenuItem");
   assert.ok(wizardShellJs.includes("const FIRST_SELECTION_MAP ="), "wizard-shell.js must define FIRST_SELECTION_MAP");
   assert.ok(wizardShellJs.includes("function startFormFresh(") && wizardShellJs.includes("function focusFirstSelection(") && wizardShellJs.includes("function enableEnterNextField("), "wizard-shell.js must provide startFormFresh, focusFirstSelection, and enableEnterNextField");
-  assert.ok(modernCss.includes(".erp-start-pulse"), "modern-theme.css must style .erp-start-pulse");
+  assert.ok(wizardShellJs.includes("function validateStep(") && wizardShellJs.includes("function tryGoToStep(") && wizardShellJs.includes('nextBtn.style.setProperty("display", "none", "important")'), "wizard-shell.js must enforce step validation and hide Next Step on last step");
+  assert.ok(modernCss.includes(".erp-start-pulse") && modernCss.includes(".erp-wiz-next[hidden]") && modernCss.includes(".erp-wiz-error"), "modern-theme.css must style .erp-start-pulse, .erp-wiz-next[hidden], and .erp-wiz-error");
 });
 
 test("UX Redesign label-clarity.js & modern-theme.css: Required vs Optional & Complete Styling", () => {

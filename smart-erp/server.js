@@ -10415,10 +10415,10 @@ const DOC_REGISTER_QUERIES = {
              COALESCE(NULLIF(TRIM(p.pono), ''), p.poid::text) AS lookup_val,
              p.podate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
              COALESCE(p.ref_quote_no, '') AS ref_no, COALESCE(p.purch_val, 0) AS total,
-             CASE WHEN p.is_closed IS TRUE THEN 'Closed'
+             CASE WHEN p.cancl IS TRUE THEN 'Cancelled'
                   WHEN p.potally IS TRUE THEN 'Received'
                   ELSE 'Open PO' END AS status,
-             CASE WHEN p.is_closed IS TRUE THEN 'neutral'
+             CASE WHEN p.cancl IS TRUE THEN 'neutral'
                   WHEN p.potally IS TRUE THEN 'success'
                   ELSE 'warning' END AS tone
       FROM purch_po p

@@ -46,6 +46,7 @@ test("UX Redesign Backend: /api/doc-register supports all 29 document workflows 
   assert.ok(tenantMatches.length >= 29, `All 29 register queries must filter by factory_id and year_label (found ${tenantMatches.length})`);
   const limitMatches = sqlBlock.match(/LIMIT 200/g) || [];
   assert.ok(limitMatches.length >= 29, "All 29 register queries must use LIMIT 200");
+  assert.ok(!sqlBlock.includes("p.is_closed"), "purch_po uses p.cancl, not p.is_closed");
 });
 
 test("UX Redesign Navigation: app.js and window-manager.js expose non-destructive tab hooks", () => {

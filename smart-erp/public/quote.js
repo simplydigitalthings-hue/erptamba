@@ -660,7 +660,10 @@
     }
 
     const confirmMsg = (mode === "new") ? "Are You Sure To Save ?" : "Are You Sure To Modify ?";
-    if (!confirm(confirmMsg)) return;
+    const okSave = typeof window.erpConfirm === "function"
+      ? await window.erpConfirm({ title: "Save Quotation", message: confirmMsg, confirmLabel: "Save" })
+      : confirm(confirmMsg);
+    if (!okSave) return;
 
     const payload = {
       isNew: (mode === "new"),
@@ -684,9 +687,12 @@
       return;
     }
 
-    if (res.message) alert(res.message);
     meta.ids = res.ids || [];
     renderNote(res.note);
+    if (res.message && !window._erpSuppressSaveAlert) {
+      if (typeof window.showToast === "function") window.showToast(res.message, "success");
+      else alert(res.message);
+    }
   });
 
   dom.btnModify.addEventListener("click", () => {
@@ -708,9 +714,12 @@
       return;
     }
 
-    if (res.message) alert(res.message);
     meta.ids = res.ids || [];
     renderNote(res.note);
+    if (res.message && !window._erpSuppressSaveAlert) {
+      if (typeof window.showToast === "function") window.showToast(res.message, "success");
+      else alert(res.message);
+    }
   });
 
   // Navigation
@@ -786,8 +795,10 @@
   });
 
   async function printQuote() {
-    if (!currentNote || !currentNote.quoteNo) {
-      alert("No Quotation record loaded to print.");
+    const qNo = currentNote ? (currentNote.no || currentNote.quoteNo || dom.quoteNo?.value || "") : "";
+    if (!currentNote || !qNo) {
+      if (typeof window.showToast === "function") window.showToast("No Quotation record loaded to print.", "warning");
+      else alert("No Quotation record loaded to print.");
       return;
     }
     const PK = window.PrintKit;
@@ -802,16 +813,16 @@
       }
     } catch (e) {}
     const comp = PK.companyContext(compRaw);
-    const quoteFullNo = `${dom.quotePrefix.value || ""} ${note.quoteNo}`.trim();
+    const quoteFullNo = `${(dom.prefix?.value || "")} ${qNo}`.trim();
 
-    const rowsHtml = (note.lines || []).map((l, i) => {
+    const rowsHtml = (note.lines || lines || []).map((l, i) => {
       const amt = Number(l.amount || (Number(l.moq || 0) * Number(l.rate || 0)));
       return `
         <tr>
           <td class="doc-center">${i + 1}</td>
           <td>
-            <div class="doc-item-code">${PK.esc(l.itemCode || "")}</div>
-            <div class="doc-item-desc">${PK.esc(l.itemName || "")}</div>
+            <div class="doc-item-code">${PK.esc(l.code || l.itemCode || "")}</div>
+            <div class="doc-item-desc">${PK.esc(l.name || l.itemName || "")}</div>
           </td>
           <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
           <td class="doc-num"><strong>${l.moq ? PK.fmtNum(l.moq, 2) : "-"}</strong></td>
@@ -821,14 +832,14 @@
       `;
     }).join("");
 
-    const totalVal = Number(note.totVal || (note.lines || []).reduce((sum, l) => sum + Number(l.amount || (Number(l.moq || 0) * Number(l.rate || 0))), 0));
+    const totalVal = Number(note.totVal || (note.lines || lines || []).reduce((sum, l) => sum + Number(l.amount || (Number(l.moq || 0) * Number(l.rate || 0))), 0));
 
     const termsPairs = [
       ["Payment Terms", note.payment],
       ["Delivery Schedule", note.delivery],
       ["Packing & Forwarding", note.packing],
       ["Freight / Dispatch", note.freight],
-      ["Remarks", note.remarks]
+      ["Remarks", note.remark || note.remarks || ""]
     ];
 
     const docHtml = `
@@ -836,15 +847,15 @@
         ${PK.masthead(comp, { kicker: "Commercial Proposal", title: "QUOTATION", subtitle: quoteFullNo })}
         <div class="doc-meta-grid">
           ${PK.partyCard("Customer / Party", {
-            name: cust.name || dom.cust.selectedOptions[0]?.textContent?.trim() || "-",
-            address: cust.address || dom.custAddr.value || "",
+            name: cust.name || dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "-",
+            address: cust.address || cust.addr || "",
             gstin: cust.gstin || "",
-            attn: note.kindAttn || ""
+            attn: note.attn || note.kindAttn || ""
           })}
           ${PK.metaCard("Quotation Metadata", [
             ["Quotation No.", quoteFullNo, true],
-            ["Quotation Date", PK.fmtDate(note.quoteDate)],
-            ["Customer Enquiry", note.enqRef ? `${note.enqRef}${note.enqDate ? " Dt " + PK.fmtDate(note.enqDate) : ""}` : ""],
+            ["Quotation Date", PK.fmtDate(note.date || note.quoteDate)],
+            ["Customer Enquiry", (note.refEnqNo || note.enqRef) ? `${note.refEnqNo || note.enqRef}${(note.refEnqDate || note.enqDate) ? " Dt " + PK.fmtDate(note.refEnqDate || note.enqDate) : ""}` : ""],
             ["Offer Validity", note.validity || ""]
           ])}
         </div>
@@ -911,6 +922,16 @@
     if (!currentNote && mode !== "new") {
       await fetchBundle(0, true);
     }
+  };
+
+  window.getQuoteContext = function () {
+    return {
+      custId: Number(dom.cust?.value || 0),
+      quoteNo: currentNote ? (currentNote.no || currentNote.quoteNo || dom.quoteNo?.value || "") : (dom.quoteNo?.value || ""),
+      quoteDate: dom.quoteDate?.value || "",
+      rem: dom.rem?.value || "",
+      lines: (currentNote?.lines || lines || []).map((l) => ({ ...l }))
+    };
   };
 
   window.closeQuote = function () {

@@ -24,6 +24,12 @@
   let activeFrom = "";
   let activeTo = "";
   let chartInstances = [];
+  let metalModalTrapCleanup = null;
+
+  function isSessionActive() {
+    const mainWin = document.getElementById("main-window");
+    return Boolean(window.currentSession && window.currentSession.username && mainWin && !mainWin.hidden);
+  }
 
   function fmtRs(num) {
     const n = Number(num) || 0;
@@ -75,7 +81,7 @@
 
   async function loadDashboard(roleOverride, fromDate, toDate) {
     const cockpit = document.getElementById("dashboard-cockpit");
-    if (!cockpit) return;
+    if (!cockpit || !isSessionActive()) return;
 
     if (roleOverride) activeRole = roleOverride;
     if (fromDate !== undefined) activeFrom = fromDate;
@@ -1336,8 +1342,12 @@
         </tr>
       `).join('');
 
+      const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       modal.hidden = false;
       modal.style.display = "flex";
+      if (typeof window.erpTrapFocus === "function") {
+        metalModalTrapCleanup = window.erpTrapFocus(modal, trigger);
+      }
     } catch (e) {
       alert("Failed to load metal rates: " + e.message);
     }
@@ -1348,6 +1358,10 @@
     if (modal) {
       modal.hidden = true;
       modal.style.display = "none";
+    }
+    if (typeof metalModalTrapCleanup === "function") {
+      metalModalTrapCleanup();
+      metalModalTrapCleanup = null;
     }
   }
 
@@ -1391,7 +1405,15 @@
   }
 
   async function resetDefaultBenchmarks() {
-    if (!confirm("Reset all Mandi rates back to official MCX/LME default benchmarks?")) return;
+    const confirmed = typeof window.erpConfirm === "function"
+      ? await window.erpConfirm({
+          title: "Restore Default Benchmarks",
+          message: "Reset all Mandi rates back to official MCX/LME default benchmarks?",
+          confirmLabel: "Restore",
+          tone: "danger"
+        })
+      : window.confirm("Reset all Mandi rates back to official MCX/LME default benchmarks?");
+    if (!confirmed) return;
     const defaults = [
       { metalCode: 'COPPER_MCX', rate: 848.50 },
       { metalCode: 'BRASS_ROD', rate: 524.00 },
@@ -1442,26 +1464,50 @@
     if (!cockpit) return;
 
     if (forceState !== undefined) {
-      isDashboardVisible = forceState;
+      isDashboardVisible = Boolean(forceState);
     } else {
       isDashboardVisible = !isDashboardVisible;
     }
 
+    const toggleBtn = document.getElementById("btn-toggle-dashboard");
     if (isDashboardVisible) {
       cockpit.hidden = false;
       cockpit.style.display = "block";
-      const toggleBtn = document.getElementById("btn-toggle-dashboard");
-      if (toggleBtn) toggleBtn.innerHTML = "Hide Dashboard";
-      const refreshBtn = document.getElementById("dash-btn-refresh");
-      if (refreshBtn) refreshBtn.style.display = "inline-flex";
-      loadDashboard(activeRole, activeFrom, activeTo);
+      cockpit.classList.add("is-cockpit-active");
+      document.querySelectorAll("section.erp-workspace-window:not([hidden])").forEach((panel) => {
+        panel.classList.add("erp-panel-parked");
+        panel.setAttribute("aria-hidden", "true");
+      });
+      if (toggleBtn) {
+        toggleBtn.textContent = "Live Dashboard";
+        toggleBtn.classList.add("is-active");
+        toggleBtn.setAttribute("aria-pressed", "true");
+      }
+      if (isSessionActive()) {
+        loadDashboard(activeRole, activeFrom, activeTo);
+      }
     } else {
+      cockpit.classList.remove("is-cockpit-active");
       cockpit.hidden = true;
       cockpit.style.display = "none";
-      const toggleBtn = document.getElementById("btn-toggle-dashboard");
-      if (toggleBtn) toggleBtn.innerHTML = "Live Dashboard";
-      const refreshBtn = document.getElementById("dash-btn-refresh");
-      if (refreshBtn) refreshBtn.style.display = "none";
+      const openWindows = Array.from(document.querySelectorAll("section.erp-workspace-window:not([hidden])"));
+      openWindows.forEach((panel) => {
+        panel.classList.remove("erp-panel-parked");
+        panel.removeAttribute("aria-hidden");
+      });
+      const activePanel = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
+      const targetPanel = (activePanel && !activePanel.hidden) ? activePanel : openWindows[openWindows.length - 1];
+      if (targetPanel && typeof window.erpActivatePanel === "function") {
+        window.erpActivatePanel(targetPanel);
+      }
+      if (toggleBtn) {
+        toggleBtn.textContent = "Live Dashboard";
+        toggleBtn.classList.remove("is-active");
+        toggleBtn.setAttribute("aria-pressed", "false");
+      }
+    }
+    if (typeof window.erpRenderTabStrip === "function") {
+      window.erpRenderTabStrip();
     }
   }
 
@@ -1534,8 +1580,8 @@
 
     map.forEach(({ id, fn }) => {
       const el = document.getElementById(id);
-      if (el) {
-        el.removeEventListener("click", fn);
+      if (el && el.dataset.dashLauncherBound !== "true") {
+        el.dataset.dashLauncherBound = "true";
         el.addEventListener("click", fn);
       }
     });
@@ -1552,7 +1598,7 @@
 
   // Background auto-refresh (60 seconds) preserving active filters
   setInterval(() => {
-    if (isDashboardVisible) {
+    if (isDashboardVisible && isSessionActive()) {
       loadDashboard(activeRole, activeFrom, activeTo);
     }
   }, 60000);
@@ -1566,19 +1612,33 @@
       activeRole = (session.role_key || session.roleKey).toUpperCase();
     }
     bindHeaderDashboardButton();
-    loadDashboard(activeRole, activeFrom, activeTo);
+    isDashboardVisible = true;
+    const cockpit = document.getElementById("dashboard-cockpit");
+    if (cockpit) {
+      cockpit.hidden = false;
+      cockpit.style.display = "block";
+      cockpit.classList.add("is-cockpit-active");
+    }
     const toggleBtn = document.getElementById("btn-toggle-dashboard");
-    if (toggleBtn) toggleBtn.innerHTML = "Hide Dashboard";
+    if (toggleBtn) {
+      toggleBtn.textContent = "Live Dashboard";
+      toggleBtn.classList.add("is-active");
+      toggleBtn.setAttribute("aria-pressed", "true");
+    }
+    if (isSessionActive()) {
+      loadDashboard(activeRole, activeFrom, activeTo);
+    }
+    if (typeof window.erpRenderTabStrip === "function") {
+      window.erpRenderTabStrip();
+    }
   };
 
-  // Bootstrap on page load
+  // Bootstrap button wiring only (dashboard fetch awaits authenticated session)
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       bindHeaderDashboardButton();
-      window.initDashboard();
     });
   } else {
     bindHeaderDashboardButton();
-    setTimeout(() => window.initDashboard(), 100);
   }
 })();

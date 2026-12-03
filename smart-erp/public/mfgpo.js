@@ -1026,9 +1026,62 @@
   // Global methods
   window.openMfgPO = async function () {
     dom.section.hidden = false;
+    dom.section.classList.remove("erp-panel-parked");
+    if (typeof window.erpActivatePanel === "function") {
+      window.erpActivatePanel("mfgpo");
+    }
     await fetchBundle(0, false);
     if (!currentNote && mode !== "new") {
       await fetchBundle(0, true);
+    }
+  };
+
+  window.openMfgPoFromQuote = async function (ctx) {
+    dom.section.hidden = false;
+    dom.section.classList.remove("erp-panel-parked");
+    if (typeof window.erpActivatePanel === "function") {
+      window.erpActivatePanel("mfgpo");
+    }
+    await fetchBundle(0, true);
+    if (!ctx) return;
+    if (ctx.custId && dom.cust) {
+      dom.cust.value = String(ctx.custId);
+      dom.cust.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if (ctx.quoteNo && dom.rem) {
+      const existing = dom.rem.value.trim();
+      const refTag = `Ref Quotation: ${ctx.quoteNo}`;
+      dom.rem.value = existing ? `${existing} | ${refTag}` : refTag;
+    }
+    if (Array.isArray(ctx.lines) && ctx.lines.length > 0) {
+      const due = (dom.validTo && dom.validTo.value) || (dom.date && dom.date.value) || todayStr();
+      const mapped = ctx.lines.map((l, idx) => {
+        const match = (typeof items !== "undefined" && Array.isArray(items))
+          ? items.find((it) => String(it.code || "").trim().toLowerCase() === String(l.code || "").trim().toLowerCase())
+          : null;
+        const qty = Number(l.moq || l.qty || 0);
+        const rate = Number(l.rate || (match ? match.rate : 0) || 0);
+        const amt = qty * rate;
+        return {
+          slno: idx + 1,
+          itemId: match ? match.id : (Number(l.itemId) || 0),
+          code: l.code || (match ? match.code : ""),
+          name: l.name || (match ? match.name : ""),
+          uom: l.uom || (match ? match.unit : "NOS"),
+          qty: qty ? String(qty) : "",
+          rate: rate ? String(rate) : "",
+          discount: "0",
+          dueDate: due,
+          amount: amt.toFixed(2)
+        };
+      });
+      lines.length = 0;
+      mapped.forEach((m) => lines.push(m));
+      renderGrid();
+      calculateTotalValue();
+    }
+    if (typeof window.showToast === "function" && ctx.quoteNo) {
+      window.showToast(`Carried forward Quotation #${ctx.quoteNo} into Customer Order`, "success");
     }
   };
 

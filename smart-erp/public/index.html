@@ -8,13 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261108_1">
-  <link rel="stylesheet" href="/modern-theme.css?v=20261201_3">
+  <link rel="stylesheet" href="/styles.css?v=20261203_m4">
+  <link rel="stylesheet" href="/modern-theme.css?v=20261203_m4">
   <link rel="stylesheet" href="/print-theme.css?v=20261130_4">
   <link rel="stylesheet" href="/premium-login.css?v=20261109_1">
-  <link rel="stylesheet" href="/workspace-layout.css?v=20261110_1">
-  <link rel="stylesheet" href="/onboarding.css?v=20261110_1">
-  <script src="/modern-theme.js?v=20261108_1"></script>
+  <link rel="stylesheet" href="/workspace-layout.css?v=20261203_m4">
+  <link rel="stylesheet" href="/onboarding.css?v=20261203_m4">
+  <script src="/modern-theme.js?v=20261203_m4"></script>
 </head>
 <body>
   <div id="closed" class="closed" hidden>
@@ -122,26 +122,41 @@ License Date   :   01/04/2008</div>
   </main>
 
   <section id="main-window" class="main-window" hidden>
-    <header class="main-bar" style="display: flex; align-items: center; justify-content: space-between; padding: 0 8px;">
-      <div class="main-bar-left" style="display: flex; align-items: center; gap: 10px;">
-        <button id="chevron" type="button" class="chevron" title="Toggle Navigation Sidebar">&gt;&gt;</button>
+    <header class="main-bar" role="banner">
+      <div class="main-bar-left">
+        <button id="chevron" type="button" class="chevron" aria-expanded="true" aria-label="Toggle Navigation Sidebar" title="Toggle Navigation Sidebar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+            <line x1="9" y1="3" x2="9" y2="21"></line>
+            <polyline points="15 9 12 12 15 15"></polyline>
+          </svg>
+        </button>
         <span class="app-brand">Tamba <span>ERP</span></span>
+        <span id="topbar-fy-pill" class="topbar-fy-pill" hidden></span>
       </div>
       <button id="btn-cmd-palette" type="button" class="cmd-palette-trigger" title="Quick Jump to Any Screen (Ctrl+K)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         <span class="cmd-palette-placeholder">Jump to screen or task...</span>
         <kbd class="cmd-kbd">Ctrl+K</kbd>
       </button>
-      <div class="main-bar-right" style="display: flex; align-items: center; gap: 8px;">
-        <div id="topbar-user-pill" class="topbar-user-pill" hidden></div>
-        <button id="btn-toggle-theme" type="button" class="theme-toggle-btn" title="Switch between Dark and Light theme"><svg class="icon-svg icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg> Dark Theme</button>
-        <button id="dash-btn-refresh" type="button" class="theme-toggle-btn" title="Refresh real-time data">↻ Refresh</button>
-        <button id="btn-toggle-dashboard" type="button" class="theme-toggle-btn" title="Toggle Operations Dashboard">Live Dashboard</button>
-        <button id="topbar-btn-guide" type="button" class="theme-toggle-btn" title="Open Beginner's User Guide &amp; Knowledge Base" onclick="if(window.openUserGuide) window.openUserGuide();">Guide</button>
+      <div class="main-bar-right">
+        <button id="btn-toggle-dashboard" type="button" class="theme-toggle-btn is-active" aria-pressed="true" title="Toggle Operations Dashboard">Live Dashboard</button>
+        <div id="topbar-user-menu-wrap" class="topbar-user-menu-wrap" hidden>
+          <button id="topbar-user-pill" type="button" class="topbar-user-pill" aria-haspopup="menu" aria-expanded="false" hidden>
+            <span id="topbar-user-name"></span>
+            <span id="topbar-user-meta" class="topbar-user-meta"></span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div id="topbar-user-menu" class="topbar-user-menu" role="menu" hidden>
+            <button id="btn-toggle-theme" type="button" role="menuitem" class="theme-toggle-btn" title="Switch between Dark and Light theme"><svg class="icon-svg icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg><span class="theme-label">Dark Theme</span></button>
+            <button id="topbar-btn-guide" type="button" role="menuitem" class="theme-toggle-btn" title="Open Beginner's User Guide &amp; Knowledge Base" onclick="if(window.openUserGuide) window.openUserGuide();">User Guide</button>
+            <button id="exit" type="button" role="menuitem" class="exit">Exit / Log Out</button>
+          </div>
+        </div>
       </div>
     </header>
     <div class="workspace">
-      <nav class="sidebar" aria-label="Main menu">
+      <nav class="sidebar" role="navigation" aria-label="Main menu">
         <button type="button" data-menu="master">Master</button>
         <button type="button" data-menu="production">Production</button>
         <button type="button" data-menu="planning">Planning</button>
@@ -154,21 +169,21 @@ License Date   :   01/04/2008</div>
         <button type="button" data-menu="maintenance">Maintenance</button>
         <button type="button" data-menu="inspection">Inspection</button>
         <button type="button" data-menu="utilities">Utilities</button>
-        <button type="button" data-menu="guide" id="btn-menu-guide" style="font-weight: 700; color: #005a9e;">User Guide</button>
-        <button id="exit" type="button" class="exit">Exit</button>
-        <p id="who" class="who"></p>
+        <button type="button" data-menu="guide" id="btn-menu-guide">User Guide</button>
+        <p id="who" class="who sr-only"></p>
       </nav>
-      <div class="workspace-main">
-        <div id="erp-tab-strip" class="erp-tab-strip" role="tablist" aria-label="Open screens" hidden></div>
+      <div id="sidebar-scrim" class="sidebar-scrim" hidden></div>
+      <main class="workspace-main" role="main">
+        <div id="erp-tab-strip" class="erp-tab-strip" role="tablist" aria-label="Open screens"></div>
         <div class="stage">
         <!-- Live Operations Dashboard Cockpit -->
-        <div id="dashboard-cockpit" class="dashboard-cockpit">
+        <div id="dashboard-cockpit" class="dashboard-cockpit is-cockpit-active">
           <!-- Multi-Role & Date Filter Toolbar (Populated by dashboard.js) -->
           <div id="dash-toolbar-container"></div>
 
           <!-- Dynamic Role-Tailored Cockpit Body (Populated by dashboard.js) -->
           <div id="dash-dynamic-content">
-            <div style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 13px; font-weight: 600;">
+            <div class="dash-loading-placeholder">
               Loading enterprise cockpit...
             </div>
           </div>
@@ -2740,7 +2755,8 @@ License Date   :   01/04/2008</div>
               <label>Enquiry No.<span class="enq-pair"><input id="enq-prefix" class="prefix" readonly><input id="enq-no"></span></label>
               <label>Enquiry Dt.<input id="enq-date" type="date"></label>
               <label class="enq-cert"><input id="enq-cert" type="checkbox"><span>Test Certificate/Warantee Card Required (if YES tick this button)</span></label>
-              <label>Total Enquiry Value<span class="enq-pair"><input id="enq-total" class="calc"><span>(In Rs)</span></span></label>
+              <input type="hidden" id="enq-id">
+              <label>Total Enquiry Value<span class="enq-pair"><input id="enq-total" class="calc" readonly><span>(In Rs)</span></span></label>
             </div>
           </div>
           <div class="issue-grid" id="enq-grid"></div>
@@ -2777,7 +2793,7 @@ License Date   :   01/04/2008</div>
             <div style="display: flex; align-items: center; gap: 12px;">
               <span id="po-status-badge" class="order-status-pill status-open" style="display:none;"><span class="status-dot"></span><span class="status-label">Open PO</span></span>
               <p class="corres" id="po-corres">Correspondences</p>
-              <button type="button" id="po-btn-close-x" style="background: transparent; border: none; font-size: 18px; line-height: 1; font-weight: bold; cursor: pointer; color: #0000ff;" title="Close">×</button>
+              <button type="button" id="po-btn-close-x" class="invmfg-close-btn window-close-btn-top" data-close-target="#po-close" title="Close">×</button>
             </div>
           </div>
           <div class="po-head">
@@ -2860,6 +2876,7 @@ License Date   :   01/04/2008</div>
             <div class="grn-top-row">
               <div class="grn-field-inline">
                 <label for="grn-purch-id" class="grn-lbl-blue">Purchase GRN No.</label>
+                <div id="grn-lock-banner" class="erp-lock-banner" role="status" hidden></div>
                 <input type="text" id="grn-purch-id" class="grn-input-sm" readonly />
               </div>
               <div class="grn-field-inline">
@@ -3590,7 +3607,7 @@ License Date   :   01/04/2008</div>
         <section id="dc" class="dc-window" hidden>
           <div class="dc-card">
             <div class="dc-titlebar">
-              <span class="dc-title">Delevery Challan</span>
+              <span class="dc-title">Delivery Challan</span>
               <div class="dc-titlebar-right">
                 <span id="dc-status-badge" class="order-status-pill status-open" style="display:none;"><span class="status-dot"></span><span class="status-label">Pending Invoicing</span></span>
                 <button type="button" class="dc-link-btn" id="dc-btn-corres">Correspondences (0 / 0)</button>
@@ -3702,6 +3719,10 @@ License Date   :   01/04/2008</div>
               <div id="dc-add-bar" class="erp-grid-add-bar">
                 <button type="button" id="dc-btn-add-line" class="btn erp-btn-add-line">+ Add Item</button>
                 <span class="erp-grid-hint">Pick a Customer PO above or add dispatch items directly</span>
+              </div>
+              <div class="erp-dc-step3-panel">
+                <div class="erp-step3-panel-title">Dispatch Review &amp; Compliance</div>
+                <p class="erp-step3-panel-desc">Verify consignee, transport details, and dispatch quantities in the summary above. Use <strong>Save</strong> to record the challan, or open <strong>More Actions</strong> for PDF, E-Way Bill, MTC 3.1, and Packing Slip.</p>
               </div>
               <div class="dc-footer">
                 <div class="dc-footer-left">
@@ -3910,6 +3931,10 @@ License Date   :   01/04/2008</div>
               </div>
 
               <!-- Bottom Bar: Status, Printer Buttons, Search, Action Buttons -->
+              <div class="erp-invmfg-step3-panel">
+                <div class="erp-step3-panel-title">GST Review, E-Invoice &amp; Dispatch Output</div>
+                <p class="erp-step3-panel-desc">Confirm selected Delivery Challans, taxable value, and GST split above before saving. After saving, print the Tax Invoice or open <strong>More Actions</strong> for PDF, E-Way / E-Invoice, MTC 3.1, or Packing Slip.</p>
+              </div>
               <div class="invmfg-footer">
                 <div class="invmfg-footer-top">
                   <div class="invmfg-item-details">
@@ -3961,106 +3986,6 @@ License Date   :   01/04/2008</div>
               </div>
             </div>
           </div>
-        
-          <!-- EOU Against Invoice Dialog (frmEOUAgnstInv) -->
-          <div id="invmfg-eou-modal" class="ask" hidden>
-            <div class="ask-box" style="width: 460px; max-width: 95vw; background: #f0ede5; border: 2px outset #ffffff; padding: 10px;">
-              <div style="background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; font-weight: bold; padding: 4px 6px; margin: -10px -10px 10px -10px; display: flex; justify-content: space-between; align-items: center;">
-                <span>EOU Details Against Invoice</span>
-                <button type="button" id="invmfg-eou-btn-x" style="background:#d4d0c8; border:1px outset #fff; cursor:pointer; font-weight:bold; padding:0 4px;">×</button>
-              </div>
-
-              <div style="font-weight: bold; color: #000080; margin-bottom: 8px;">
-                Invoice No: <span id="invmfg-eou-lbl-inv" style="color: #cc0000;"></span>
-              </div>
-
-              <fieldset style="border: 1px solid #7f9db9; padding: 8px; margin-bottom: 8px; background: #fff;">
-                <legend style="font-weight: bold; color: #000080; font-size: 11px;">ARE / Procurement Certificate Details</legend>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px;">
-                  <label>ARE Type
-                    <select id="invmfg-eou-type" class="invmfg-select" style="width: 100%;">
-                      <option value="ARE-1">ARE-1 (Export)</option>
-                      <option value="ARE-3">ARE-3 (EOU)</option>
-                      <option value="CT-3">CT-3 (Procurement)</option>
-                      <option value="Annexure-I">Annexure-I</option>
-                    </select>
-                  </label>
-                  <label>ARE / Cert No.
-                    <input type="text" id="invmfg-eou-are-no" class="invmfg-input" style="width: 100%;">
-                  </label>
-                  <label>ARE Date
-                    <input type="date" id="invmfg-eou-are-date" class="invmfg-input" style="width: 100%;">
-                  </label>
-                  <label>Authorised Signatory
-                    <input type="text" id="invmfg-eou-are-sign" class="invmfg-input" style="width: 100%;">
-                  </label>
-                </div>
-              </fieldset>
-
-              <fieldset style="border: 1px solid #7f9db9; padding: 8px; margin-bottom: 8px; background: #fff;">
-                <legend style="font-weight: bold; color: #000080; font-size: 11px;">Annexure D-3 Details</legend>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px;">
-                  <label>D-3 Sales No.
-                    <input type="text" id="invmfg-eou-d3-no" class="invmfg-input" style="width: 100%;">
-                  </label>
-                  <label>D-3 Date
-                    <input type="date" id="invmfg-eou-d3-date" class="invmfg-input" style="width: 100%;">
-                  </label>
-                  <label style="grid-column: span 2;">D-3 Authorised Signatory
-                    <input type="text" id="invmfg-eou-d3-sign" class="invmfg-input" style="width: 100%;">
-                  </label>
-                </div>
-              </fieldset>
-
-              <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px;">
-                <button type="button" class="btn" id="invmfg-eou-btn-save">Save</button>
-                <button type="button" class="btn" id="invmfg-eou-btn-close">Close</button>
-              </div>
-            </div>
-          </div>
-
-            <!-- Debit Note Against Invoice Dialog (frmDbCrNote) -->
-            <div id="invmfg-debit-modal" class="ask" hidden>
-              <div class="ask-box" style="width: 440px; max-width: 95vw; background: #f0ede5; border: 2px outset #ffffff; padding: 10px;">
-                <div style="background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; font-weight: bold; padding: 4px 6px; margin: -10px -10px 10px -10px; display: flex; justify-content: space-between; align-items: center;">
-                  <span>Debit Note Against Invoice</span>
-                  <button type="button" id="invmfg-db-btn-x" style="background:#d4d0c8; border:1px outset #fff; cursor:pointer; font-weight:bold; padding:0 4px;">×</button>
-                </div>
-
-                <div style="font-size: 11px; margin-bottom: 8px; line-height: 1.5;">
-                  <div style="font-weight: bold; color: #000080;">From Customer : <span id="invmfg-db-lbl-cust" style="color: #000;"></span></div>
-                  <div style="font-weight: bold; color: #000080;">Towards Inv. No. : <span id="invmfg-db-lbl-inv" style="color: #cc0000;"></span></div>
-                  <div style="font-size: 11px; color: #555; margin-top: 2px;">
-                    Max. Debit Allowed: Rs. <span id="invmfg-db-lbl-max" style="font-weight: bold; color: #000080;">0.00</span>
-                  </div>
-                </div>
-
-                <fieldset style="border: 1px solid #7f9db9; padding: 8px; margin-bottom: 8px; background: #fff;">
-                  <legend style="font-weight: bold; color: #000080; font-size: 11px;">Debit Note Details</legend>
-                  <div style="display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 11px; align-items: center;">
-                    <label for="invmfg-db-amt">Debit Amount :</label>
-                    <input type="number" id="invmfg-db-amt" class="invmfg-input" step="0.01" min="0" style="width: 100%; text-align: right; font-weight: bold;">
-
-                    <label for="invmfg-db-tds">T.D.S. :</label>
-                    <input type="text" id="invmfg-db-tds" class="invmfg-input" value="Not Applicable" disabled style="width: 100%; background: #ece9d8; color: #888;">
-
-                    <label for="invmfg-db-total">Amount :</label>
-                    <input type="text" id="invmfg-db-total" class="invmfg-input" readonly style="width: 100%; text-align: right; font-weight: bold; background: #e8e8e8;">
-
-                    <label for="invmfg-db-rem">Remarks :</label>
-                    <input type="text" id="invmfg-db-rem" class="invmfg-input" maxlength="250" style="width: 100%;">
-
-                    <label>Resulting Balance :</label>
-                    <div style="font-weight: bold; color: #cc0000; font-size: 12px; text-align: right;" id="invmfg-db-lbl-new-bal">Rs. 0.00</div>
-                  </div>
-                </fieldset>
-
-                <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px;">
-                  <button type="button" class="btn" id="invmfg-db-btn-save" style="min-width: 70px;">Save</button>
-                  <button type="button" class="btn" id="invmfg-db-btn-close" style="min-width: 70px;">Close</button>
-                </div>
-              </div>
-            </div>
         </section>
 
         
@@ -4896,7 +4821,7 @@ License Date   :   01/04/2008</div>
         </section>
 
         <!-- GST Compliance Portal Export Dialog (E-Way Bill & E-Invoice JSON) -->
-        <div id="gst-portal-modal" class="ask" hidden style="z-index: 1000;">
+        <div id="gst-portal-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" hidden>
           <div class="ask-box" style="width: 530px; max-width: 95vw; background: #ece9d8; border: 2px outset #ffffff; padding: 10px; font-family: Tahoma, 'MS Sans Serif', Arial, sans-serif; font-size: 11px;">
             <div style="background: linear-gradient(90deg, #0a4b78, #3a93ff); color: #fff; font-weight: bold; padding: 5px 8px; margin: -10px -10px 10px -10px; display: flex; justify-content: space-between; align-items: center;">
               <span id="gpm-title">GST Compliance Portal Export (E-Way Bill &amp; E-Invoice)</span>
@@ -4974,7 +4899,7 @@ License Date   :   01/04/2008</div>
         </div>
 
         <!-- Modern Document Generation & Export Hub (PDF & Excel) Modal -->
-        <div id="export-center-modal" class="ask" hidden style="z-index: 1060;">
+        <div id="export-center-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" hidden>
           <div class="ask-box" style="width: 680px; max-width: 95vw; background: #ece9d8; border: 2px outset #ffffff; padding: 12px; font-family: Tahoma, 'MS Sans Serif', Arial, sans-serif; font-size: 11px; box-shadow: 0 8px 30px rgba(0,0,0,0.5);">
             <!-- Titlebar -->
             <div style="background: linear-gradient(90deg, #107c41, #1e5c36); color: #fff; font-weight: bold; padding: 6px 10px; margin: -12px -12px 12px -12px; display: flex; justify-content: space-between; align-items: center;">
@@ -5090,7 +5015,7 @@ License Date   :   01/04/2008</div>
         </div>
 
         <!-- Automated WhatsApp & Email Dispatch Hub Modal -->
-        <div id="notification-modal" class="ask" hidden style="z-index: 1065;">
+        <div id="notification-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" hidden>
           <div class="ask-box" style="width: 760px; max-width: 96vw; background: #ece9d8; border: 2px outset #ffffff; padding: 12px; font-family: Tahoma, 'MS Sans Serif', Arial, sans-serif; font-size: 11px; box-shadow: 0 8px 30px rgba(0,0,0,0.5);">
             <!-- Titlebar -->
             <div style="background: linear-gradient(90deg, #075e54, #128c7e); color: #fff; font-weight: bold; padding: 6px 10px; margin: -12px -12px 10px -12px; display: flex; justify-content: space-between; align-items: center;">
@@ -5282,7 +5207,7 @@ License Date   :   01/04/2008</div>
         </div>
 
         <!-- Industrial Barcode & QR Label Designer / Print Center Modal -->
-        <div id="barcode-modal" class="ask" hidden style="z-index: 1070;">
+        <div id="barcode-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" hidden>
           <div class="ask-box" style="width: 820px; max-width: 96vw; background: #ece9d8; border: 2px outset #ffffff; padding: 12px; font-family: Tahoma, 'MS Sans Serif', Arial, sans-serif; font-size: 11px; box-shadow: 0 8px 32px rgba(0,0,0,0.5);">
             <!-- Titlebar -->
             <div style="background: linear-gradient(90deg, #4a044e, #701a75, #6b21a8); color: #fff; font-weight: bold; padding: 6px 10px; margin: -12px -12px 10px -12px; display: flex; justify-content: space-between; align-items: center;">
@@ -5397,7 +5322,7 @@ License Date   :   01/04/2008</div>
         </div>
 
         <!-- Live Metal Rates & Jamnagar Mandi Desk Configuration Modal -->
-        <div id="metal-rate-modal" class="ask" hidden style="z-index: 1070;">
+        <div id="metal-rate-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" hidden>
           <div class="ask-box" style="width: 720px; max-width: 96vw; background: #ece9d8; border: 2px outset #ffffff; padding: 12px; font-family: Tahoma, 'MS Sans Serif', Arial, sans-serif; font-size: 11px; box-shadow: 0 8px 30px rgba(0,0,0,0.5);">
             <!-- Titlebar -->
             <div style="background: linear-gradient(90deg, #b45309, #d97706); color: #fff; font-weight: bold; padding: 6px 10px; margin: -12px -12px 10px -12px; display: flex; justify-content: space-between; align-items: center;">
@@ -8984,7 +8909,7 @@ License Date   :   01/04/2008</div>
             </div>
           </section>
 
-          <section id="corres" class="corres" hidden>
+          <section id="corres" class="corres no-layout-override erp-workspace-modal" role="dialog" aria-modal="true" hidden>
           <h1><span>Correspondences</span><button type="button" class="invmfg-close-btn window-close-btn-top" id="corres-btn-close-top" data-close-target="#corres-close" title="Close [Esc]" aria-label="Close">✕</button></h1>
           <p id="corres-for"></p>
           <label>File Name <input id="corres-name" readonly></label>
@@ -9240,7 +9165,7 @@ License Date   :   01/04/2008</div>
         
 
         </div>
-      </div>
+      </main>
     </div>
     <div id="popup" class="popup" hidden></div>
     <div id="cmd-palette-modal" class="cmd-palette-backdrop" role="dialog" aria-modal="true" aria-labelledby="cmd-palette-label" hidden>
@@ -9258,7 +9183,107 @@ License Date   :   01/04/2008</div>
         </div>
       </div>
     </div>
-    <footer id="tamba-app-footer" class="tamba-app-footer">
+    <!-- Hoisted EOU Against Invoice Dialog (frmEOUAgnstInv) -->
+    <div id="invmfg-eou-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" hidden>
+      <div class="ask-box" style="width: 460px; max-width: 95vw; background: #f0ede5; border: 2px outset #ffffff; padding: 10px;">
+        <div style="background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; font-weight: bold; padding: 4px 6px; margin: -10px -10px 10px -10px; display: flex; justify-content: space-between; align-items: center;">
+          <span>EOU Details Against Invoice</span>
+          <button type="button" id="invmfg-eou-btn-x" style="background:#d4d0c8; border:1px outset #fff; cursor:pointer; font-weight:bold; padding:0 4px;">×</button>
+        </div>
+
+        <div style="font-weight: bold; color: #000080; margin-bottom: 8px;">
+          Invoice No: <span id="invmfg-eou-lbl-inv" style="color: #cc0000;"></span>
+        </div>
+
+        <fieldset style="border: 1px solid #7f9db9; padding: 8px; margin-bottom: 8px; background: #fff;">
+          <legend style="font-weight: bold; color: #000080; font-size: 11px;">ARE / Procurement Certificate Details</legend>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px;">
+            <label>ARE Type
+              <select id="invmfg-eou-type" class="invmfg-select" style="width: 100%;">
+                <option value="ARE-1">ARE-1 (Export)</option>
+                <option value="ARE-3">ARE-3 (EOU)</option>
+                <option value="CT-3">CT-3 (Procurement)</option>
+                <option value="Annexure-I">Annexure-I</option>
+              </select>
+            </label>
+            <label>ARE / Cert No.
+              <input type="text" id="invmfg-eou-are-no" class="invmfg-input" style="width: 100%;">
+            </label>
+            <label>ARE Date
+              <input type="date" id="invmfg-eou-are-date" class="invmfg-input" style="width: 100%;">
+            </label>
+            <label>Authorised Signatory
+              <input type="text" id="invmfg-eou-are-sign" class="invmfg-input" style="width: 100%;">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset style="border: 1px solid #7f9db9; padding: 8px; margin-bottom: 8px; background: #fff;">
+          <legend style="font-weight: bold; color: #000080; font-size: 11px;">Annexure D-3 Details</legend>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px;">
+            <label>D-3 Sales No.
+              <input type="text" id="invmfg-eou-d3-no" class="invmfg-input" style="width: 100%;">
+            </label>
+            <label>D-3 Date
+              <input type="date" id="invmfg-eou-d3-date" class="invmfg-input" style="width: 100%;">
+            </label>
+            <label style="grid-column: span 2;">D-3 Authorised Signatory
+              <input type="text" id="invmfg-eou-d3-sign" class="invmfg-input" style="width: 100%;">
+            </label>
+          </div>
+        </fieldset>
+
+        <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px;">
+          <button type="button" class="btn" id="invmfg-eou-btn-save">Save</button>
+          <button type="button" class="btn" id="invmfg-eou-btn-close">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hoisted Debit Note Against Invoice Dialog (frmDbCrNote) -->
+    <div id="invmfg-debit-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" hidden>
+      <div class="ask-box" style="width: 440px; max-width: 95vw; background: #f0ede5; border: 2px outset #ffffff; padding: 10px;">
+        <div style="background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; font-weight: bold; padding: 4px 6px; margin: -10px -10px 10px -10px; display: flex; justify-content: space-between; align-items: center;">
+          <span>Debit Note Against Invoice</span>
+          <button type="button" id="invmfg-db-btn-x" style="background:#d4d0c8; border:1px outset #fff; cursor:pointer; font-weight:bold; padding:0 4px;">×</button>
+        </div>
+
+        <div style="font-size: 11px; margin-bottom: 8px; line-height: 1.5;">
+          <div style="font-weight: bold; color: #000080;">From Customer : <span id="invmfg-db-lbl-cust" style="color: #000;"></span></div>
+          <div style="font-weight: bold; color: #000080;">Towards Inv. No. : <span id="invmfg-db-lbl-inv" style="color: #cc0000;"></span></div>
+          <div style="font-size: 11px; color: #555; margin-top: 2px;">
+            Max. Debit Allowed: Rs. <span id="invmfg-db-lbl-max" style="font-weight: bold; color: #000080;">0.00</span>
+          </div>
+        </div>
+
+        <fieldset style="border: 1px solid #7f9db9; padding: 8px; margin-bottom: 8px; background: #fff;">
+          <legend style="font-weight: bold; color: #000080; font-size: 11px;">Debit Note Details</legend>
+          <div style="display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 11px; align-items: center;">
+            <label for="invmfg-db-amt">Debit Amount :</label>
+            <input type="number" id="invmfg-db-amt" class="invmfg-input" step="0.01" min="0" style="width: 100%; text-align: right; font-weight: bold;">
+
+            <label for="invmfg-db-tds">T.D.S. :</label>
+            <input type="text" id="invmfg-db-tds" class="invmfg-input" value="Not Applicable" disabled style="width: 100%; background: #ece9d8; color: #888;">
+
+            <label for="invmfg-db-total">Amount :</label>
+            <input type="text" id="invmfg-db-total" class="invmfg-input" readonly style="width: 100%; text-align: right; font-weight: bold; background: #e8e8e8;">
+
+            <label for="invmfg-db-rem">Remarks :</label>
+            <input type="text" id="invmfg-db-rem" class="invmfg-input" maxlength="250" style="width: 100%;">
+
+            <label>Resulting Balance :</label>
+            <div style="font-weight: bold; color: #cc0000; font-size: 12px; text-align: right;" id="invmfg-db-lbl-new-bal">Rs. 0.00</div>
+          </div>
+        </fieldset>
+
+        <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px;">
+          <button type="button" class="btn" id="invmfg-db-btn-save" style="min-width: 70px;">Save</button>
+          <button type="button" class="btn" id="invmfg-db-btn-close" style="min-width: 70px;">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <footer id="tamba-app-footer" class="tamba-app-footer" role="contentinfo">
       <span>Tamba ERP developed by <a href="https://www.simplydigitalthings.com" target="_blank" rel="noopener">simplydigitalthings.com</a></span>
     </footer>
   </section>
@@ -9284,7 +9309,7 @@ License Date   :   01/04/2008</div>
   </div>
 
   <!-- GST Returns & Tax Engine Module (GSTR-1 & GSTR-3B) -->
-  <section id="gst-reports" class="invmfg-window" hidden style="z-index: 1000; width: 980px; max-width: 96vw; margin: 20px auto; background: #ece9d8; border: 2px outset #ffffff; box-shadow: 0 8px 24px rgba(0,0,0,0.35);">
+  <section id="gst-reports" class="invmfg-window no-layout-override erp-workspace-modal" role="dialog" aria-modal="true" hidden>
     <div style="background: linear-gradient(90deg, #1b4d3e, #4c8c74); color: #fff; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; user-select: none;">
       <div style="font-weight: bold; font-size: 13px; display: flex; align-items: center; gap: 8px;">
         
@@ -9385,7 +9410,7 @@ License Date   :   01/04/2008</div>
   </section>
 
   <!-- Print Preview Studio Modal -->
-  <div id="print-preview-modal" class="ask" hidden>
+  <div id="print-preview-modal" class="ask" role="dialog" aria-modal="true" hidden>
     <div class="print-studio-shell">
       <div class="print-studio-bar">
         <div class="print-studio-title-wrap" style="order:1;">
@@ -9481,8 +9506,8 @@ License Date   :   01/04/2008</div>
   </section>
 
   <script src="/print.js?v=20261130_3"></script>
-  <script src="/onboarding.js?v=20261110_1"></script>
-  <script src="/app.js?v=20261201_1"></script>
+  <script src="/onboarding.js?v=20261203_m1"></script>
+  <script src="/app.js?v=20261203_m1"></script>
   <script src="/menu-layout.js?v=20261109_1"></script>
   <script src="/company.js?v=20261130_1"></script>
   <script src="/users.js?v=9"></script>
@@ -9523,15 +9548,15 @@ License Date   :   01/04/2008</div>
   <script src="/tool.js?v=20261130_print"></script>
   <script src="/scngen.js?v=20261130_print"></script>
   <script src="/ist.js?v=20261130_print"></script>
-  <script src="/enq.js?v=8"></script>
-  <script src="/po.js?v=20261130_print"></script>
-  <script src="/grn.js?v=20261130_print"></script>
-  <script src="/scnpurch.js?v=20261130_print"></script>
+  <script src="/enq.js?v=20261203_m4"></script>
+  <script src="/po.js?v=20261203_m4"></script>
+  <script src="/grn.js?v=20261203_m4"></script>
+  <script src="/scnpurch.js?v=20261203_m4"></script>
   <script src="/invpurch.js?v=20261130_print"></script>
-  <script src="/quote.js?v=20261130_print"></script>
-  <script src="/mfgpo.js?v=20261130_print"></script>
-  <script src="/dc.js?v=20261130_print"></script>
-  <script src="/invoice-mfg.js?v=20261130_2"></script>
+  <script src="/quote.js?v=20261203_m4"></script>
+  <script src="/mfgpo.js?v=20261203_m4"></script>
+  <script src="/dc.js?v=20261203_m4"></script>
+  <script src="/invoice-mfg.js?v=20261203_m4"></script>
   <script src="/labour-po.js?v=20261130_print"></script>
   <script src="/labour-dc-in.js?v=20261130_print"></script>
   <script src="/labour-dc-out.js?v=20261130_print"></script>
@@ -9542,10 +9567,10 @@ License Date   :   01/04/2008</div>
     <script src="/subcon-scn.js?v=20261130_print"></script>
     <script src="/subcon-invoice.js?v=20261130_print"></script>
     <script src="/payments.js?v=20261130_browse"></script>
-    <script src="/receipts.js?v=20261130_browse"></script>
+    <script src="/receipts.js?v=20261203_m4"></script>
     <script src="/bank-trans.js?v=20261107"></script>
     <script src="/adv-adjust.js?v=20261107"></script>
-    <script src="/cashflow.js?v=20261130_print"></script>
+    <script src="/cashflow.js?v=20261203_m4"></script>
     <script src="/inspection-random.js?v=20261130_print"></script>
     <script src="/inspection-inde.js?v=20261130_print"></script>
   <script src="/inspection-sc.js?v=20261130_print"></script>
@@ -9565,16 +9590,16 @@ License Date   :   01/04/2008</div>
   <script src="/prod-setup.js?v=20261107"></script>
   <script src="/company-extra.js?v=20261107"></script>
   <script src="/vendor/chart.umd.js"></script>
-  <script src="/dashboard.js?v=20261116_multi_role"></script>
-  <script src="/export-center.js?v=20261107_1"></script>
+  <script src="/dashboard.js?v=20261203_m4"></script>
+  <script src="/export-center.js?v=20261203_m4"></script>
   <script src="/audit.js?v=20261107_1"></script>
-  <script src="/notification.js?v=20261107_1"></script>
+  <script src="/notification.js?v=20261203_m4"></script>
   <script src="/barcode.js?v=20261107_1"></script>
-  <script src="/window-manager.js?v=20261109_4"></script>
-  <script src="/workspace-layout.js?v=20261109_3"></script>
+  <script src="/window-manager.js?v=20261203_m4"></script>
+  <script src="/workspace-layout.js?v=20261203_m4"></script>
   <script src="/guide.js?v=20261119_clean"></script>
-  <script src="/nav-shell.js?v=20261130"></script>
-  <script src="/wizard-shell.js?v=20261201_5"></script>
-  <script src="/label-clarity.js?v=20261130_3"></script>
+  <script src="/nav-shell.js?v=20261130_m4"></script>
+  <script src="/wizard-shell.js?v=20261203_m4"></script>
+  <script src="/label-clarity.js?v=20261130_m4"></script>
 </body>
 </html>

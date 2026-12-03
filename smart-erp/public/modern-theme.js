@@ -14,23 +14,25 @@
   function getPreferredTheme() {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === "dark" || saved === "light") return saved;
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
+    return "light";
   }
 
   function applyTheme(theme) {
     const root = document.documentElement;
     root.setAttribute("data-theme", theme);
-    document.body.setAttribute("data-theme", theme);
+    if (document.body) document.body.setAttribute("data-theme", theme);
     localStorage.setItem(THEME_STORAGE_KEY, theme);
 
-    // Update any theme toggle buttons in the UI
-    const btns = document.querySelectorAll("#btn-toggle-theme, #dash-btn-theme-toggle");
-    btns.forEach((btn) => {
-      btn.innerHTML = theme === "dark" ? "Light Theme" : "Dark Theme";
+    // Update theme toggle button while preserving its SVG icon
+    const btn = document.getElementById("btn-toggle-theme");
+    if (btn) {
+      const label = btn.querySelector(".theme-label");
+      const text = theme === "dark" ? "Light Theme" : "Dark Theme";
+      if (label) label.textContent = text;
+      else btn.textContent = text;
+      btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
       btn.setAttribute("title", `Switch to ${theme === "dark" ? "Light" : "Dark"} Mode`);
-    });
+    }
   }
 
   function toggleTheme() {
@@ -55,13 +57,23 @@
     return container;
   }
 
-  function showToast(message, type = "info", duration = 3500) {
+  function showToast(message, type = "info", duration) {
     const container = ensureToastContainer();
     const str = String(message || "").trim();
     if (!str) return;
 
+    while (container.children.length >= 3) {
+      container.removeChild(container.firstElementChild);
+    }
+
+    const isError = type === "error";
+    const hasExplicitDuration = typeof duration === "number" && Number.isFinite(duration);
+    const effectiveDuration = hasExplicitDuration ? duration : (isError ? 0 : 3500);
+
     const toast = document.createElement("div");
     toast.className = `smart-toast toast-${type}`;
+    toast.setAttribute("role", isError ? "alert" : "status");
+    toast.setAttribute("aria-live", isError ? "assertive" : "polite");
 
     let icon = `<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
     let title = "Notification";
@@ -83,7 +95,7 @@
         <div>${escapeHtml(str)}</div>
       </div>
       <button type="button" class="toast-close-btn" aria-label="Close">&times;</button>
-      <div class="toast-progress" style="animation-duration: ${duration}ms;"></div>
+      ${effectiveDuration > 0 ? `<div class="toast-progress" style="animation-duration: ${effectiveDuration}ms;"></div>` : ""}
     `;
 
     const closeBtn = toast.querySelector(".toast-close-btn");
@@ -98,7 +110,9 @@
     }
 
     if (closeBtn) closeBtn.addEventListener("click", removeToast);
-    timer = setTimeout(removeToast, duration);
+    if (effectiveDuration > 0) {
+      timer = setTimeout(removeToast, effectiveDuration);
+    }
 
     container.appendChild(toast);
   }
@@ -323,7 +337,7 @@
     const theme = getPreferredTheme();
     applyTheme(theme);
 
-    // Inject Theme Toggle into main header bar
+    // Wire Theme Toggle in user preferences menu (preserving SVG icon)
     const mainBar = document.querySelector(".main-bar");
     if (mainBar) {
       let toggleBtn = document.getElementById("btn-toggle-theme");
@@ -332,24 +346,14 @@
         toggleBtn.id = "btn-toggle-theme";
         toggleBtn.type = "button";
         toggleBtn.className = "theme-toggle-btn";
+        const label = document.createElement("span");
+        label.className = "theme-label";
+        toggleBtn.appendChild(label);
         const rightContainer = mainBar.querySelector(".main-bar-right") || mainBar.querySelector("div") || mainBar;
         rightContainer.appendChild(toggleBtn);
       }
-      toggleBtn.innerHTML = theme === "dark" ? "Light Theme" : "Dark Theme";
+      applyTheme(theme);
       toggleBtn.onclick = toggleTheme;
-    }
-
-    // Also attach to Dashboard Header if present
-    const dashActions = document.querySelector(".dash-actions");
-    if (dashActions && !document.getElementById("dash-btn-theme-toggle")) {
-      const dashThemeBtn = document.createElement("button");
-      dashThemeBtn.id = "dash-btn-theme-toggle";
-      dashThemeBtn.type = "button";
-      dashThemeBtn.className = "btn";
-      dashThemeBtn.style.fontWeight = "bold";
-      dashThemeBtn.innerHTML = theme === "dark" ? "Light Mode" : "Dark Mode";
-      dashThemeBtn.addEventListener("click", toggleTheme);
-      dashActions.insertBefore(dashThemeBtn, dashActions.firstChild);
     }
   }
 

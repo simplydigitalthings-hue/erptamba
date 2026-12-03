@@ -539,7 +539,52 @@
     const sec = el("receipts");
     if (sec) {
       sec.hidden = false;
+      sec.classList.remove("erp-panel-parked");
+      if (typeof window.erpActivatePanel === "function") {
+        window.erpActivatePanel("receipts");
+      }
       loadNewReceipt();
+    }
+  };
+
+  window.openReceiptsFromInvoice = async function (ctx) {
+    const sec = el("receipts");
+    if (!sec) return;
+    sec.hidden = false;
+    sec.classList.remove("erp-panel-parked");
+    if (typeof window.erpActivatePanel === "function") {
+      window.erpActivatePanel("receipts");
+    }
+    await loadNewReceipt();
+    if (!ctx) return;
+    const incTypeEl = el("recp-inc-type");
+    if (incTypeEl) incTypeEl.value = "Sales";
+    const recpTypeEl = el("recp-type");
+    if (recpTypeEl) recpTypeEl.value = "Against Bill";
+    if (ctx.custId) {
+      await loadPayers(ctx.custId);
+    }
+    const targetIds = new Set((ctx.dcInvIds || []).map((id) => Number(id)));
+    const targetInvNo = String(ctx.invNo || "").trim().toLowerCase();
+    for (const b of (state.bills || [])) {
+      const bId = Number(b.billId);
+      const bNo = String(b.billNo || "").trim().toLowerCase();
+      if ((targetInvNo && bNo === targetInvNo) || (targetIds.size > 0 && targetIds.has(bId))) {
+        state.selectedBills.set(bId, {
+          billNo: b.billNo,
+          billDate: b.billDate,
+          billAmount: b.billAmount,
+          pendingBalance: b.pendingBalance,
+          amountReceived: b.pendingBalance
+        });
+      }
+    }
+    if (state.selectedBills.size > 0) {
+      recalcAmountFromBills();
+      renderBillsGrid();
+    }
+    if (typeof window.showToast === "function" && ctx.invNo) {
+      window.showToast(`Loaded receipt for Invoice #${ctx.invNo}`, "success");
     }
   };
 

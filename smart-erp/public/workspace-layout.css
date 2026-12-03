@@ -1,5 +1,6 @@
 /* Screen-only workspace geometry. Printing and compact dialogs keep their own
    layouts. Field and table order is unchanged. */
+@layer layout {
 @media screen {
   /* Outrank the legacy theme's multiple ID exclusions, including dark mode.
      overflow:hidden allows scripted scrollTop but blocks wheel/touch scrolling. */
@@ -132,7 +133,7 @@
     flex-wrap: wrap !important;
     position: sticky !important;
     bottom: 0 !important;
-    z-index: 30 !important;
+    z-index: var(--z-sticky-footer, 220) !important;
     width: 100% !important;
     height: auto !important;
     min-height: 44px;
@@ -222,13 +223,58 @@
   }
   .erp-narrow .erp-workspace-window .erp-window-actions button { flex: 0 1 auto; }
 }
-@media screen and (max-width: 639px) {
+@media screen and (max-width: 1024px) {
   .main-window .workspace { position: relative; min-width: 0; }
   .main-window .sidebar {
-    position: absolute !important;
-    inset: 0 auto 0 0 !important;
-    width: 196px !important;
-    z-index: 1000 !important;
-    box-shadow: 12px 0 32px rgb(0 0 0 / 16%);
+    position: fixed !important;
+    top: 52px !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    width: min(280px, 85vw) !important;
+    min-width: min(280px, 85vw) !important;
+    max-width: min(280px, 85vw) !important;
+    z-index: var(--z-sidebar-drawer, 1000) !important;
+    box-shadow: var(--shadow-overlay, 0 12px 32px rgba(20, 34, 31, 0.18)) !important;
   }
+}
+
+@media screen and (max-width: 1024px), (pointer: coarse) {
+  .chevron,
+  .erp-tab-btn,
+  .erp-tab-close,
+  .nav-cockpit-btn,
+  .nav-domain-btn,
+  .nav-sub-btn,
+  .nav-pin-btn,
+  .erp-row-del,
+  .erp-wiz-step-btn,
+  .erp-reg-close-btn,
+  .erp-window-actions button,
+  #topbar-user-pill,
+  .topbar-user-menu > button,
+  #btn-toggle-dashboard,
+  #btn-cmd-palette {
+    min-height: 44px !important;
+  }
+  .chevron,
+  .erp-tab-close,
+  .nav-pin-btn,
+  .erp-row-del,
+  .erp-reg-close-btn {
+    min-width: 44px !important;
+  }
+  .sidebar button.nav-pin-btn {
+    opacity: 1 !important;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  .erp-tab-strip {
+    scrollbar-width: thin;
+  }
+  .erp-window-actions .erp-btn-primary {
+    width: 100%;
+    justify-content: center;
+  }
+}
 }

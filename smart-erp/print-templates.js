@@ -1354,12 +1354,68 @@ function renderPurchaseOrder(company, { note, vendor, prefix }) {
   return wrapStandaloneHtml({ title: `Purchase Order - ${poFullNo}`, bodyHtml, size: "A4", orientation: "portrait" });
 }
 
-function renderQuotation(company, { note, cust }) {
-  const totalVal = Number(note.totVal || (note.lines || []).reduce((s, l) => s + Number(l.amount || 0), 0));
+function renderEnquiry(company, { note, vendor = {}, prefix = "" }) {
+  const enqNo = `${prefix || ""}${note.no ?? note.enqNo ?? note.id ?? ""}`;
+  const totalVal = Number(note.total ?? note.totVal ?? (note.lines || []).reduce((s, l) => s + Number(l.amount || 0), 0));
   const rowsHtml = (note.lines || []).map((l, i) => `
     <tr>
       <td class="doc-center">${i + 1}</td>
-      <td><div class="doc-item-code">${esc(l.itemCode || "")}</div><div class="doc-item-desc">${esc(l.itemName || "")}</div></td>
+      <td><div class="doc-item-code">${esc(l.code || l.itemCode || "")}</div><div class="doc-item-desc">${esc(l.name || l.itemName || "")}</div></td>
+      <td class="doc-center">${esc(l.uom || "NOS")}</td>
+      <td class="doc-num">${esc(l.moq || "-")}</td>
+      <td class="doc-num">${fmtNum(l.rate, 2)}</td>
+      <td class="doc-num"><strong>${fmtNum(l.amount || (Number(l.moq || 0) * Number(l.rate || 0)), 2)}</strong></td>
+    </tr>
+  `).join("");
+
+  const bodyHtml = `
+    <div class="doc-sheet">
+      ${renderMasthead(company, { kicker: "Request for Quotation", title: "PURCHASE ENQUIRY", subtitle: enqNo })}
+      <div class="doc-meta-grid">
+        ${cardParty("Vendor / Supplier", { name: vendor.name || vendor.vendor_name || "-", address: vendor.address || vendor.addr || "", attn: note.attn || note.kindAttn || "" })}
+        ${cardMeta("Enquiry Reference", [
+          ["Enquiry No.", enqNo, true],
+          ["Date", fmtDate(note.date || note.enqDate)],
+          ["Test Cert", note.cert ? "Required" : "Standard"]
+        ])}
+      </div>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th class="doc-center" style="width:32px;">Sl</th>
+            <th>Item Code / Description</th>
+            <th class="doc-center" style="width:48px;">UOM</th>
+            <th class="doc-num" style="width:64px;">MOQ / Qty</th>
+            <th class="doc-num" style="width:76px;">Est. Rate</th>
+            <th class="doc-num" style="width:88px;">Est. Amount</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml || `<tr><td colspan="6" class="doc-center">No items</td></tr>`}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="5" class="doc-num">Estimated Total</td>
+            <td class="doc-num">${fmtRs(totalVal)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      ${(note.remark || note.remarks) ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${esc(note.remark || note.remarks)}</div></div>` : ""}
+      ${renderSignatures(company, { leftLabel: "Prepared By", rightLabel: "Authorised Signatory" })}
+    </div>
+  `;
+  return wrapStandaloneHtml({ title: `Purchase Enquiry - ${enqNo}`, bodyHtml, size: "A4", orientation: "portrait" });
+}
+
+function renderQuotation(company, { note, cust = {}, prefix = "" }) {
+  const rawQuoteNo = note.no ?? note.quoteNo ?? note.id ?? "";
+  const quoteNo = `${prefix || ""}${rawQuoteNo}`;
+  const quoteDate = note.date || note.quoteDate || "";
+  const kindAttn = note.attn || note.kindAttn || "";
+  const remarks = note.remark || note.remarks || "";
+  const totalVal = Number(note.total ?? note.totVal ?? (note.lines || []).reduce((s, l) => s + Number(l.amount || 0), 0));
+  const rowsHtml = (note.lines || []).map((l, i) => `
+    <tr>
+      <td class="doc-center">${i + 1}</td>
+      <td><div class="doc-item-code">${esc(l.code || l.itemCode || "")}</div><div class="doc-item-desc">${esc(l.name || l.itemName || "")}</div></td>
       <td class="doc-center">${esc(l.uom || "NOS")}</td>
       <td class="doc-num">${l.moq || "-"}</td>
       <td class="doc-num">${fmtNum(l.rate, 2)}</td>
@@ -1369,12 +1425,12 @@ function renderQuotation(company, { note, cust }) {
 
   const bodyHtml = `
     <div class="doc-sheet">
-      ${renderMasthead(company, { kicker: "Commercial Proposal", title: "QUOTATION", subtitle: note.quoteNo })}
+      ${renderMasthead(company, { kicker: "Commercial Proposal", title: "QUOTATION", subtitle: quoteNo })}
       <div class="doc-meta-grid">
-        ${cardParty("Customer / Party", { name: cust.name || "-", address: cust.address || "", gstin: cust.gstin || "", attn: note.kindAttn || "" })}
+        ${cardParty("Customer / Party", { name: cust.name || "-", address: cust.address || cust.addr || "", gstin: cust.gstin || "", attn: kindAttn })}
         ${cardMeta("Quotation Reference", [
-          ["Quotation No.", note.quoteNo, true],
-          ["Date", fmtDate(note.quoteDate)],
+          ["Quotation No.", quoteNo, true],
+          ["Date", fmtDate(quoteDate)],
           ["Validity", note.validity || ""]
         ])}
       </div>
@@ -1401,11 +1457,11 @@ function renderQuotation(company, { note, cust }) {
         <strong>Quoted Value in Words</strong>
         ${esc(numberToWordsINR(totalVal))}
       </div>
-      ${note.remarks ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${esc(note.remarks)}</div></div>` : ""}
+      ${remarks ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${esc(remarks)}</div></div>` : ""}
       ${renderSignatures(company, { leftLabel: "Customer Acceptance", rightLabel: "Authorised Signatory" })}
     </div>
   `;
-  return wrapStandaloneHtml({ title: `Quotation - ${note.quoteNo}`, bodyHtml, size: "A4", orientation: "portrait" });
+  return wrapStandaloneHtml({ title: `Quotation - ${quoteNo}`, bodyHtml, size: "A4", orientation: "portrait" });
 }
 
 function renderDeliveryChallan(company, { note, cust, lines }) {
@@ -1607,6 +1663,84 @@ function renderInvPurch(company, { note, vendor, lines }) {
   return wrapStandaloneHtml({ title: `Invoice (Inwards) - ${note.invNo}`, bodyHtml, size: "A4", orientation: "portrait" });
 }
 
+function renderTaxInvoiceMfg(company, { note, lines = [] }) {
+  const itemLines = lines.length ? lines : (note.lines || []);
+  const rowsHtml = itemLines.map((l, i) => `
+    <tr>
+      <td class="doc-center">${i + 1}</td>
+      <td>${esc(l.dcNo || "")}</td>
+      <td><div class="doc-item-code">${esc(l.code || l.itemCode || "")}</div><div class="doc-item-desc">${esc(l.name || l.itemName || "")}</div></td>
+      <td class="doc-center">${esc(l.hsnCode || "-")}</td>
+      <td class="doc-center">${esc(l.uom || "NOS")}</td>
+      <td class="doc-num"><strong>${fmtNum(l.qty, 2)}</strong></td>
+      <td class="doc-num">${fmtNum(l.rate, 2)}</td>
+      <td class="doc-num"><strong>${fmtNum(l.amount || (Number(l.qty || 0) * Number(l.rate || 0)), 2)}</strong></td>
+    </tr>
+  `).join("");
+
+  const dcList = Array.isArray(note.dcNos) ? note.dcNos.join(", ") : "";
+  const totVal = Number(note.totVal || 0);
+  const taxableAmt = Number(note.taxableAmt || 0);
+  const cgstAmt = Number(note.cgstAmt || 0);
+  const sgstAmt = Number(note.sgstAmt || 0);
+  const igstAmt = Number(note.igstAmt || 0);
+  const otherChrg = Number(note.anyOtherChrg || 0);
+  const roundOff = Number(note.roundOff || 0);
+
+  const taxRows = [];
+  if (taxableAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">Taxable Value</td><td class="doc-num">${fmtNum(taxableAmt, 2)}</td></tr>`);
+  if (cgstAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">CGST (${fmtNum(note.cgstRate, 2)}%)</td><td class="doc-num">${fmtNum(cgstAmt, 2)}</td></tr>`);
+  if (sgstAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">SGST (${fmtNum(note.sgstRate, 2)}%)</td><td class="doc-num">${fmtNum(sgstAmt, 2)}</td></tr>`);
+  if (igstAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">IGST (${fmtNum(note.igstRate, 2)}%)</td><td class="doc-num">${fmtNum(igstAmt, 2)}</td></tr>`);
+  if (otherChrg !== 0) taxRows.push(`<tr><td colspan="7" class="doc-num">Other Charges</td><td class="doc-num">${fmtNum(otherChrg, 2)}</td></tr>`);
+  if (roundOff !== 0) taxRows.push(`<tr><td colspan="7" class="doc-num">Round Off</td><td class="doc-num">${fmtNum(roundOff, 2)}</td></tr>`);
+
+  const bodyHtml = `
+    <div class="doc-sheet">
+      ${renderMasthead(company, { kicker: "GST Tax Invoice (Manufacturing)", title: "TAX INVOICE", subtitle: note.invNo, copyLabel: "ORIGINAL FOR RECIPIENT" })}
+      <div class="doc-meta-grid">
+        ${cardParty("Billed To / Customer", { name: note.custName || "-", address: note.custAddr || "", gstin: note.customerGstin || "" })}
+        ${cardMeta("Invoice Metadata", [
+          ["Invoice No.", note.invNo, true],
+          ["Invoice Date", fmtDate(note.invDate)],
+          ["D.C. Ref", dcList],
+          ["P.O. Ref", note.poNo || ""],
+          ["Payment Terms", note.payTerm || ""]
+        ])}
+      </div>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th class="doc-center" style="width:28px;">Sl</th>
+            <th style="width:68px;">DC No</th>
+            <th>Item Description</th>
+            <th class="doc-center" style="width:52px;">HSN</th>
+            <th class="doc-center" style="width:45px;">UOM</th>
+            <th class="doc-num" style="width:64px;">Qty</th>
+            <th class="doc-num" style="width:72px;">Rate</th>
+            <th class="doc-num" style="width:88px;">Amount</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml || `<tr><td colspan="8" class="doc-center">No items</td></tr>`}</tbody>
+        <tfoot>
+          ${taxRows.join("")}
+          <tr>
+            <td colspan="7" class="doc-num"><strong>Grand Total</strong></td>
+            <td class="doc-num"><strong>${fmtRs(totVal)}</strong></td>
+          </tr>
+        </tfoot>
+      </table>
+      <div class="doc-words-bar">
+        <strong>Invoice Value in Words</strong>
+        ${esc(numberToWordsINR(totVal))}
+      </div>
+      ${note.invRem ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${esc(note.invRem)}</div></div>` : ""}
+      ${renderSignatures(company, { leftLabel: "Receiver's Signature", rightLabel: "Authorised Signatory" })}
+    </div>
+  `;
+  return wrapStandaloneHtml({ title: `Tax Invoice - ${note.invNo}`, bodyHtml, size: "A4", orientation: "portrait" });
+}
+
 module.exports = {
   renderSalaryPayslip,
   renderSalaryRegister,
@@ -1628,10 +1762,12 @@ module.exports = {
   renderProductionSchedule,
   renderAssemblyRequirement,
   renderInternalWorkOrder,
+  renderEnquiry,
   renderPurchaseOrder,
   renderQuotation,
   renderDeliveryChallan,
   renderGrn,
   renderScnPurch,
-  renderInvPurch
+  renderInvPurch,
+  renderTaxInvoiceMfg
 };

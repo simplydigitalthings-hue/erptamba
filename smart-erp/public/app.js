@@ -246,8 +246,185 @@ function allowedUserChar(ch) {
   return ch === " ";
 }
 
+function syncTopbarSessionUI(session) {
+  const wrap = document.querySelector("#topbar-user-menu-wrap");
+  const pill = document.querySelector("#topbar-user-pill");
+  const menu = document.querySelector("#topbar-user-menu");
+  const nameEl = document.querySelector("#topbar-user-name");
+  const metaEl = document.querySelector("#topbar-user-meta");
+  const fyPill = document.querySelector("#topbar-fy-pill");
+
+  if (!session || !session.username) {
+    if (wrap) wrap.hidden = true;
+    if (pill) {
+      pill.hidden = true;
+      pill.setAttribute("aria-expanded", "false");
+    }
+    if (menu) menu.hidden = true;
+    if (fyPill) {
+      fyPill.textContent = "";
+      fyPill.hidden = true;
+    }
+    return;
+  }
+
+  const roleName = session.role_name || session.roleName;
+  const roleKey = session.role_key || session.roleKey;
+  if (nameEl) nameEl.textContent = session.username;
+  if (metaEl) metaEl.textContent = `${roleName || roleKey || "Operator"} · FY ${session.yearLabel || ""}`;
+  if (pill) {
+    pill.setAttribute("aria-expanded", "false");
+    pill.hidden = false;
+  }
+  if (menu) menu.hidden = true;
+  if (wrap) wrap.hidden = false;
+  if (fyPill) {
+    fyPill.textContent = session.yearLabel ? `FY ${session.yearLabel}` : "";
+    fyPill.hidden = !session.yearLabel;
+  }
+}
+
+const erpTrapCleanups = new WeakMap();
+window.erpTrapFocus = function erpTrapFocus(dialogEl, triggerEl) {
+  if (!dialogEl) return () => {};
+  const existing = erpTrapCleanups.get(dialogEl);
+  if (typeof existing === "function") existing();
+
+  const prevFocus = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const getFocusables = () => Array.from(
+    dialogEl.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )
+  ).filter((el) => !el.hidden && el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden");
+
+  function findEscapeButton() {
+    const candidates = dialogEl.querySelectorAll(
+      "#cmd-palette-close, #ask-no, #info-ok, #erp-reg-close, #erp-ps-stay, #erp-ps-close, #metal-modal-btn-close, button[id$='-close'], button[id$='-btn-close'], button[id$='-btn-x'], .erp-reg-close-btn, .window-close-btn-top, [data-close-target]"
+    );
+    for (const btn of candidates) {
+      if (btn.dataset && btn.dataset.closeTarget) {
+        const target = document.querySelector(btn.dataset.closeTarget);
+        if (target) return btn;
+        continue;
+      }
+      return btn;
+    }
+    return null;
+  }
+
+  function onKeyDown(e) {
+    if (dialogEl.hidden || getComputedStyle(dialogEl).display === "none") return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      const closeBtn = findEscapeButton();
+      if (closeBtn) {
+        closeBtn.click();
+      } else {
+        dialogEl.hidden = true;
+        cleanup();
+      }
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const focusables = getFocusables();
+    if (!focusables.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !dialogEl.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !dialogEl.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  dialogEl.addEventListener("keydown", onKeyDown, true);
+
+  requestAnimationFrame(() => {
+    if (dialogEl.hidden || getComputedStyle(dialogEl).display === "none") return;
+    const focusables = getFocusables();
+    const preferred = dialogEl.querySelector("[data-autofocus]") ||
+      dialogEl.querySelector("input:not([disabled]):not([type='hidden']), select:not([disabled]), textarea:not([disabled])") ||
+      focusables[0];
+    if (preferred && !dialogEl.contains(document.activeElement)) {
+      preferred.focus();
+    }
+  });
+
+  function cleanup() {
+    dialogEl.removeEventListener("keydown", onKeyDown, true);
+    if (erpTrapCleanups.get(dialogEl) === cleanup) {
+      erpTrapCleanups.delete(dialogEl);
+    }
+    if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === "function") {
+      try { prevFocus.focus(); } catch {}
+    }
+  }
+
+  erpTrapCleanups.set(dialogEl, cleanup);
+  return cleanup;
+};
+
+window.erpConfirm = function erpConfirm(opts = {}) {
+  const options = typeof opts === "string" ? { message: opts } : (opts || {});
+  const askEl = document.getElementById("ask");
+  const titleEl = document.getElementById("ask-title");
+  const textEl = document.getElementById("ask-text");
+  const yesBtn = document.getElementById("ask-yes");
+  const noBtn = document.getElementById("ask-no");
+  if (!askEl || !yesBtn || !noBtn) {
+    return Promise.resolve(window.confirm(options.message || "Are you sure?"));
+  }
+  const triggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (titleEl) titleEl.textContent = options.title || document.title || "Tamba ERP";
+  if (textEl) textEl.textContent = options.message || "";
+  const origYesText = yesBtn.textContent;
+  const origNoText = noBtn.textContent;
+  if (options.confirmLabel) yesBtn.textContent = options.confirmLabel;
+  if (options.cancelLabel) noBtn.textContent = options.cancelLabel;
+  yesBtn.classList.toggle("erp-btn-danger", options.tone === "danger");
+  askEl.hidden = false;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let releaseTrap = null;
+    const finish = (answer) => {
+      if (settled) return;
+      settled = true;
+      askEl.hidden = true;
+      yesBtn.textContent = origYesText;
+      noBtn.textContent = origNoText;
+      yesBtn.classList.remove("erp-btn-danger");
+      yesBtn.removeEventListener("click", onYes);
+      noBtn.removeEventListener("click", onNo);
+      askEl.removeEventListener("click", onBackdrop);
+      if (releaseTrap) releaseTrap();
+      resolve(answer);
+    };
+    const onYes = () => finish(true);
+    const onNo = () => finish(false);
+    const onBackdrop = (ev) => {
+      if (ev.target === askEl) finish(false);
+    };
+    yesBtn.addEventListener("click", onYes);
+    noBtn.addEventListener("click", onNo);
+    askEl.addEventListener("click", onBackdrop);
+    releaseTrap = window.erpTrapFocus(askEl, triggerEl);
+    requestAnimationFrame(() => noBtn.focus());
+  });
+};
+
 function showLogin() {
   document.title = "Tamba ERP";
+  window.currentSession = null;
+  syncTopbarSessionUI(null);
   closed.hidden = true;
   mainWindow.hidden = true;
   loginWindow.hidden = false;
@@ -265,11 +442,15 @@ function showLogin() {
   if (window.closeCategory) window.closeCategory();
   if (window.closeItem) window.closeItem();
   if (window.closeAuditTrail) window.closeAuditTrail();
+  if (typeof window.erpSyncSidebarState === "function") window.erpSyncSidebarState();
+  if (typeof window.erpRenderTabStrip === "function") window.erpRenderTabStrip();
   hidePopup();
 }
 
 function showClosed() {
   document.title = "Tamba ERP";
+  window.currentSession = null;
+  syncTopbarSessionUI(null);
   loginWindow.hidden = true;
   mainWindow.hidden = true;
   closed.hidden = false;
@@ -287,6 +468,8 @@ function showClosed() {
   if (window.closeCategory) window.closeCategory();
   if (window.closeItem) window.closeItem();
   if (window.closeAuditTrail) window.closeAuditTrail();
+  if (typeof window.erpSyncSidebarState === "function") window.erpSyncSidebarState();
+  if (typeof window.erpRenderTabStrip === "function") window.erpRenderTabStrip();
   hidePopup();
 }
 
@@ -316,27 +499,21 @@ function showMain(session) {
   const roleKey = session.role_key || session.roleKey;
   const roleDisplay = roleName ? ` [${roleName}]` : (roleKey ? ` [${roleKey}]` : "");
   who.textContent = "User: " + session.username + roleDisplay + "\nLogged In: " + formatLoggedIn(session.loggedInAt);
-  const topbarUser = document.querySelector("#topbar-user-pill");
-  if (topbarUser) {
-    topbarUser.textContent = "";
-    const nameEl = document.createElement("strong");
-    nameEl.textContent = session.username;
-    const metaEl = document.createElement("span");
-    metaEl.className = "topbar-user-meta";
-    metaEl.textContent = `${roleName || roleKey || "Operator"} · FY ${session.yearLabel || ""}`;
-    topbarUser.append(nameEl, metaEl);
-    topbarUser.hidden = false;
-  }
+  syncTopbarSessionUI(session);
+  if (typeof window.erpSyncSidebarState === "function") window.erpSyncSidebarState();
   if (typeof window.onErpSessionReady === "function") window.onErpSessionReady(session);
   if (window.initDashboard) window.initDashboard(session);
   else if (window.loadDashboard) window.loadDashboard(session);
   if (!session.rightsMissing) return;
+  const infoEl = document.querySelector("#info");
   document.querySelector("#info-title").textContent = session.factoryName || "Tamba ERP";
   document.querySelector("#info-text").textContent = "User Rights for You has not been Made Contact Your Administrator";
-  document.querySelector("#info").hidden = false;
+  infoEl.hidden = false;
   const ok = document.querySelector("#info-ok");
+  const releaseInfoTrap = window.erpTrapFocus ? window.erpTrapFocus(infoEl) : null;
   function done() {
     ok.removeEventListener("click", done);
+    if (releaseInfoTrap) releaseInfoTrap();
     fetch("/api/logout", { method: "POST" }).then(() => showLogin());
   }
   ok.addEventListener("click", done);
@@ -1120,10 +1297,43 @@ document.querySelector("#chevron").addEventListener("click", () => {
   const sidebar = document.querySelector(".sidebar");
   if (sidebar) {
     sidebar.hidden = !sidebar.hidden;
-    document.querySelector("#chevron").textContent = sidebar.hidden ? ">>" : "<<";
+    if (typeof window.erpSyncSidebarState === "function") {
+      window.erpSyncSidebarState();
+    } else {
+      document.querySelector("#chevron")?.setAttribute("aria-expanded", String(!sidebar.hidden));
+    }
   }
   hidePopup();
 });
+
+(() => {
+  const wrap = document.querySelector("#topbar-user-menu-wrap");
+  const pill = document.querySelector("#topbar-user-pill");
+  const menu = document.querySelector("#topbar-user-menu");
+  if (!wrap || !pill || !menu) return;
+
+  function setMenuOpen(open) {
+    menu.hidden = !open;
+    pill.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  pill.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setMenuOpen(menu.hidden);
+  });
+
+  menu.addEventListener("click", (e) => {
+    if (e.target.closest("button[role='menuitem'], button")) {
+      setTimeout(() => setMenuOpen(false), 0);
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!menu.hidden && !wrap.contains(e.target)) {
+      setMenuOpen(false);
+    }
+  });
+})();
 
 function styleEulaText(rawText) {
   if (!rawText) return "";
@@ -1308,6 +1518,29 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     // Safeguard: do not close screen if active element is a select dropdown
     if (document.activeElement && document.activeElement.tagName === "SELECT") return;
+
+    // 0a. Topbar user preferences dropdown
+    const userMenu = document.querySelector("#topbar-user-menu");
+    const userPill = document.querySelector("#topbar-user-pill");
+    if (userMenu && !userMenu.hidden) {
+      userMenu.hidden = true;
+      if (userPill) {
+        userPill.setAttribute("aria-expanded", "false");
+        userPill.focus();
+      }
+      return;
+    }
+
+    // 0b. Mobile/Tablet drawer sidebar (<= 1024px)
+    const drawerSidebar = document.querySelector(".sidebar");
+    if (window.innerWidth <= 1024 && drawerSidebar && !drawerSidebar.hidden) {
+      drawerSidebar.hidden = true;
+      if (typeof window.erpSyncSidebarState === "function") {
+        window.erpSyncSidebarState();
+      }
+      document.querySelector("#chevron")?.focus();
+      return;
+    }
 
     // 1. License modal
     const licModal = document.querySelector("#license-modal");

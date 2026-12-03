@@ -747,7 +747,10 @@
     }
 
     const confirmMsg = (mode === "new") ? "Are You Sure To Save ?" : "Are You Sure To Modify ?";
-    if (!confirm(confirmMsg)) return;
+    const okSave = typeof window.erpConfirm === "function"
+      ? await window.erpConfirm({ title: "Save Delivery Challan", message: confirmMsg, confirmLabel: "Save" })
+      : confirm(confirmMsg);
+    if (!okSave) return;
 
     const payload = {
       isNew: (mode === "new"),
@@ -775,9 +778,12 @@
       return;
     }
 
-    if (res.message) alert(res.message);
     meta.ids = res.ids || [];
     renderNote(res.note);
+    if (res.message && !window._erpSuppressSaveAlert) {
+      if (typeof window.showToast === "function") window.showToast(res.message, "success");
+      else alert(res.message);
+    }
   });
 
   dom.btnModify.addEventListener("click", () => {
@@ -799,9 +805,12 @@
       return;
     }
 
-    if (res.message) alert(res.message);
     meta.ids = res.ids || [];
     renderNote(res.note);
+    if (res.message && !window._erpSuppressSaveAlert) {
+      if (typeof window.showToast === "function") window.showToast(res.message, "success");
+      else alert(res.message);
+    }
   });
 
   // Navigation
@@ -892,7 +901,7 @@
       }
     } catch (e) {}
     const comp = PK.companyContext(compRaw);
-    const dcFullNo = `${dom.prefix.value || ""} ${note.dcNo}`.trim();
+    const dcFullNo = `${(dom.prefix?.value || "")} ${note.dcNo}`.trim();
 
     const rowsHtml = (lines || []).filter(l => l.code || l.name).map((l, i) => `
       <tr>
@@ -913,16 +922,16 @@
         ${PK.masthead(comp, { kicker: "Rule 55 GST Dispatch Challan", title: "DELIVERY CHALLAN", subtitle: dcFullNo, copyLabel: "ORIGINAL FOR RECIPIENT" })}
         <div class="doc-meta-grid">
           ${PK.partyCard("Consignee / Customer", {
-            name: cust.name || dom.cust.selectedOptions[0]?.textContent?.trim() || "-",
-            address: cust.address || dom.custAddr.value || "",
+            name: cust.name || dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "-",
+            address: cust.address || cust.addr || "",
             gstin: cust.gstin || ""
           })}
           ${PK.metaCard("Dispatch & Transport", [
             ["D.C. No.", dcFullNo, true],
             ["D.C. Date", PK.fmtDate(note.dcDate)],
             ["Customer PO", note.poNo ? `${note.poNo}${note.poDate ? " Dt " + PK.fmtDate(note.poDate) : ""}` : ""],
-            ["Mode / Carrier", note.carrier || ""],
-            ["Vehicle No.", note.vehNo || ""],
+            ["Mode / Carrier", note.transport || note.carrier || ""],
+            ["Vehicle No.", note.vehicleNo || note.vehNo || ""],
             ["Challan Type", note.dcType || ""]
           ])}
         </div>
@@ -946,7 +955,7 @@
             </tr>
           </tfoot>
         </table>
-        ${note.remarks ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Dispatch Remarks</div><div class="doc-terms-list">${PK.esc(note.remarks)}</div></div>` : ""}
+        ${(note.remark || note.remarks) ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Dispatch Remarks</div><div class="doc-terms-list">${PK.esc(note.remark || note.remarks)}</div></div>` : ""}
         ${PK.signatures(comp, { leftLabel: "Prepared By", middleLabel: "Receiver's Signature", rightLabel: "Authorised Signatory" })}
       </div>
     `;
@@ -995,8 +1004,8 @@
         return;
       }
       let heat = "";
-      if (currentLines && currentLines.length > 0) {
-        heat = currentLines[0].heat_no || currentLines[0].heat || "";
+      if (lines && lines.length > 0) {
+        heat = lines[0].heat_no || lines[0].heat || "";
       }
       if (!heat) {
         heat = prompt("Enter Heat Number for MTC 3.1 Certificate:", "HT-BRASS-701");
@@ -1018,20 +1027,30 @@
         alert("Please select or save a Delivery Challan first.");
         return;
       }
-      const firstLine = currentLines && currentLines.length > 0 ? currentLines[0] : {};
+      const firstLine = lines && lines.length > 0 ? lines[0] : {};
+      const custName = currentNote.custName || dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "";
       const prefill = {
         refDocType: "DC",
         refDocNo: currentNote.dcNo,
-        customerName: currentNote.partyName || "",
-        partCode: firstLine.item_code || firstLine.code || "B1-VALVE-BODY",
+        customerName: custName,
+        partCode: firstLine.item_code || firstLine.code || "",
         partName: firstLine.item_name || firstLine.name || "",
-        heatNo: firstLine.heat_no || "HT-BRASS-704",
-        batchNo: firstLine.batch_no || "BT-2026-421",
-        targetQty: Number(firstLine.qty || 1000)
+        heatNo: firstLine.heat_no || "",
+        batchNo: firstLine.batch_no || "",
+        targetQty: Number(firstLine.qty || 0)
       };
       if (window.openPackingHub) window.openPackingHub(prefill);
     });
   }
+
+  window.getDcContext = function () {
+    return {
+      custId: Number(dom.cust?.value || 0),
+      dcInvId: currentNote ? Number(currentNote.id) : 0,
+      dcNo: currentNote ? (currentNote.dcNo || dom.no?.value || "") : (dom.no?.value || ""),
+      dcDate: dom.date?.value || ""
+    };
+  };
 
   dom.btnClose.addEventListener("click", () => {
     window.closeDC();

@@ -254,7 +254,8 @@
     const resp = await fetch(`/api/po/enquiry?id=${id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      window.alert(err.error || "Could not load enquiry details.");
+      if (typeof window.showToast === "function") window.showToast(err.error || "Could not load enquiry details.", "error");
+      else await showInfo(err.error || "Could not load enquiry details.");
       return;
     }
     const res = await resp.json();
@@ -262,10 +263,15 @@
     if (!enq) return;
 
     const hasExistingLines = lines.some((l) => l && (l.code || l.name || Number(l.qty) > 0));
-    if (hasExistingLines && !window.confirm(`Replace current PO items with items from Enquiry ${enq.no}?`)) {
-      const el = document.querySelector("#po-enquiry");
-      if (el) el.value = "";
-      return;
+    if (hasExistingLines) {
+      const ok = typeof window.erpConfirm === "function"
+        ? await window.erpConfirm({ title: "Replace PO Items", message: `Replace current PO items with items from Enquiry ${enq.no}?`, confirmLabel: "Replace" })
+        : await askYes(`Replace current PO items with items from Enquiry ${enq.no}?`);
+      if (!ok) {
+        const el = document.querySelector("#po-enquiry");
+        if (el) el.value = "";
+        return;
+      }
     }
 
     if (enq.vendorCode) {
@@ -353,7 +359,7 @@
     document.querySelector("#po-new").disabled = !saved && blank;
     document.querySelector("#po-modify").disabled = !saved;
     document.querySelector("#po-delete").disabled = !saved;
-    document.querySelector("#po-save").disabled = false;
+    document.querySelector("#po-save").disabled = saved && !blank;
 
     const corres = document.querySelector("#po .corres");
     corres.hidden = !saved;
@@ -480,7 +486,7 @@
     const result = await response.json();
     if (result.error) return showInfo(result.error);
     apply(result, false);
-    await showInfo(modify ? "Record Modified ." : "Record Saved .");
+    if (!window._erpSuppressSaveAlert) await showInfo(modify ? "Record Modified ." : "Record Saved .");
   }
 
   function digitsOnly(event) {
@@ -629,7 +635,15 @@
 
   document.querySelector("#po-new").addEventListener("click", () => open("?new=1"));
   document.querySelector("#po-save").addEventListener("click", () => save(saved));
-  document.querySelector("#po-modify").addEventListener("click", () => save(true));
+  document.querySelector("#po-modify").addEventListener("click", () => {
+    const saveBtn = document.querySelector("#po-save");
+    if (saveBtn && saveBtn.disabled) {
+      saveBtn.disabled = false;
+      document.querySelector("#po-modify").disabled = true;
+      return;
+    }
+    save(true);
+  });
   document.querySelector("#po-delete").addEventListener("click", async () => {
     if (!saved || !data.note) return;
     if (!(await askYes("Are You Sure To Delete ?"))) return;
@@ -800,8 +814,22 @@
     open(isNew ? "?new=1" : "");
   };
 
+  window.getPoContext = function getPoContext() {
+    return {
+      poid: data && data.note ? Number(data.note.id) : 0,
+      vendorCode: Number(document.querySelector("#po-vendor")?.value || 0),
+      poNo: document.querySelector("#po-no")?.value || "",
+      poDate: document.querySelector("#po-date")?.value || "",
+      costCntrId: Number(document.querySelector("#po-cost-center")?.value || 0)
+    };
+  };
+
   window.openPoFromEnquiry = async function openPoFromEnquiry(enqId) {
+    if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
+    panel.classList.remove("erp-panel-parked");
+    panel.removeAttribute("aria-hidden");
     panel.hidden = false;
+    if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(panel);
     await open("?new=1");
     await applyEnquiry(enqId);
   };

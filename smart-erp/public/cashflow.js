@@ -831,7 +831,10 @@
       return;
     }
 
-    const matched = state.parties.find(p => p.name.toLowerCase() === partyName.toLowerCase());
+    const matched = state.parties.find(p =>
+      p.name.toLowerCase() === partyName.toLowerCase() &&
+      (!p.type || p.type.toLowerCase() === partyType.toLowerCase())
+    ) || state.parties.find(p => p.name.toLowerCase() === partyName.toLowerCase());
     const partyId = matched ? matched.id : 0;
 
     const payload = {
@@ -1019,11 +1022,15 @@
   /* --------------------------------------------------------------------------
      Global Public API
      -------------------------------------------------------------------------- */
-  window.openCashflowHub = function openCashflowHub(targetTab = "overview", voucherType = null) {
+  window.openCashflowHub = function openCashflowHub(targetTab = "overview", voucherType = null, ctx = null) {
     const hub = el("cashflow-hub");
     if (!hub) return;
 
     hub.hidden = false;
+    hub.classList.remove("erp-panel-parked");
+    if (typeof window.erpActivatePanel === "function") {
+      window.erpActivatePanel("cashflow-hub");
+    }
     hub.focus();
 
     if (voucherType && el("cf-sv-type")) {
@@ -1031,6 +1038,28 @@
     }
 
     switchTab(targetTab);
+
+    if (ctx && typeof ctx === "object") {
+      if (ctx.partyType && el("cf-sv-party-type")) {
+        el("cf-sv-party-type").value = ctx.partyType;
+        el("cf-sv-party-type").dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      if (ctx.partyName && el("cf-sv-party-name")) {
+        el("cf-sv-party-name").value = ctx.partyName;
+      }
+      if (ctx.amount != null && Number(ctx.amount) > 0 && el("cf-sv-amount")) {
+        el("cf-sv-amount").value = Number(ctx.amount).toFixed(2);
+      }
+      if (ctx.refNo && el("cf-sv-refno")) {
+        el("cf-sv-refno").value = String(ctx.refNo);
+      }
+      if (ctx.narration && el("cf-sv-narration")) {
+        el("cf-sv-narration").value = String(ctx.narration);
+      }
+      if (typeof updatePreview === "function") {
+        try { updatePreview(); } catch {}
+      }
+    }
   };
 
   window.closeCashflowHub = function closeCashflowHub() {

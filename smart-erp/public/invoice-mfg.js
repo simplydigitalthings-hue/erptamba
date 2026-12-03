@@ -281,7 +281,7 @@
       tr.innerHTML = `
         <td style="text-align: center;">${idx + 1}</td>
         <td>${escapeHtml(l.code ? (l.code + ' - ' + l.name) : l.name)}</td>
-        <td style="text-align: right;">${fmt2(l.qty)}</td>
+        <td style="text-align: right;" class="invmfg-line-qty" data-qty="${Number(l.qty || 0)}">${fmt2(l.qty)}</td>
         <td><input type="number" step="0.01" class="invmfg-line-rate" value="${fmt2(l.rate)}" ${mode !== 'new' ? 'readonly' : ''}></td>
         <td><input type="number" step="0.01" class="invmfg-line-disc" value="${fmt2(l.discount)}" ${mode !== 'new' ? 'readonly' : ''}></td>
         <td style="text-align: right; font-weight: bold;" class="invmfg-line-amt">${fmt2(l.amount)}</td>
@@ -570,7 +570,10 @@
       return;
     }
 
-    if (!confirm("Are You Sure To Save ?")) return;
+    const okSave = typeof window.erpConfirm === "function"
+      ? await window.erpConfirm({ title: "Save Sales Invoice", message: "Are You Sure To Save ?", confirmLabel: "Save" })
+      : confirm("Are You Sure To Save ?");
+    if (!okSave) return;
 
     const payload = {
       isNew: (mode === "new"),
@@ -623,8 +626,11 @@
       return;
     }
 
-    alert(res.message || "Record Stored successfully .");
     await fetchBundle(res.invNo || invNo, false);
+    if (!window._erpSuppressSaveAlert) {
+      if (typeof window.showToast === "function") window.showToast(res.message || "Invoice Saved", "success");
+      else alert(res.message || "Record Stored successfully .");
+    }
   });
 
   dom.btnDelete.addEventListener("click", async () => {
@@ -1271,20 +1277,98 @@
         alert("Please select or save an Invoice first.");
         return;
       }
-      const firstLine = currentLines && currentLines.length > 0 ? currentLines[0] : {};
+      const firstLine = lines && lines.length > 0 ? lines[0] : {};
+      const custName = currentNote.custName || dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "";
       const prefill = {
         refDocType: "INVOICE",
         refDocNo: currentNote.invNo,
-        customerName: currentNote.partyName || "",
-        partCode: firstLine.item_code || firstLine.code || "B1-VALVE-BODY",
+        customerName: custName,
+        partCode: firstLine.item_code || firstLine.code || "",
         partName: firstLine.item_name || firstLine.name || "",
-        heatNo: firstLine.heat_no || "HT-BRASS-704",
-        batchNo: firstLine.batch_no || "BT-2026-421",
-        targetQty: Number(firstLine.qty || 1000)
+        heatNo: firstLine.heat_no || "",
+        batchNo: firstLine.batch_no || "",
+        targetQty: Number(firstLine.qty || 0)
       };
       if (window.openPackingHub) window.openPackingHub(prefill);
     });
   }
+
+  // Interactive DC Checklist Cards synced with #invmfg-dcs
+  function syncDcChecklist() {
+    if (!dom.dcs) return;
+    let listEl = document.getElementById("invmfg-dc-checklist");
+    if (!listEl) {
+      listEl = document.createElement("div");
+      listEl.id = "invmfg-dc-checklist";
+      listEl.className = "erp-dc-checklist";
+      dom.dcs.insertAdjacentElement("afterend", listEl);
+      dom.dcs.classList.add("sr-only");
+    }
+    const opts = Array.from(dom.dcs.options || []).filter((o) => o.value);
+    if (!opts.length) {
+      listEl.innerHTML = `<div class="erp-reg-muted-note">Select a customer to view pending Delivery Challans.</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    opts.forEach((opt) => {
+      const card = document.createElement("label");
+      card.className = `erp-dc-card${opt.selected ? " is-checked" : ""}`;
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = opt.selected;
+      cb.disabled = dom.dcs.disabled;
+      cb.addEventListener("change", () => {
+        opt.selected = cb.checked;
+        card.classList.toggle("is-checked", cb.checked);
+        dom.dcs.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      const metaBox = document.createElement("span");
+      metaBox.className = "erp-dc-card-meta";
+      metaBox.innerHTML = `<span class="erp-dc-card-no">${escapeHtml(opt.textContent.trim())}</span><span class="erp-dc-card-sub">Click to include in invoice</span>`;
+      card.append(cb, metaBox);
+      listEl.appendChild(card);
+    });
+  }
+  if (dom.dcs) {
+    new MutationObserver(syncDcChecklist).observe(dom.dcs, { childList: true, attributes: true, attributeFilter: ["disabled"] });
+    dom.dcs.addEventListener("change", syncDcChecklist);
+    syncDcChecklist();
+  }
+
+  window.getInvoiceMfgContext = function () {
+    const selectedOpts = dom.dcs ? Array.from(dom.dcs.selectedOptions || []) : [];
+    return {
+      custId: Number(dom.cust?.value || 0),
+      custName: currentNote?.custName || dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "",
+      invNo: currentNote?.invNo || dom.no?.value || "",
+      invDate: dom.date?.value || "",
+      totVal: Number(dom.totVal?.value || 0),
+      dcInvIds: selectedOpts.map((o) => Number(o.value)).filter(Boolean),
+      dcNos: selectedOpts.map((o) => o.textContent.trim()).filter(Boolean)
+    };
+  };
+
+  window.openInvoiceMfgFromDc = async function (ctx) {
+    if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
+    dom.section.classList.remove("erp-panel-parked");
+    dom.section.removeAttribute("aria-hidden");
+    dom.section.hidden = false;
+    if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(dom.section);
+    await fetchBundle(null, true);
+    if (ctx && ctx.custId && dom.cust) {
+      dom.cust.value = String(ctx.custId);
+      dom.cust.dispatchEvent(new Event("change", { bubbles: true }));
+      setTimeout(() => {
+        if (ctx.dcInvId && dom.dcs) {
+          Array.from(dom.dcs.options).forEach((o) => {
+            o.selected = Number(o.value) === Number(ctx.dcInvId);
+          });
+          syncDcChecklist();
+          dom.dcs.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }, 350);
+    }
+  };
 
   dom.btnX.addEventListener("click", () => window.closeInvoiceMfg());
   dom.btnClose.addEventListener("click", () => window.closeInvoiceMfg());

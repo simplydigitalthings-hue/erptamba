@@ -368,8 +368,12 @@
     const invMfgNotifyBtn = document.getElementById("invmfg-btn-notify");
     if (invMfgNotifyBtn) {
       invMfgNotifyBtn.addEventListener("click", () => {
-        const invNoBox = document.getElementById("invmfg-invno") || document.getElementById("invmfg-dcno");
-        const docNo = (invNoBox && invNoBox.value.trim()) ? invNoBox.value.trim() : "7047";
+        const invNoBox = document.getElementById("invmfg-no") || document.getElementById("invmfg-invno");
+        const docNo = invNoBox ? invNoBox.value.trim() : "";
+        if (!docNo) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Sales Invoice before sending.", "warning");
+          return;
+        }
         openNotificationModal({ docType: "invoice", docNo, subType: "mfg" });
       });
     }
@@ -378,8 +382,12 @@
     const invLabNotifyBtn = document.getElementById("invlab-btn-notify");
     if (invLabNotifyBtn) {
       invLabNotifyBtn.addEventListener("click", () => {
-        const invNoBox = document.getElementById("invlab-invno") || document.getElementById("invlab-dcno");
-        const docNo = (invNoBox && invNoBox.value.trim()) ? invNoBox.value.trim() : "7048";
+        const invNoBox = document.getElementById("invlab-no") || document.getElementById("invlab-invno");
+        const docNo = invNoBox ? invNoBox.value.trim() : "";
+        if (!docNo) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Labour Invoice before sending.", "warning");
+          return;
+        }
         openNotificationModal({ docType: "invoice", docNo, subType: "labour" });
       });
     }
@@ -388,8 +396,12 @@
     const dcNotifyBtn = document.getElementById("dc-btn-notify");
     if (dcNotifyBtn) {
       dcNotifyBtn.addEventListener("click", () => {
-        const dcNoBox = document.getElementById("dc-dcno");
-        const docNo = (dcNoBox && dcNoBox.value.trim()) ? dcNoBox.value.trim() : "DC-TEST-2653";
+        const dcNoBox = document.getElementById("dc-no") || document.getElementById("dc-dcno");
+        const docNo = dcNoBox ? dcNoBox.value.trim() : "";
+        if (!docNo) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Delivery Challan before sending.", "warning");
+          return;
+        }
         openNotificationModal({ docType: "dc", docNo, subType: "mfg" });
       });
     }
@@ -399,7 +411,11 @@
     if (poNotifyBtn) {
       poNotifyBtn.addEventListener("click", () => {
         const poNoBox = document.getElementById("po-no");
-        const docNo = (poNoBox && poNoBox.value.trim()) ? poNoBox.value.trim() : "PO-TEST-2598";
+        const docNo = poNoBox ? poNoBox.value.trim() : "";
+        if (!docNo) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Purchase Order before sending.", "warning");
+          return;
+        }
         openNotificationModal({ docType: "po", docNo, subType: "mfg" });
       });
     }

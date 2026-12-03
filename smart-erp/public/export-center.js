@@ -181,10 +181,12 @@
     const poPdfBtn = document.getElementById("po-pdf");
     if (poPdfBtn) {
       poPdfBtn.addEventListener("click", () => {
-        const prefix = document.getElementById("po-prefix")?.value || "";
         const poNoVal = document.getElementById("po-no")?.value?.trim() || "";
-        const fullPoNo = (prefix && poNoVal) ? `${poNoVal} / ${prefix}` : (poNoVal || "1");
-        downloadPdf({ type: "po", no: fullPoNo });
+        if (!poNoVal) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Purchase Order before downloading PDF.", "warning");
+          return;
+        }
+        downloadPdf({ type: "po", no: poNoVal });
       });
     }
 
@@ -192,7 +194,11 @@
     const dcPdfBtn = document.getElementById("dc-btn-pdf");
     if (dcPdfBtn) {
       dcPdfBtn.addEventListener("click", () => {
-        const dcNo = document.getElementById("dc-search-input")?.value?.trim() || "DC-TEST-2653";
+        const dcNo = document.getElementById("dc-no")?.value?.trim() || document.getElementById("dc-search-input")?.value?.trim() || "";
+        if (!dcNo) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Delivery Challan before downloading PDF.", "warning");
+          return;
+        }
         downloadPdf({ type: "dc", no: dcNo, subType: "mfg" });
       });
     }
@@ -201,8 +207,12 @@
     const invmfgPdfBtn = document.getElementById("invmfg-btn-pdf");
     if (invmfgPdfBtn) {
       invmfgPdfBtn.addEventListener("click", () => {
-        const invNo = document.getElementById("invmfg-search-no")?.value?.trim() ||
-                      document.getElementById("invmfg-invno")?.value?.trim() || "7047";
+        const invNo = document.getElementById("invmfg-no")?.value?.trim() ||
+                      document.getElementById("invmfg-search-no")?.value?.trim() || "";
+        if (!invNo) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Sales Invoice before downloading PDF.", "warning");
+          return;
+        }
         downloadPdf({ type: "invoice", no: invNo, subType: "mfg" });
       });
     }
@@ -211,8 +221,12 @@
     const invlabPdfBtn = document.getElementById("invlab-btn-pdf");
     if (invlabPdfBtn) {
       invlabPdfBtn.addEventListener("click", () => {
-        const invNo = document.getElementById("invlab-search-no")?.value?.trim() ||
-                      document.getElementById("invlab-invno")?.value?.trim() || "7048";
+        const invNo = document.getElementById("invlab-no")?.value?.trim() ||
+                      document.getElementById("invlab-search-no")?.value?.trim() || "";
+        if (!invNo) {
+          if (typeof window.showToast === "function") window.showToast("Save or open a Labour Invoice before downloading PDF.", "warning");
+          return;
+        }
         downloadPdf({ type: "invoice", no: invNo, subType: "labour" });
       });
     }

@@ -33,7 +33,7 @@
         }
       }
       for (const el of panel.querySelectorAll("div, fieldset, label")) {
-        if (gridsSeen.has(el) || el.closest("table, .modal, .ask, [role='dialog']")) continue;
+        if (gridsSeen.has(el) || el.closest("table, .modal, .ask, [role='dialog'], .erp-workspace-modal, .no-layout-override")) continue;
         gridsSeen.add(el);
         const style = getComputedStyle(el);
         if (Array.from(el.classList).some(name => name.endsWith("-body"))) {
@@ -57,10 +57,10 @@
       }
       for (const wrap of panel.querySelectorAll(
         ".issue-grid, [class$='-grid-wrap'], [class$='-table-wrap']")) {
-        if (!wrap.closest(".modal, .ask, [role='dialog']")) wrap.classList.add("erp-table-scroll");
+        if (!wrap.closest(".modal, .ask, [role='dialog'], .erp-workspace-modal, .no-layout-override")) wrap.classList.add("erp-table-scroll");
       }
       for (const table of panel.querySelectorAll("table")) {
-        if (tablesSeen.has(table) || table.closest(".modal, .ask, [role='dialog'], td, th")) continue;
+        if (tablesSeen.has(table) || table.closest(".modal, .ask, [role='dialog'], .erp-workspace-modal, .no-layout-override, td, th")) continue;
         tablesSeen.add(table);
         table.classList.add("erp-data-table");
         const row = table.querySelector("thead tr") || table.rows[0];
@@ -80,10 +80,10 @@
         }
       }
       for (const actions of panel.querySelectorAll(
-        ".actions, [class$='-actions'], .invmfg-bottom, .status-modal-footer")) {
+        ".actions, [class$='-actions'], .invmfg-bottom, .status-modal-footer, .grn-toolbar, .quote-bottom-bar, .dc-footer, .invmfg-footer")) {
         if (actions.parentElement === panel ||
             actions.parentElement.matches(".erp-form-frame") ||
-            actions.matches(".invmfg-bottom, .status-modal-footer")) {
+            actions.matches(".invmfg-bottom, .status-modal-footer, .grn-toolbar, .quote-bottom-bar, .dc-footer, .invmfg-footer")) {
           actions.classList.add("erp-window-actions");
         }
       }
@@ -91,15 +91,31 @@
 
     function discover() {
       for (const panel of document.querySelectorAll("section[id]")) {
-        if (excluded.has(panel.id) || panel.matches(".modal, [role='dialog'], .no-layout-override")) continue;
+        if (excluded.has(panel.id) || panel.matches(".modal, [role='dialog'], .erp-workspace-modal, .no-layout-override")) continue;
         const parent = panel.parentElement.closest("section[id]");
         if (!parent || parent.id === "main-window") enhance(panel);
       }
     }
 
+    function syncSidebarState() {
+      const sidebar = document.querySelector(".sidebar");
+      const chevron = document.getElementById("chevron");
+      const scrim = document.getElementById("sidebar-scrim");
+      const mainWin = document.getElementById("main-window");
+      const isDrawerMode = window.innerWidth <= 1024;
+      const isOpen = Boolean(sidebar && !sidebar.hidden && mainWin && !mainWin.hidden);
+      if (chevron) {
+        chevron.setAttribute("aria-expanded", String(Boolean(sidebar && !sidebar.hidden)));
+      }
+      if (scrim) {
+        scrim.hidden = !(isDrawerMode && isOpen);
+      }
+    }
+    window.erpSyncSidebarState = syncSidebarState;
+
     function resize() {
       const sidebar = document.querySelector(".sidebar");
-      const nextMobile = window.innerWidth < 640;
+      const nextMobile = window.innerWidth <= 1024;
       if (sidebar && nextMobile !== mobile) {
         if (nextMobile) {
           desktopSidebarHidden = sidebar.hidden;
@@ -107,6 +123,7 @@
         } else sidebar.hidden = desktopSidebarHidden;
         mobile = nextMobile;
       }
+      syncSidebarState();
       const rect = stage.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const root = document.documentElement;
@@ -134,15 +151,39 @@
           Array.from(record.addedNodes).some(node => node.nodeType === 1))) schedule();
     }).observe(document.body, { subtree: true, childList: true });
     window.addEventListener("resize", resize);
+    const scrimEl = document.getElementById("sidebar-scrim");
+    if (scrimEl) {
+      scrimEl.addEventListener("click", () => {
+        const sidebar = document.querySelector(".sidebar");
+        if (sidebar) sidebar.hidden = true;
+        syncSidebarState();
+      });
+    }
     document.addEventListener("click", event => {
-      if (!mobile || !event.target.closest("#popup button")) return;
-      // Let the full native click dispatch finish, including the menu's own
-      // target handler, which clears and hides the popup.
-      setTimeout(() => {
-        if (document.querySelector("#popup")?.hidden) {
-          document.querySelector(".sidebar").hidden = true;
-        }
-      }, 0);
+      if (window.innerWidth > 1024) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (target.closest("#popup button")) {
+        // Let the full native click dispatch finish, including the menu's own
+        // target handler, which clears and hides the popup.
+        setTimeout(() => {
+          if (document.querySelector("#popup")?.hidden) {
+            const sidebar = document.querySelector(".sidebar");
+            if (sidebar) sidebar.hidden = true;
+            syncSidebarState();
+          }
+        }, 0);
+        return;
+      }
+      if (target.closest(".nav-sub-btn, .nav-fav-item, .nav-cockpit-btn, button[data-menu='cash'], button[data-menu='guide']")) {
+        setTimeout(() => {
+          const sidebar = document.querySelector(".sidebar");
+          if (sidebar && window.innerWidth <= 1024) {
+            sidebar.hidden = true;
+            syncSidebarState();
+          }
+        }, 0);
+      }
     }, true);
     resize();
   }

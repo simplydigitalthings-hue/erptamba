@@ -198,13 +198,15 @@
     document.querySelector("#enq-attn").value = note ? note.attn : "";
     document.querySelector("#enq-remark").value = note ? note.remark : "";
     document.querySelector("#enq-cert").checked = note ? note.cert : false;
+    const idHidden = document.querySelector("#enq-id");
+    if (idHidden) idHidden.value = note && note.id ? String(note.id) : "";
     lines = note ? note.lines.map((line) => ({ ...line })) : [];
     if (blank && lines.length === 0) lines.push(emptyLine());
     document.querySelector("#enq-new").disabled = !saved && blank;
     document.querySelector("#enq-modify").disabled = !saved;
     document.querySelector("#enq-delete").disabled = !saved;
     document.querySelector("#enq-to-po").disabled = !saved;
-    document.querySelector("#enq-save").disabled = false;
+    document.querySelector("#enq-save").disabled = saved && !blank;
     const corres = document.querySelector("#enq .corres");
     corres.hidden = !saved;
     if (saved && note && window.corresCaption) window.corresCaption("Enquiry", note.id).then((text) => { corres.textContent = text; });
@@ -275,7 +277,7 @@
     const result = await response.json();
     if (result.error) return showInfo(result.error);
     apply(result, false);
-    await showInfo(modify ? "Record Modified." : "Record Saved .");
+    if (!window._erpSuppressSaveAlert) await showInfo(modify ? "Record Modified." : "Record Saved .");
   }
 
   function digitsOnly(event) {
@@ -404,7 +406,27 @@
   document.querySelector("#enq-total").addEventListener("dblclick", () => { readLines(); total(); });
   document.querySelector("#enq-new").addEventListener("click", () => open("?new=1"));
   document.querySelector("#enq-save").addEventListener("click", () => save(saved));
-  document.querySelector("#enq-modify").addEventListener("click", () => save(true));
+  document.querySelector("#enq-modify").addEventListener("click", () => {
+    const saveBtn = document.querySelector("#enq-save");
+    if (saveBtn && saveBtn.disabled) {
+      saveBtn.disabled = false;
+      document.querySelector("#enq-modify").disabled = true;
+      return;
+    }
+    save(true);
+  });
+  document.querySelector("#enq-print")?.addEventListener("click", () => {
+    const enqId = data && data.note ? Number(data.note.id) : Number(document.querySelector("#enq-id")?.value || 0);
+    if (enqId > 0 && typeof window.openServerPrintPreview === "function") {
+      window.openServerPrintPreview(`/api/print?type=enq&id=${encodeURIComponent(enqId)}`, {
+        title: `Enquiry - ${document.querySelector("#enq-no")?.value || enqId}`,
+        size: "a4",
+        orientation: "portrait"
+      });
+    } else if (typeof window.smartPrint === "function") {
+      window.smartPrint(panel);
+    }
+  });
   document.querySelector("#enq-delete").addEventListener("click", async () => {
     if (!saved || !data.note) return;
     if (!(await askYes("Are You Sure To Delete"))) return;
@@ -456,6 +478,14 @@
     if (window.closeEnq) window.closeEnq();
     if (window.openPoFromEnquiry) window.openPoFromEnquiry(enqId);
   });
+  window.getEnqContext = function getEnqContext() {
+    return {
+      enqId: data && data.note ? Number(data.note.id) : Number(document.querySelector("#enq-id")?.value || 0),
+      vendorCode: Number(document.querySelector("#enq-vendor")?.value || 0),
+      no: document.querySelector("#enq-no")?.value || ""
+    };
+  };
+
   window.closeEnq = function closeEnq() {
     menu.hidden = true;
     panel.hidden = true;

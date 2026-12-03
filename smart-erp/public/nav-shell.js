@@ -182,10 +182,34 @@
     guide: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>'
   };
 
+  const DOMAIN_DEFS = [
+    { id: "sales", label: "Sales & Dispatch", menus: ["sales"], icon: MENU_ICONS.sales },
+    { id: "purchasing", label: "Purchasing & Subcontract", menus: ["purchase", "contract"], icon: MENU_ICONS.purchase },
+    { id: "production", label: "Production & Planning", menus: ["production", "planning"], icon: MENU_ICONS.production },
+    { id: "inventory", label: "Inventory & Stores", menus: ["inventory"], icon: MENU_ICONS.inventory },
+    { id: "quality", label: "Quality & Maintenance", menus: ["inspection", "maintenance"], icon: MENU_ICONS.inspection },
+    { id: "finance", label: "Finance & People", menus: ["cash", "hr"], icon: MENU_ICONS.cash },
+    { id: "masters", label: "Masters & Utilities", menus: ["master", "utilities", "guide"], icon: MENU_ICONS.master }
+  ];
+
+  const DOMAIN_FOR_MENU = {};
+  DOMAIN_DEFS.forEach((d) => {
+    d.menus.forEach((m) => { DOMAIN_FOR_MENU[m] = d; });
+  });
+
+  const CANONICAL_MENU_FOR_FORM = {
+    frmPackingSlip: "sales",
+    frmPurchStoreCrNote: "purchase",
+    frmMachineRecipe: "production",
+    frmGaugeRegister: "maintenance",
+    frmAuditTrail: "utilities"
+  };
+
   const DEFAULT_PINNED = ["frmPurchasePO", "frmPurchaseGRN", "frmStock", "frmDC", "frmInvoice", "frmRouteTraveler"];
   const dirtyPanels = new WeakSet();
   let paletteItems = [];
   let activePaletteIdx = 0;
+  let paletteTrapCleanup = null;
 
   function esc(str) {
     return String(str || "").replace(/[&<>"']/g, (m) => ({
@@ -214,7 +238,7 @@
     if (idx >= 0) list.splice(idx, 1);
     else list.unshift(formKey);
     try {
-      localStorage.setItem(PINNED_KEY_PREFIX + userKey(), JSON.stringify(list.slice(0, 10)));
+      localStorage.setItem(PINNED_KEY_PREFIX + userKey(), JSON.stringify(list.slice(0, 6)));
     } catch {}
     renderFavorites();
   }
@@ -243,26 +267,30 @@
     return !panel.hidden && panel.style.display !== "none" && panel.getClientRects().length > 0;
   }
 
+  function isCanonicalEntry(menuKey, formKey) {
+    const canonical = CANONICAL_MENU_FOR_FORM[formKey];
+    return !canonical || canonical === menuKey;
+  }
+
   function flattenMenuItems() {
     const nav = window.ERP_NAV;
     if (!nav || !nav.MENUS) return [];
     const results = [];
     const seen = new Set();
 
-    function walk(menuKey, menuTitle, items, parentPath) {
+    function walk(menuKey, domainLabel, items, parentPath) {
       (items || []).forEach((item) => {
         if (item.children) {
-          walk(menuKey, menuTitle, item.children, [...parentPath, item.label]);
+          walk(menuKey, domainLabel, item.children, [...parentPath, item.label]);
           return;
         }
-        if (!item.form) return;
+        if (!item.form || !isCanonicalEntry(menuKey, item.form)) return;
         const disabled = nav.menuOff ? nav.menuOff(item) : false;
-        const key = `${menuKey}:${item.form}`;
-        if (seen.has(key)) return;
-        seen.add(key);
+        if (seen.has(item.form)) return;
+        seen.add(item.form);
         results.push({
           menuKey,
-          menuTitle,
+          menuTitle: domainLabel,
           path: parentPath.join(" / "),
           label: item.label,
           form: item.form,
@@ -272,23 +300,11 @@
       });
     }
 
-    const labels = {
-      master: "Master",
-      production: "Production",
-      planning: "Planning",
-      inventory: "Inventory",
-      purchase: "Purchase",
-      sales: "Sales / Labour",
-      contract: "Sub Contract",
-      cash: "Cash Flow",
-      hr: "Human Resource",
-      maintenance: "Maintenance",
-      inspection: "Inspection",
-      utilities: "Utilities"
-    };
-
-    Object.entries(labels).forEach(([menuKey, title]) => {
-      walk(menuKey, title, nav.MENUS[menuKey], [title]);
+    DOMAIN_DEFS.forEach((domain) => {
+      domain.menus.forEach((menuKey) => {
+        if (!Array.isArray(nav.MENUS[menuKey])) return;
+        walk(menuKey, domain.label, nav.MENUS[menuKey], [domain.label]);
+      });
     });
     return results;
   }
@@ -316,10 +332,20 @@
     setTimeout(renderTabStrip, 30);
   }
 
-  function closePanelSafely(panel) {
+  async function closePanelSafely(panel) {
     if (!panel) return;
-    if (dirtyPanels.has(panel) && !window.confirm(`Close ${PANEL_TITLES[panel.id] || "screen"}? Any unsaved entries may be lost.`)) {
-      return;
+    if (dirtyPanels.has(panel)) {
+      const title = PANEL_TITLES[panel.id] || "screen";
+      const ok = typeof window.erpConfirm === "function"
+        ? await window.erpConfirm({
+            title: `Close ${title}`,
+            message: `Close ${title}? Any unsaved entries may be lost.`,
+            confirmLabel: "Close Screen",
+            cancelLabel: "Stay",
+            tone: "danger"
+          })
+        : window.confirm(`Close ${title}? Any unsaved entries may be lost.`);
+      if (!ok) return;
     }
     dirtyPanels.delete(panel);
     const closeBtn = panel.querySelector(
@@ -349,12 +375,12 @@
     });
 
     if (!dedup.length) {
-      box.innerHTML = `<div class="nav-fav-empty">Hover any screen and click the star icon to pin quick shortcuts.</div>`;
+      box.innerHTML = `<div class="nav-fav-empty">Click the star icon next to any screen to pin quick shortcuts.</div>`;
       return;
     }
 
     box.innerHTML = "";
-    dedup.slice(0, 7).forEach((entry) => {
+    dedup.slice(0, 6).forEach((entry) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "nav-fav-item";
@@ -363,6 +389,78 @@
       btn.addEventListener("click", () => openMenuForm(entry));
       box.appendChild(btn);
     });
+  }
+
+  function expandDomainGroup(domainGroup, collapseSiblings = true) {
+    if (!domainGroup) return;
+    const sidebar = document.querySelector(".sidebar");
+    const filterVal = document.getElementById("sidebar-filter")?.value.trim();
+    if (collapseSiblings && sidebar && !filterVal) {
+      sidebar.querySelectorAll(".nav-domain-group").forEach((g) => {
+        if (g !== domainGroup) {
+          g.classList.remove("is-open");
+          const body = g.querySelector(".nav-domain-body");
+          const btn = g.querySelector(".nav-domain-btn");
+          if (body) body.hidden = true;
+          if (btn) btn.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
+    const body = domainGroup.querySelector(".nav-domain-body");
+    const btn = domainGroup.querySelector(".nav-domain-btn");
+    if (body) body.hidden = false;
+    domainGroup.classList.add("is-open");
+    if (btn) btn.setAttribute("aria-expanded", "true");
+  }
+
+  function syncActiveNavigation() {
+    const sidebar = document.querySelector(".sidebar");
+    if (!sidebar) return;
+    const dash = document.getElementById("dashboard-cockpit");
+    const activePanel = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
+    const dashVisible = Boolean(
+      dash && (dash.classList.contains("is-cockpit-active") || (!dash.hidden && dash.style.display !== "none" && !activePanel))
+    );
+
+    const cockpitBtn = document.getElementById("nav-btn-cockpit");
+    if (cockpitBtn) {
+      cockpitBtn.classList.toggle("is-active", dashVisible);
+      if (dashVisible) cockpitBtn.setAttribute("aria-current", "page");
+      else cockpitBtn.removeAttribute("aria-current");
+    }
+
+    sidebar.querySelectorAll(".nav-sub-btn, button[data-menu='cash'], button[data-menu='guide']").forEach((b) => {
+      b.classList.remove("is-active");
+      b.removeAttribute("aria-current");
+    });
+
+    if (dashVisible || !activePanel) return;
+
+    const panelId = activePanel.id;
+    let matchedEl = null;
+    if (panelId === "user-guide-window") {
+      matchedEl = sidebar.querySelector("button[data-menu='guide']");
+    } else if (panelId === "cashflow-hub") {
+      matchedEl = sidebar.querySelector("button[data-menu='cash']");
+    } else {
+      const subBtns = Array.from(sidebar.querySelectorAll(".nav-sub-btn"));
+      matchedEl = subBtns.find((b) => FORM_TO_PANEL[b.dataset.formKey] === panelId) || null;
+    }
+
+    if (matchedEl) {
+      matchedEl.classList.add("is-active");
+      matchedEl.setAttribute("aria-current", "page");
+      const domainGroup = matchedEl.closest(".nav-domain-group");
+      if (domainGroup) expandDomainGroup(domainGroup, true);
+      const accGroup = matchedEl.closest(".nav-accordion-group");
+      if (accGroup) {
+        const subList = accGroup.querySelector(".nav-accordion-list");
+        const menuBtn = accGroup.querySelector("button[data-menu]");
+        if (subList) subList.hidden = false;
+        accGroup.classList.add("is-open");
+        if (menuBtn) menuBtn.setAttribute("aria-expanded", "true");
+      }
+    }
   }
 
   function buildAccordionSidebar() {
@@ -374,7 +472,7 @@
     // Enable non-destructive multi-tab workspace
     window.ERP_MULTI_TAB = true;
 
-    // 1. Insert search bar + favorites block at top of sidebar
+    // 1. Insert search bar, Quick Pins & Cockpit button at top of sidebar
     const searchWrap = document.createElement("div");
     searchWrap.className = "sidebar-search-wrap";
     searchWrap.innerHTML = `
@@ -382,145 +480,271 @@
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         <input id="sidebar-filter" type="search" placeholder="Filter menu..." aria-label="Filter menu items">
       </div>
+      <button id="nav-btn-cockpit" type="button" class="nav-cockpit-btn is-active" aria-current="page">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        <span>Cockpit / Overview</span>
+      </button>
       <div class="nav-section-caption">Quick Pins</div>
       <div id="sidebar-favorites" class="sidebar-favorites"></div>
-      <div class="nav-section-caption">Modules</div>
+      <div class="nav-section-caption">Domains</div>
     `;
     sidebar.insertBefore(searchWrap, sidebar.firstChild);
 
-    // 2. Transform existing sidebar module buttons into accordion groups (preserving attributes & IDs)
-    const buttons = Array.from(sidebar.querySelectorAll("button[data-menu]"));
-    buttons.forEach((btn) => {
-      const key = btn.dataset.menu;
-      const iconSvg = MENU_ICONS[key] || "";
-      const originalText = btn.textContent.trim();
-      btn.textContent = "";
+    const cockpitBtn = document.getElementById("nav-btn-cockpit");
+    if (cockpitBtn) {
+      cockpitBtn.addEventListener("click", () => {
+        if (typeof window.toggleDashboard === "function") window.toggleDashboard(true);
+        syncActiveNavigation();
+        renderTabStrip();
+      });
+    }
 
-      const iconSpan = document.createElement("span");
-      iconSpan.className = "nav-btn-icon";
-      iconSpan.innerHTML = iconSvg;
-
-      const labelSpan = document.createElement("span");
-      labelSpan.className = "nav-btn-text";
-      labelSpan.textContent = originalText;
-
-      btn.append(iconSpan, labelSpan);
-
-      const hasChildren = key !== "cash" && key !== "guide" && Array.isArray(nav.MENUS[key]);
-      if (!hasChildren) return;
-
-      const chev = document.createElement("span");
-      chev.className = "nav-btn-chevron";
-      chev.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
-      btn.appendChild(chev);
-
-      const group = document.createElement("div");
-      group.className = "nav-accordion-group";
-      group.dataset.menuGroup = key;
-      btn.parentNode.insertBefore(group, btn);
-      group.appendChild(btn);
-
-      const subList = document.createElement("div");
-      subList.className = "nav-accordion-list";
-      subList.hidden = true;
-
-      function appendMenuNodes(items, container) {
-        (items || []).forEach((item) => {
-          if (item.children) {
-            const subHead = document.createElement("div");
-            subHead.className = "nav-sub-heading";
-            subHead.textContent = item.label;
-            container.appendChild(subHead);
-            appendMenuNodes(item.children, container);
-            return;
-          }
-          if (!item.form) return;
-          const row = document.createElement("div");
-          row.className = "nav-sub-row";
-
-          const itemBtn = document.createElement("button");
-          itemBtn.type = "button";
-          itemBtn.className = "nav-sub-btn";
-          itemBtn.textContent = item.label;
-          itemBtn.dataset.formKey = item.form;
-          itemBtn.dataset.searchText = `${originalText} ${item.label}`.toLowerCase();
-
-          const pinBtn = document.createElement("button");
-          pinBtn.type = "button";
-          pinBtn.className = "nav-pin-btn";
-          pinBtn.title = "Pin or unpin shortcut";
-          pinBtn.setAttribute("aria-label", `Pin ${item.label}`);
-          pinBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
-
-          const entry = { menuKey: key, menuTitle: originalText, path: originalText, label: item.label, form: item.form, item, disabled: false };
-          itemBtn.addEventListener("click", () => openMenuForm(entry));
-          pinBtn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            togglePin(item.form);
-            syncSidebarPermissions();
-          });
-
-          row.append(itemBtn, pinBtn);
-          container.appendChild(row);
-        });
-      }
-
-      appendMenuNodes(nav.MENUS[key], subList);
-      group.appendChild(subList);
-
-      // Capture-phase click intercepts legacy #popup trigger cleanly while keeping guide & cash handlers working
-      btn.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const willOpen = subList.hidden;
-        sidebar.querySelectorAll(".nav-accordion-group").forEach((g) => {
-          if (g !== group && !document.getElementById("sidebar-filter")?.value.trim()) {
-            g.classList.remove("is-open");
-            const l = g.querySelector(".nav-accordion-list");
-            if (l) l.hidden = true;
-          }
-        });
-        subList.hidden = !willOpen;
-        group.classList.toggle("is-open", willOpen);
-      }, true);
+    // Index existing button[data-menu] elements before restructuring
+    const menuBtnMap = new Map();
+    Array.from(sidebar.querySelectorAll("button[data-menu]")).forEach((btn) => {
+      menuBtnMap.set(btn.dataset.menu, btn);
     });
 
-    // 3. Live Sidebar Filter
+    const whoEl = sidebar.querySelector("#who");
+
+    // 2. Build 7 operational domain accordions wrapping preserved 13 button[data-menu] triggers
+    DOMAIN_DEFS.forEach((domain) => {
+      const domainGroup = document.createElement("div");
+      domainGroup.className = "nav-domain-group";
+      domainGroup.dataset.domain = domain.id;
+
+      const domainBtn = document.createElement("button");
+      domainBtn.type = "button";
+      domainBtn.className = "nav-domain-btn";
+      domainBtn.setAttribute("aria-expanded", "false");
+      domainBtn.innerHTML = `
+        <span class="nav-btn-icon">${domain.icon || ""}</span>
+        <span class="nav-btn-text">${esc(domain.label)}</span>
+        <span class="nav-btn-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
+      `;
+
+      const domainBody = document.createElement("div");
+      domainBody.className = "nav-domain-body";
+      domainBody.hidden = true;
+
+      domainGroup.append(domainBtn, domainBody);
+      if (whoEl) sidebar.insertBefore(domainGroup, whoEl);
+      else sidebar.appendChild(domainGroup);
+
+      domainBtn.addEventListener("click", () => {
+        const willOpen = domainBody.hidden;
+        if (willOpen) {
+          expandDomainGroup(domainGroup, true);
+          if (domain.menus.length === 1) {
+            const singleAcc = domainBody.querySelector(".nav-accordion-group");
+            const singleList = singleAcc?.querySelector(".nav-accordion-list");
+            const singleBtn = singleAcc?.querySelector("button[data-menu]");
+            if (singleAcc && singleList) {
+              singleList.hidden = false;
+              singleAcc.classList.add("is-open");
+              if (singleBtn) singleBtn.setAttribute("aria-expanded", "true");
+            }
+          }
+        } else {
+          domainBody.hidden = true;
+          domainGroup.classList.remove("is-open");
+          domainBtn.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      domain.menus.forEach((key) => {
+        const btn = menuBtnMap.get(key);
+        if (!btn) return;
+        const iconSvg = MENU_ICONS[key] || "";
+        const originalText = btn.textContent.trim();
+        btn.textContent = "";
+
+        const iconSpan = document.createElement("span");
+        iconSpan.className = "nav-btn-icon";
+        iconSpan.innerHTML = iconSvg;
+
+        const labelSpan = document.createElement("span");
+        labelSpan.className = "nav-btn-text";
+        labelSpan.textContent = originalText;
+
+        btn.append(iconSpan, labelSpan);
+
+        const hasChildren = key !== "guide" && Array.isArray(nav.MENUS[key]);
+        if (!hasChildren) {
+          domainBody.appendChild(btn);
+          btn.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            expandDomainGroup(domainGroup, true);
+            if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
+            if (key === "guide" && typeof window.openUserGuide === "function") window.openUserGuide();
+          }, true);
+          return;
+        }
+
+        const chev = document.createElement("span");
+        chev.className = "nav-btn-chevron";
+        chev.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
+        btn.appendChild(chev);
+        btn.setAttribute("aria-expanded", "false");
+
+        const group = document.createElement("div");
+        group.className = "nav-accordion-group";
+        group.dataset.menuGroup = key;
+        group.appendChild(btn);
+
+        const subList = document.createElement("div");
+        subList.className = "nav-accordion-list";
+        subList.hidden = true;
+
+        function appendMenuNodes(items, container) {
+          (items || []).forEach((item) => {
+            if (item.children) {
+              const subHead = document.createElement("div");
+              subHead.className = "nav-sub-heading";
+              subHead.textContent = item.label;
+              container.appendChild(subHead);
+              appendMenuNodes(item.children, container);
+              return;
+            }
+            if (!item.form || !isCanonicalEntry(key, item.form)) return;
+            const row = document.createElement("div");
+            row.className = "nav-sub-row";
+
+            const itemBtn = document.createElement("button");
+            itemBtn.type = "button";
+            itemBtn.className = "nav-sub-btn";
+            itemBtn.textContent = item.label;
+            itemBtn.dataset.formKey = item.form;
+            itemBtn.dataset.searchText = `${domain.label} ${originalText} ${item.label}`.toLowerCase();
+
+            const pinBtn = document.createElement("button");
+            pinBtn.type = "button";
+            pinBtn.className = "nav-pin-btn";
+            pinBtn.title = "Pin or unpin shortcut";
+            pinBtn.setAttribute("aria-label", `Pin ${item.label}`);
+            pinBtn.setAttribute("aria-pressed", "false");
+            pinBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+
+            const entry = { menuKey: key, menuTitle: domain.label, path: `${domain.label} / ${originalText}`, label: item.label, form: item.form, item, disabled: false };
+            itemBtn.addEventListener("click", () => openMenuForm(entry));
+            pinBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              togglePin(item.form);
+              syncSidebarPermissions();
+            });
+
+            row.append(itemBtn, pinBtn);
+            container.appendChild(row);
+          });
+        }
+
+        appendMenuNodes(nav.MENUS[key], subList);
+        group.appendChild(subList);
+        domainBody.appendChild(group);
+
+        // Capture-phase click intercepts legacy #popup trigger cleanly while keeping cash & direct clicks working
+        btn.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const domainWasClosed = domainBody.hidden;
+          expandDomainGroup(domainGroup, true);
+          if (key === "cash") {
+            subList.hidden = false;
+            group.classList.add("is-open");
+            btn.setAttribute("aria-expanded", "true");
+            if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
+            if (typeof window.openCashflowHub === "function") window.openCashflowHub();
+            return;
+          }
+          const willOpen = domainWasClosed ? true : subList.hidden;
+          if (willOpen && !document.getElementById("sidebar-filter")?.value.trim()) {
+            domainBody.querySelectorAll(".nav-accordion-group").forEach((g) => {
+              if (g !== group) {
+                g.classList.remove("is-open");
+                const l = g.querySelector(".nav-accordion-list");
+                const b = g.querySelector("button[data-menu]");
+                if (l) l.hidden = true;
+                if (b) b.setAttribute("aria-expanded", "false");
+              }
+            });
+          }
+          subList.hidden = !willOpen;
+          group.classList.toggle("is-open", willOpen);
+          btn.setAttribute("aria-expanded", String(willOpen));
+        }, true);
+      });
+    });
+
+    // 3. Live Sidebar Filter (Domain-aware)
     const filterInput = document.getElementById("sidebar-filter");
     if (filterInput) {
       filterInput.addEventListener("input", () => {
         const q = filterInput.value.trim().toLowerCase();
-        sidebar.querySelectorAll(".nav-accordion-group").forEach((group) => {
-          const rows = Array.from(group.querySelectorAll(".nav-sub-row"));
-          const subHeads = Array.from(group.querySelectorAll(".nav-sub-heading"));
-          const subList = group.querySelector(".nav-accordion-list");
-          let visibleCount = 0;
+        sidebar.querySelectorAll(".nav-domain-group").forEach((domainGroup) => {
+          const domainBody = domainGroup.querySelector(".nav-domain-body");
+          const domainBtn = domainGroup.querySelector(".nav-domain-btn");
+          const accGroups = Array.from(domainGroup.querySelectorAll(".nav-accordion-group"));
+          const guideBtn = domainGroup.querySelector("button[data-menu='guide']");
+          let domainMatches = 0;
 
-          rows.forEach((row) => {
-            const btn = row.querySelector(".nav-sub-btn");
-            const match = !q || (btn && btn.dataset.searchText.includes(q));
-            row.style.display = match ? "" : "none";
-            if (match) visibleCount++;
+          accGroups.forEach((group) => {
+            const rows = Array.from(group.querySelectorAll(".nav-sub-row"));
+            const subHeads = Array.from(group.querySelectorAll(".nav-sub-heading"));
+            const subList = group.querySelector(".nav-accordion-list");
+            const menuBtn = group.querySelector("button[data-menu]");
+            let visibleCount = 0;
+
+            rows.forEach((row) => {
+              const btn = row.querySelector(".nav-sub-btn");
+              const match = !q || (btn && btn.dataset.searchText.includes(q));
+              row.style.display = match ? "" : "none";
+              if (match) visibleCount++;
+            });
+            subHeads.forEach((h) => {
+              h.style.display = q ? "none" : "";
+            });
+
+            if (q) {
+              group.style.display = visibleCount > 0 ? "" : "none";
+              if (subList) subList.hidden = visibleCount === 0;
+              group.classList.toggle("is-open", visibleCount > 0);
+              if (menuBtn) menuBtn.setAttribute("aria-expanded", String(visibleCount > 0));
+              domainMatches += visibleCount;
+            } else {
+              group.style.display = "";
+              if (subList) subList.hidden = true;
+              group.classList.remove("is-open");
+              if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+            }
           });
-          subHeads.forEach((h) => {
-            h.style.display = q ? "none" : "";
-          });
+
+          if (guideBtn) {
+            const guideMatch = !q || "masters utilities user guide".includes(q);
+            guideBtn.style.display = guideMatch ? "" : "none";
+            if (q && guideMatch) domainMatches++;
+          }
 
           if (q) {
-            group.style.display = visibleCount > 0 ? "" : "none";
-            if (subList) subList.hidden = visibleCount === 0;
-            group.classList.toggle("is-open", visibleCount > 0);
+            const showDomain = domainMatches > 0;
+            domainGroup.style.display = showDomain ? "" : "none";
+            if (domainBody) domainBody.hidden = !showDomain;
+            domainGroup.classList.toggle("is-open", showDomain);
+            if (domainBtn) domainBtn.setAttribute("aria-expanded", String(showDomain));
           } else {
-            group.style.display = "";
-            if (subList) subList.hidden = true;
-            group.classList.remove("is-open");
+            domainGroup.style.display = "";
+            if (domainBody) domainBody.hidden = true;
+            domainGroup.classList.remove("is-open");
+            if (domainBtn) domainBtn.setAttribute("aria-expanded", "false");
           }
         });
+        if (!q) syncActiveNavigation();
       });
     }
 
     syncSidebarPermissions();
     renderFavorites();
+    syncActiveNavigation();
   }
 
   function syncSidebarPermissions() {
@@ -535,7 +759,9 @@
       btn.disabled = disabled;
       row.classList.toggle("is-disabled", disabled);
       if (pin) {
-        pin.classList.toggle("is-pinned", pinnedSet.has(btn.dataset.formKey));
+        const isPinned = pinnedSet.has(btn.dataset.formKey);
+        pin.classList.toggle("is-pinned", isPinned);
+        pin.setAttribute("aria-pressed", String(isPinned));
       }
     });
     renderFavorites();
@@ -544,16 +770,19 @@
   function renderTabStrip() {
     const strip = document.getElementById("erp-tab-strip");
     if (!strip) return;
-    const openPanels = typeof window.erpGetOpenPanels === "function" ? window.erpGetOpenPanels() : [];
-    const activePanel = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
-    const dash = document.getElementById("dashboard-cockpit");
-    const dashVisible = dash && dash.style.display !== "none" && !dash.hidden;
-
-    if (!openPanels.length) {
+    const mainWin = document.getElementById("main-window");
+    if (!mainWin || mainWin.hidden) {
       strip.hidden = true;
       strip.innerHTML = "";
       return;
     }
+
+    const openPanels = typeof window.erpGetOpenPanels === "function" ? window.erpGetOpenPanels() : [];
+    const activePanel = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
+    const dash = document.getElementById("dashboard-cockpit");
+    const dashVisible = Boolean(
+      dash && (dash.classList.contains("is-cockpit-active") || (!dash.hidden && dash.style.display !== "none" && !openPanels.length))
+    );
 
     strip.hidden = false;
     strip.innerHTML = "";
@@ -563,9 +792,11 @@
     homeBtn.className = `erp-tab-btn${dashVisible ? " is-active" : ""}`;
     homeBtn.setAttribute("role", "tab");
     homeBtn.setAttribute("aria-selected", dashVisible ? "true" : "false");
+    homeBtn.setAttribute("tabindex", dashVisible ? "0" : "-1");
     homeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg><span>Cockpit</span>`;
     homeBtn.addEventListener("click", () => {
       if (typeof window.toggleDashboard === "function") window.toggleDashboard(true);
+      syncActiveNavigation();
       renderTabStrip();
     });
     strip.appendChild(homeBtn);
@@ -579,13 +810,15 @@
 
       const switchBtn = document.createElement("button");
       switchBtn.type = "button";
-      switchBtn.className = "erp-tab-btn";
+      switchBtn.className = `erp-tab-btn${isCurrent ? " is-active" : ""}`;
       switchBtn.setAttribute("role", "tab");
       switchBtn.setAttribute("aria-selected", isCurrent ? "true" : "false");
+      switchBtn.setAttribute("tabindex", isCurrent ? "0" : "-1");
       switchBtn.innerHTML = `${dirtyPanels.has(panel) ? '<span class="erp-tab-dirty" title="Unsaved changes"></span>' : ""}<span>${esc(title)}</span>`;
       switchBtn.addEventListener("click", () => {
         if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
         if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(panel);
+        syncActiveNavigation();
         renderTabStrip();
       });
 
@@ -603,7 +836,10 @@
       tabWrap.append(switchBtn, closeBtn);
       strip.appendChild(tabWrap);
     });
+
+    syncActiveNavigation();
   }
+  window.erpRenderTabStrip = renderTabStrip;
 
   // Command Palette (Ctrl+K)
   function buildCommandItems(query) {
@@ -640,6 +876,7 @@
       btn.type = "button";
       btn.className = `cmd-palette-row${idx === activePaletteIdx ? " is-selected" : ""}`;
       btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", idx === activePaletteIdx ? "true" : "false");
       btn.innerHTML = `
         <span class="cmd-row-main">
           <strong>${esc(item.label)}</strong>
@@ -649,7 +886,10 @@
       `;
       btn.addEventListener("mouseenter", () => {
         activePaletteIdx = idx;
-        box.querySelectorAll(".cmd-palette-row").forEach((el, i) => el.classList.toggle("is-selected", i === idx));
+        box.querySelectorAll(".cmd-palette-row").forEach((el, i) => {
+          el.classList.toggle("is-selected", i === idx);
+          el.setAttribute("aria-selected", i === idx ? "true" : "false");
+        });
       });
       btn.addEventListener("click", () => {
         closeCmdPalette();
@@ -664,16 +904,24 @@
     const input = document.getElementById("cmd-palette-input");
     const mainWin = document.getElementById("main-window");
     if (!modal || !mainWin || mainWin.hidden) return;
+    const triggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     activePaletteIdx = 0;
     if (input) input.value = "";
     modal.hidden = false;
     renderPaletteList();
+    if (typeof window.erpTrapFocus === "function") {
+      paletteTrapCleanup = window.erpTrapFocus(modal, triggerEl);
+    }
     setTimeout(() => input && input.focus(), 10);
   }
 
   function closeCmdPalette() {
     const modal = document.getElementById("cmd-palette-modal");
     if (modal) modal.hidden = true;
+    if (typeof paletteTrapCleanup === "function") {
+      paletteTrapCleanup();
+      paletteTrapCleanup = null;
+    }
   }
 
   function bindGlobalEvents() {
@@ -725,6 +973,24 @@
     });
 
     document.addEventListener("erp:panels-changed", renderTabStrip);
+
+    const tabStrip = document.getElementById("erp-tab-strip");
+    if (tabStrip) {
+      tabStrip.addEventListener("keydown", (e) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        const tabs = Array.from(tabStrip.querySelectorAll(".erp-tab-btn[role='tab']"));
+        if (!tabs.length) return;
+        const currentIdx = tabs.indexOf(document.activeElement);
+        let nextIdx = currentIdx >= 0 ? currentIdx : 0;
+        if (e.key === "ArrowRight") nextIdx = (nextIdx + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") nextIdx = (nextIdx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabs.length - 1;
+        e.preventDefault();
+        tabs.forEach((t, i) => t.setAttribute("tabindex", i === nextIdx ? "0" : "-1"));
+        tabs[nextIdx].focus();
+      });
+    }
 
     // Track dirty edits inside active stage screens
     const stage = document.querySelector(".stage");

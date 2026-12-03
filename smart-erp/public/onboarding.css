@@ -1,4 +1,5 @@
 /* Tamba ERP first-run setup: cool paper, brushed steel, deep teal. */
+@layer components {
 .tamba-onboarding {
   --ob-bg: var(--bg-surface, #f8faf7);
   --ob-raised: var(--bg-surface-elevated, #fbfcfa);
@@ -542,8 +543,10 @@
     transition-duration: .01ms !important;
   }
 }
+}
 
 /* Strongly scoped overrides keep the ERP's legacy-wide control rules out of the wizard. */
+@layer utilities {
 #manufacturer-onboarding-dialog .ob-input,
 #manufacturer-onboarding-dialog .ob-select,
 #manufacturer-onboarding-dialog .ob-textarea {
@@ -601,9 +604,9 @@
 #manufacturer-setup-trigger {
   min-height: 29px !important;
   padding: 0 12px !important;
-  border: 1px solid var(--primary-border, #a8c5b8) !important;
-  background: var(--primary-subtle, #e1eee8) !important;
-  color: var(--primary, #1c625a) !important;
+  border: 1px solid var(--brass-accent-bd, #d6bd91) !important;
+  background: var(--brass-accent-bg, #f4ecdd) !important;
+  color: var(--brass-accent, #7a4b16) !important;
 }
 @media (max-width: 480px) {
   #manufacturer-onboarding-dialog .ob-actions button {
@@ -611,4 +614,10 @@
     padding: 0 9px !important;
     font-size: 10px !important;
   }
+}
+@media (max-width: 1024px), (pointer: coarse) {
+  #manufacturer-setup-trigger {
+    min-height: 44px !important;
+  }
+}
 }

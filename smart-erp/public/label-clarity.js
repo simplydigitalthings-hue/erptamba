@@ -1,11 +1,11 @@
 (() => {
   const REQUIRED_LABEL_FOR = new Set([
-    "po-vendor", "po-no", "po-date",
-    "grn-purch-id", "grn-vendor", "grn-dc-no", "grn-po-no", "grn-store",
+    "po-vendor", "po-no", "po-date", "po-cost-center", "po-curr",
+    "grn-purch-id", "grn-date-time", "grn-vendor", "grn-dc-no", "grn-po-no", "grn-store",
     "enq-vendor", "enq-no", "enq-date",
-    "quote-cust", "quote-no",
-    "dc-cust", "dc-store", "dc-no",
-    "invmfg-cust", "invmfg-dcs", "invmfg-no"
+    "quote-cust", "quote-no", "quote-date",
+    "dc-cust", "dc-store", "dc-no", "dc-date", "dc-cost",
+    "invmfg-cust", "invmfg-dcs", "invmfg-no", "invmfg-date", "invmfg-curr"
   ]);
 
   const REQUIRED_TEXT_EXACT = new Set([
@@ -14,15 +14,21 @@
     "Purchase Order No.",
     "P.O. Date",
     "Purchase GRN No.",
+    "GRN Date & Time",
     "DC NO.",
+    "DC Date",
     "P.O NO",
     "Add to Store",
     "Enquiry No.",
     "Enquiry Dt.",
     "Quotation No.",
+    "Quotation Date",
     "Issue From Store",
     "Our DC NO.",
-    "Invoice No"
+    "Invoice No",
+    "Invoice Date",
+    "Cost Center",
+    "Currency"
   ]);
 
   function normalizeLabel(label) {
@@ -36,11 +42,30 @@
 
     const raw = firstText.nodeValue;
     const trimmed = raw.trim();
+    const cleaned = trimmed.replace(/^\*\s+/, "");
     label.dataset.labelClarified = "true";
 
-    // Case 1: Legacy "* Field" actually meant Optional in VB6 port
+    const forAttr = label.getAttribute("for") || "";
+    const innerControl = label.querySelector("input, select, textarea");
+    const ctrlId = forAttr || (innerControl ? innerControl.id : "");
+
+    // Case 1: Mandatory core fields get standard red asterisk (checked BEFORE legacy "* " optional rule)
+    if (REQUIRED_LABEL_FOR.has(ctrlId) || REQUIRED_TEXT_EXACT.has(cleaned)) {
+      const wrap = document.createElement("span");
+      wrap.className = "erp-lbl-wrap";
+      wrap.textContent = cleaned + " ";
+      const star = document.createElement("span");
+      star.className = "req-star";
+      star.setAttribute("aria-hidden", "true");
+      star.textContent = "*";
+      wrap.appendChild(star);
+      label.insertBefore(wrap, firstText);
+      firstText.remove();
+      return;
+    }
+
+    // Case 2: Legacy "* Field" actually meant Optional in VB6 port
     if (/^\*\s+/.test(trimmed)) {
-      const cleaned = trimmed.replace(/^\*\s+/, "");
       const wrap = document.createElement("span");
       wrap.className = "erp-lbl-wrap";
       wrap.textContent = cleaned + " ";
@@ -48,24 +73,6 @@
       optBadge.className = "opt-tag";
       optBadge.textContent = "(Optional)";
       wrap.appendChild(optBadge);
-      label.insertBefore(wrap, firstText);
-      firstText.remove();
-      return;
-    }
-
-    // Case 2: Mandatory core fields get standard red asterisk
-    const forAttr = label.getAttribute("for") || "";
-    const innerControl = label.querySelector("input, select, textarea");
-    const ctrlId = forAttr || (innerControl ? innerControl.id : "");
-    if (REQUIRED_LABEL_FOR.has(ctrlId) || REQUIRED_TEXT_EXACT.has(trimmed)) {
-      const wrap = document.createElement("span");
-      wrap.className = "erp-lbl-wrap";
-      wrap.textContent = trimmed + " ";
-      const star = document.createElement("span");
-      star.className = "req-star";
-      star.setAttribute("aria-hidden", "true");
-      star.textContent = "*";
-      wrap.appendChild(star);
       label.insertBefore(wrap, firstText);
       firstText.remove();
     }

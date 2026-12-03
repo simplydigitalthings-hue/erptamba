@@ -199,6 +199,14 @@
     if (btnDelete) btnDelete.disabled = isEditing || !state.note || state.isLocked;
     if (btnNew) btnNew.disabled = isEditing && state.mode === "new";
 
+    const lockBanner = document.getElementById("grn-lock-banner");
+    if (lockBanner) {
+      lockBanner.hidden = !state.isLocked;
+      lockBanner.textContent = state.isLocked
+        ? `Locked: ${state.lockReason || "This GRN cannot be edited or deleted because downstream SCN/Invoice exists."}`
+        : "";
+    }
+
     // Navigation buttons disabled during editing
     [btnFirst, btnPrev, btnNext, btnLast, btnSearch].forEach((b) => {
       if (b) b.disabled = isEditing;
@@ -472,7 +480,10 @@
       return;
     }
 
-    if (!confirm("Are You Sure To Save?")) {
+    const okSave = typeof window.erpConfirm === "function"
+      ? await window.erpConfirm({ title: "Save GRN", message: "Are You Sure To Save?", confirmLabel: "Save" })
+      : confirm("Are You Sure To Save?");
+    if (!okSave) {
       return;
     }
 
@@ -505,8 +516,11 @@
         alert(data.error || "Failed to save record.");
         return;
       }
-      alert(data.message || "Record Saved .");
       applyBundle(data);
+      if (!window._erpSuppressSaveAlert) {
+        if (typeof window.showToast === "function") window.showToast(data.message || "GRN Saved", "success");
+        else alert(data.message || "Record Saved .");
+      }
     } catch (err) {
       console.error("Save error:", err);
       alert("Network error while saving: " + err.message);
@@ -757,12 +771,41 @@
   setupEnterTraversal();
 
   // Public module API
+  window.getGrnContext = function () {
+    return {
+      purchId: state.note ? Number(state.note.purchId) : Number(txtPurchId?.value || 0),
+      vendorCode: Number(cmbVendor?.value || 0),
+      dcNo: String(txtDcNo?.value || "").trim()
+    };
+  };
+
+  window.openGrnFromPo = async function (ctx) {
+    if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
+    section.classList.remove("erp-panel-parked");
+    section.removeAttribute("aria-hidden");
+    section.hidden = false;
+    if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(section);
+    await loadBundle("/api/grn?new=1");
+    if (ctx && ctx.vendorCode && cmbVendor) {
+      cmbVendor.value = String(ctx.vendorCode);
+      await onVendorChanged();
+    }
+    if (ctx && ctx.poNo && cmbPoNo) {
+      const match = Array.from(cmbPoNo.options).find((o) => o.value === ctx.poNo || o.textContent.includes(ctx.poNo));
+      if (match) {
+        cmbPoNo.value = match.value;
+        await onPoChanged();
+      }
+    }
+    if (txtDcNo) txtDcNo.focus();
+  };
+
   window.openGrn = function (purchId) {
     section.hidden = false;
     if (purchId) {
       loadBundle(`/api/grn?id=${purchId}`);
     } else {
-      loadBundle("/api/grn?last=1");
+      loadBundle("/api/grn?new=1");
     }
   };
 

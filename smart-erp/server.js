@@ -10383,7 +10383,7 @@ function docRegDay(value) {
 
 const DOC_REGISTER_QUERIES = {
   enq: {
-    printType: null,
+    printType: "enq",
     sql: `
       SELECT e.enq_id AS id, e.year_label, COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS doc_no,
              COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS lookup_val,
@@ -10541,7 +10541,7 @@ const DOC_REGISTER_QUERIES = {
     `
   },
   invmfg: {
-    printType: null,
+    printType: "invmfg",
     sql: `
       SELECT MIN(d.dcinvid) AS id, d.year_label, d.invno AS doc_no, d.invno AS lookup_val,
              MAX(d.invdate) AS doc_date, MAX(COALESCE(c.cust_name, '')) AS party_name,
@@ -16693,7 +16693,7 @@ async function handleInvoiceMfgSave(req, res) {
     const vat = Number(body.vat || 0);
     const isFormH = body.isFormH === true;
     const payTerm = String(body.payTerm || "").trim();
-    const anyOtherChrg = Number(body.anyOtherChrg || 0);
+    const anyOtherChrg = Number(body.anyOtherChrg ?? body.otherCharges ?? 0);
     const todayVal = Number(body.todayVal || 1.0);
     const invRem = String(body.invRem || "").trim();
 
@@ -16711,24 +16711,53 @@ async function handleInvoiceMfgSave(req, res) {
     const roundOff = Number(body.roundOff || 0);
 
     // Business Logic / Price Tampering Defense:
-    // Validate line item amounts from dcinvsub to verify server-side invoice total integrity
+    // Validate line item amounts using authoritative dcinvsub quantities to verify server-side invoice total integrity
     const lineSubRes = await client.query(
-      `SELECT COALESCE(SUM(COALESCE(amt, qty * rate, 0)), 0) AS goods_total
+      `SELECT dcinvid, slno, COALESCE(qty, 0) AS qty, COALESCE(rate, 0) AS rate,
+              COALESCE(discount, 0) AS discount, COALESCE(amount, 0) AS amount
        FROM dcinvsub
-       WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[])`,
+       WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[]) AND COALESCE(dcrowrem, '') <> 'NV'`,
       [session.factory_id, session.year_label, dcIds]
     );
-    const goodsTotal = Number(lineSubRes.rows[0]?.goods_total || 0);
-    if (goodsTotal > 0) {
-      const expectedTaxable = goodsTotal + packForwardInRs + anyOtherChrg;
-      let expectedGst = 0;
-      if (igstRate > 0) {
-        expectedGst = Math.round(expectedTaxable * (igstRate / 100) * 100) / 100;
-      } else if (cgstRate > 0 || sgstRate > 0) {
-        expectedGst = Math.round(expectedTaxable * ((cgstRate + sgstRate) / 100) * 100) / 100;
+    const subRowsByKey = new Map();
+    for (const r of lineSubRes.rows) {
+      subRowsByKey.set(`${r.dcinvid}:${r.slno}`, r);
+    }
+    const submittedLines = Array.isArray(body.lines) ? body.lines : [];
+    let goodsTotal = 0;
+    if (submittedLines.length > 0 && subRowsByKey.size > 0) {
+      for (const l of submittedLines) {
+        const subRow = subRowsByKey.get(`${l.dcInvId}:${l.subSlNo}`);
+        const qty = subRow ? Number(subRow.qty || 0) : Number(l.qty || 0);
+        const rate = Number(l.rate ?? (subRow ? subRow.rate : 0) ?? 0);
+        const disc = Number(l.discount ?? (subRow ? subRow.discount : 0) ?? 0);
+        const lineAmt = Math.round(qty * rate * (1 - disc / 100) * 100) / 100;
+        goodsTotal += lineAmt;
       }
-      const expectedTotal = expectedTaxable + expectedGst + roundOff;
-      if (Math.abs(expectedTotal - totVal) > 10.0) {
+      goodsTotal = Math.round(goodsTotal * 100) / 100;
+    } else {
+      goodsTotal = Math.round(
+        lineSubRes.rows.reduce((sum, r) => {
+          const amt = Number(r.amount || 0);
+          return sum + (amt > 0 ? amt : Number(r.qty || 0) * Number(r.rate || 0));
+        }, 0) * 100
+      ) / 100;
+    }
+    if (goodsTotal > 0) {
+      const pfAmt = packForwd > 0
+        ? Math.round(goodsTotal * (packForwd / 100) * 100) / 100
+        : packForwardInRs;
+      const expectedTaxable = Math.round((goodsTotal + pfAmt) * 100) / 100;
+      let expectedGst = 0;
+      if (taxRegime === "GST") {
+        if (igstRate > 0) {
+          expectedGst = Math.round(expectedTaxable * (igstRate / 100) * 100) / 100;
+        } else if (cgstRate > 0 || sgstRate > 0) {
+          expectedGst = Math.round(expectedTaxable * ((cgstRate + sgstRate) / 100) * 100) / 100;
+        }
+      }
+      const expectedTotal = Math.round((expectedTaxable + expectedGst + anyOtherChrg + roundOff) * 100) / 100;
+      if (taxRegime === "GST" && Math.abs(expectedTotal - totVal) > 10.0) {
         await client.query("ROLLBACK");
         return sendJson(res, 400, {
           error: `Invoice total verification failed: calculated value (₹${expectedTotal.toFixed(2)}) deviates significantly from submitted value (₹${totVal}).`
@@ -26789,6 +26818,16 @@ async function handlePrintRoute(req, res, url) {
     return replyHtml(printHtml);
   }
 
+  if (type === "enq" || type === "enquiry") {
+    const rawId = Number(url.searchParams.get("id") || id || 0);
+    const bundle = await enqBundle(session, rawId);
+    if (!bundle || !bundle.note) return replyHtml("<h3>Purchase Enquiry record not found.</h3>", 404);
+    const note = bundle.note;
+    const vendor = (bundle.vendors || []).find((v) => Number(v.code || v.vendor_code) === Number(note.vendorCode)) || {};
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderEnquiry(company, { note, vendor, prefix: bundle.prefix || "" }));
+  }
+
   if (type === "po" || type === "purch-po") {
     const rawId = Number(url.searchParams.get("id") || id || 0);
     const bundle = await poBundle(session, rawId);
@@ -26805,8 +26844,30 @@ async function handlePrintRoute(req, res, url) {
     if (!bundle || !bundle.note) return replyHtml("<h3>Quotation record not found.</h3>", 404);
     const note = bundle.note;
     const cust = (bundle.customers || []).find((c) => Number(c.id) === Number(note.custId)) || {};
+    const custNormalized = { ...cust, address: cust.address || cust.addr || "" };
     const company = await getCompany();
-    return replyHtml(printTemplates.renderQuotation(company, { note, cust }));
+    return replyHtml(printTemplates.renderQuotation(company, { note, cust: custNormalized, prefix: bundle.prefix || "" }));
+  }
+
+  if (type === "invmfg" || type === "invoice-mfg" || type === "tax-invoice") {
+    let targetInvNo = String(url.searchParams.get("invNo") || url.searchParams.get("no") || "").trim();
+    if (!targetInvNo) {
+      const rawId = Number(url.searchParams.get("id") || id || 0);
+      if (rawId > 0) {
+        const lookup = await pool.query(
+          "SELECT invno FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3 LIMIT 1",
+          [session.factory_id, session.year_label, rawId]
+        );
+        if (lookup.rowCount > 0 && lookup.rows[0].invno) {
+          targetInvNo = String(lookup.rows[0].invno).trim();
+        }
+      }
+      if (!targetInvNo && id) targetInvNo = String(id).trim();
+    }
+    const bundle = await invoiceMfgBundle(session, targetInvNo);
+    if (!bundle || !bundle.note) return replyHtml("<h3>Tax Invoice (Mfg) record not found.</h3>", 404);
+    const company = await getCompany();
+    return replyHtml(printTemplates.renderTaxInvoiceMfg(company, { note: bundle.note, lines: bundle.note.lines || [] }));
   }
 
   if (type === "dc" || type === "delivery-challan") {

@@ -16,13 +16,14 @@
     const wrapped = new WeakSet();
     const normalize = value => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
     const visible = panel => !panel.hidden && panel.getClientRects().length > 0 &&
-      getComputedStyle(panel).visibility !== "hidden";
+      (panel.classList.contains("erp-panel-parked") || getComputedStyle(panel).visibility !== "hidden");
 
     function applyLayers() {
       order = order.filter(panel => panel.isConnected && visible(panel));
       order.forEach((panel, index) => {
-        // Bounded layers: always below the sidebar, menus and confirmation UI.
-        const layer = String(100 + index);
+        // Bounded layers: parked panels sit behind active Cockpit (200);
+        // active workspace panels stack cleanly at 100+index.
+        const layer = panel.classList.contains("erp-panel-parked") ? "1" : String(100 + index);
         if (panel.style.zIndex !== layer ||
             panel.style.getPropertyPriority("z-index") !== "important") {
           panel.style.setProperty("z-index", layer, "important");
@@ -34,8 +35,17 @@
     }
 
     function activate(panel) {
-      if (!panels.includes(panel) || !visible(panel)) return;
-      if (order.at(-1) === panel) return;
+      if (!panels.includes(panel) || panel.hidden) return;
+      const wasParked = panel.classList.contains("erp-panel-parked");
+      panel.classList.remove("erp-panel-parked");
+      panel.removeAttribute("aria-hidden");
+      if (!visible(panel)) return;
+      const cockpit = document.getElementById("dashboard-cockpit");
+      if (cockpit && cockpit.classList.contains("is-cockpit-active") &&
+          typeof window.toggleDashboard === "function") {
+        window.toggleDashboard(false);
+      }
+      if (order.at(-1) === panel && !wasParked) return;
       order = order.filter(other => other !== panel);
       order.push(panel);
       applyLayers();
@@ -43,7 +53,7 @@
 
     function sync() {
       panels = Array.from(document.querySelectorAll("section[id]")).filter(panel => {
-        if (excluded.has(panel.id) || panel.matches(".modal, [role='dialog']")) return false;
+        if (excluded.has(panel.id) || panel.matches(".modal, [role='dialog'], .erp-workspace-modal, .no-layout-override")) return false;
         const parent = panel.parentElement.closest("section[id]");
         return !parent || parent.id === "main-window";
       });
@@ -90,12 +100,12 @@
       })) schedule();
     }).observe(document.body, {
       subtree: true, childList: true, attributes: true,
-      attributeFilter: ["hidden", "style"],
+      attributeFilter: ["hidden", "style", "class"],
     });
 
     function activateFromEvent(event) {
       if (!(event.target instanceof Element) ||
-          event.target.closest(".ask, .modal, [role='dialog']")) return;
+          event.target.closest(".ask, .modal, [role='dialog'], .erp-workspace-modal, .no-layout-override")) return;
       const panel = event.target.closest("section[id]");
       if (panel) activate(panel);
     }

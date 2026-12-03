@@ -60,16 +60,15 @@
       titleSelector: ".grn-titlebar",
       footerSelector: ".grn-toolbar",
       findInput: "#grn-search-id",
-      findAction: (lookupVal) => {
+      findAction: (lookupVal) => new Promise((resolve) => {
         const inp = document.querySelector("#grn-search-id");
         const btn = document.querySelector("#grn-btn-search");
-        if (!inp || !btn) return;
+        if (!inp || !btn) { resolve(); return; }
         inp.value = lookupVal;
-        const wasDisabled = btn.disabled;
         btn.disabled = false;
         btn.click();
-        if (wasDisabled) setTimeout(() => { if (!document.querySelector("#grn-btn-save")?.disabled) btn.disabled = true; }, 200);
-      },
+        setTimeout(resolve, 260);
+      }),
       summaryFields: () => ({
         party: selectedText("#grn-vendor"),
         docNo: val("#grn-purch-id") ? `GRN #${val("#grn-purch-id")}` : "New",
@@ -137,7 +136,7 @@
       steps: [
         { id: "party", label: "1. Customer & Dispatch", selectors: [".dc-panels"] },
         { id: "items", label: "2. Dispatch Items & Qty", selectors: [".dc-grid-section", "#dc-add-bar"] },
-        { id: "review", label: "3. Review, E-Way & Print", selectors: [] }
+        { id: "review", label: "3. Review, E-Way & Print", selectors: [".erp-dc-step3-panel"] }
       ]
     },
     "invoice-mfg": {
@@ -165,7 +164,7 @@
       steps: [
         { id: "party", label: "1. Customer, DCs & Tax", selectors: [".invmfg-panels"] },
         { id: "items", label: "2. Invoice Line Items", selectors: [".invmfg-grid-wrap"] },
-        { id: "review", label: "3. GST Review, E-Inv & Print", selectors: [] }
+        { id: "review", label: "3. GST Review, E-Inv & Print", selectors: [".erp-invmfg-step3-panel"] }
       ]
     }
   };
@@ -192,6 +191,17 @@
     return localStorage.getItem(MODE_STORAGE_KEY) === "1";
   }
 
+  let regTrapCleanup = null;
+
+  function closeRegisterDrawer() {
+    const drawer = document.getElementById("erp-doc-register-drawer");
+    if (drawer) drawer.hidden = true;
+    if (typeof regTrapCleanup === "function") {
+      regTrapCleanup();
+      regTrapCleanup = null;
+    }
+  }
+
   function ensureRegisterDrawer() {
     let drawer = document.getElementById("erp-doc-register-drawer");
     if (drawer) return drawer;
@@ -205,25 +215,30 @@
         <div class="erp-register-head">
           <div>
             <h2 id="erp-reg-title">Recent Records</h2>
-            <p id="erp-reg-sub">Click any document row to load it into the active screen.</p>
+            <p id="erp-reg-sub">Open an active-FY document or Print across financial years.</p>
           </div>
-          <button type="button" id="erp-reg-close" class="erp-reg-close-btn" title="Close">×</button>
+          <button type="button" id="erp-reg-close" class="erp-reg-close-btn" title="Close" aria-label="Close">×</button>
         </div>
         <div class="erp-register-search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           <input id="erp-reg-query" type="search" placeholder="Search by Doc No., Party Name, or Reference...">
           <select id="erp-reg-year" class="erp-reg-year" aria-label="Financial Year"></select>
-          <span id="erp-reg-count" class="erp-reg-count"></span>
+          <span id="erp-reg-count" class="erp-reg-count" role="status" aria-live="polite"></span>
+        </div>
+        <div class="erp-reg-chips" role="group" aria-label="Filter by status">
+          <button type="button" class="erp-reg-chip is-active" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="erp-reg-chip" data-filter="open" aria-pressed="false">Open / Pending</button>
+          <button type="button" class="erp-reg-chip" data-filter="done" aria-pressed="false">Completed / Invoiced</button>
         </div>
         <div class="erp-register-table-wrap">
           <table class="erp-register-table">
             <thead>
               <tr>
-                <th>Doc No.</th>
-                <th>Date</th>
-                <th>Party</th>
+                <th data-sort="docNo" aria-sort="none" class="erp-reg-sortable" tabindex="0">Doc No.</th>
+                <th data-sort="date" aria-sort="descending" class="erp-reg-sortable" tabindex="0">Date</th>
+                <th data-sort="partyName" aria-sort="none" class="erp-reg-sortable" tabindex="0">Party</th>
                 <th>Ref / Link</th>
-                <th style="text-align:right;">Total</th>
+                <th data-sort="total" aria-sort="none" class="erp-reg-sortable" style="text-align:right;" tabindex="0">Total</th>
                 <th>Status</th>
                 <th style="text-align:right;">Actions</th>
               </tr>
@@ -231,20 +246,30 @@
             <tbody id="erp-reg-tbody"></tbody>
           </table>
         </div>
+        <div class="erp-reg-pagination" id="erp-reg-pagination" hidden>
+          <button type="button" class="btn erp-reg-page-prev">Prev</button>
+          <span class="erp-reg-page-info">Page 1 of 1</span>
+          <button type="button" class="btn erp-reg-page-next">Next</button>
+        </div>
       </div>
     `;
     document.body.appendChild(drawer);
 
     drawer.addEventListener("click", (e) => {
-      if (e.target === drawer) drawer.hidden = true;
+      if (e.target === drawer) closeRegisterDrawer();
     });
-    drawer.querySelector("#erp-reg-close").addEventListener("click", () => {
-      drawer.hidden = true;
+    drawer.querySelector("#erp-reg-close").addEventListener("click", closeRegisterDrawer);
+    drawer.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeRegisterDrawer();
+      }
     });
     return drawer;
   }
 
-  async function openRegisterFor(spec) {
+  async function openRegisterFor(spec, sectionId) {
+    const triggerEl = document.activeElement;
     const drawer = ensureRegisterDrawer();
     const titleEl = drawer.querySelector("#erp-reg-title");
     const subEl = drawer.querySelector("#erp-reg-sub");
@@ -252,17 +277,40 @@
     const yearEl = drawer.querySelector("#erp-reg-year");
     const countEl = drawer.querySelector("#erp-reg-count");
     const tbody = drawer.querySelector("#erp-reg-tbody");
+    const chips = Array.from(drawer.querySelectorAll(".erp-reg-chip"));
+    const sortHeaders = Array.from(drawer.querySelectorAll("th.erp-reg-sortable"));
+    const pagWrap = drawer.querySelector("#erp-reg-pagination");
+    const prevPageBtn = pagWrap.querySelector(".erp-reg-page-prev");
+    const nextPageBtn = pagWrap.querySelector(".erp-reg-page-next");
+    const pageInfo = pagWrap.querySelector(".erp-reg-page-info");
 
     titleEl.textContent = `${spec.title} — Recent & Search Register`;
-    subEl.textContent = "Click any active-FY row to load it into the screen, or use Print for quick viewing across financial years.";
+    subEl.textContent = "Open an active-FY document into the screen, or Print across financial years.";
     queryEl.value = "";
     yearEl.innerHTML = `<option value="">Active FY</option>`;
     yearEl.value = "";
     countEl.textContent = "";
     drawer.hidden = false;
+    if (typeof window.erpTrapFocus === "function") {
+      if (typeof regTrapCleanup === "function") regTrapCleanup();
+      regTrapCleanup = window.erpTrapFocus(drawer.querySelector(".erp-register-panel"), triggerEl);
+    }
 
     let debounceTimer = null;
     let yearsPopulated = false;
+    let rawRows = [];
+    let activeYear = "";
+    let statusFilter = "all";
+    let sortKey = "date";
+    let sortDir = "desc";
+    let page = 1;
+    const PAGE_SIZE = 25;
+
+    chips.forEach((c) => {
+      const active = c.dataset.filter === "all";
+      c.classList.toggle("is-active", active);
+      c.setAttribute("aria-pressed", active ? "true" : "false");
+    });
 
     function openRowPrint(r) {
       if (!r.printUrl) return;
@@ -277,6 +325,104 @@
       }
     }
 
+    async function openActiveRow(r) {
+      closeRegisterDrawer();
+      await Promise.resolve(spec.findAction(r.lookupValue || r.docNo));
+      const sec = sectionId ? document.getElementById(sectionId) : null;
+      if (sec && typeof sec._erpJumpToReview === "function") {
+        setTimeout(() => sec._erpJumpToReview(), 220);
+      }
+    }
+
+    function matchesStatus(r) {
+      if (statusFilter === "all") return true;
+      const tone = String(r.tone || "").toLowerCase();
+      const st = String(r.status || "").toLowerCase();
+      const isDone = tone === "success" || /invoiced|received|closed|complete|approved|created|inspected/.test(st);
+      return statusFilter === "done" ? isDone : !isDone;
+    }
+
+    function renderTable() {
+      const filtered = rawRows.filter(matchesStatus);
+      const sorted = [...filtered].sort((a, b) => {
+        let cmp = 0;
+        if (sortKey === "total") cmp = (Number(a.total) || 0) - (Number(b.total) || 0);
+        else cmp = String(a[sortKey] || "").localeCompare(String(b[sortKey] || ""), undefined, { numeric: true, sensitivity: "base" });
+        return sortDir === "asc" ? cmp : -cmp;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+      if (page > totalPages) page = totalPages;
+      const startIdx = (page - 1) * PAGE_SIZE;
+      const slice = sorted.slice(startIdx, startIdx + PAGE_SIZE);
+
+      const capNote = rawRows.length >= 200 ? " (latest 200 matches — refine search to narrow)" : "";
+      countEl.textContent = sorted.length
+        ? `Showing ${startIdx + 1}-${startIdx + slice.length} of ${sorted.length}${capNote}`
+        : "0 matches";
+
+      pagWrap.hidden = totalPages <= 1;
+      pageInfo.textContent = `Page ${page} of ${totalPages}`;
+      prevPageBtn.disabled = page <= 1;
+      nextPageBtn.disabled = page >= totalPages;
+
+      if (!slice.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="erp-reg-state">No matching records found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = "";
+      slice.forEach((r) => {
+        const tr = document.createElement("tr");
+        tr.className = "erp-reg-row";
+        const isOtherFy = Boolean(r.yearLabel && activeYear && r.yearLabel !== activeYear);
+        const totalText = r.total > 0 ? `Rs. ${Number(r.total).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "-";
+        const fyTag = isOtherFy ? `<div class="erp-reg-fy-tag">FY ${esc(r.yearLabel)}</div>` : "";
+        const openBtnHtml = !isOtherFy ? `<button type="button" class="erp-reg-open-btn">Open</button>` : "";
+        const printBtnHtml = r.printUrl ? `<button type="button" class="erp-reg-print-btn">${isOtherFy ? "View / Print" : "Print"}</button>` : "";
+        const actionHtml = (openBtnHtml || printBtnHtml)
+          ? `<div class="erp-reg-row-actions">${openBtnHtml}${printBtnHtml}</div>`
+          : `<span class="erp-reg-muted-note">${isOtherFy ? "Switch FY to open" : "-"}</span>`;
+
+        tr.innerHTML = `
+          <td class="mono strong" data-label="Doc No.">${esc(r.docNo)}</td>
+          <td class="mono" data-label="Date">${esc(r.date || "-")}${fyTag}</td>
+          <td data-label="Party">${esc(r.partyName || "-")}</td>
+          <td data-label="Ref / Link">${esc(r.refNo || "-")}</td>
+          <td class="mono" style="text-align:right;" data-label="Total">${esc(totalText)}</td>
+          <td data-label="Status"><span class="reg-badge tone-${esc(r.tone || "neutral")}">${esc(r.status || "")}</span></td>
+          <td style="text-align:right;" data-label="Actions">${actionHtml}</td>
+        `;
+        const oBtn = tr.querySelector(".erp-reg-open-btn");
+        if (oBtn) {
+          oBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openActiveRow(r);
+          });
+        }
+        const pBtn = tr.querySelector(".erp-reg-print-btn");
+        if (pBtn) {
+          pBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openRowPrint(r);
+          });
+        }
+        tr.addEventListener("click", () => {
+          if (isOtherFy) {
+            if (r.printUrl) {
+              subEl.textContent = `FY ${r.yearLabel} record — opened Print Preview. Log into FY ${r.yearLabel} to edit.`;
+              openRowPrint(r);
+            } else {
+              subEl.textContent = `FY ${r.yearLabel} record — log into FY ${r.yearLabel} to open or edit this document.`;
+            }
+            return;
+          }
+          openActiveRow(r);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
     async function loadRows() {
       const q = encodeURIComponent(queryEl.value.trim());
       const yr = encodeURIComponent(yearEl.value || "");
@@ -285,7 +431,7 @@
         const resp = await fetch(`/api/doc-register?type=${encodeURIComponent(spec.docType)}&q=${q}&year=${yr}`);
         if (!resp.ok) throw new Error("Failed to load register");
         const data = await resp.json();
-        const activeYear = data.activeYear || "";
+        activeYear = data.activeYear || "";
         if (!yearsPopulated && Array.isArray(data.availableYears)) {
           yearsPopulated = true;
           const prevVal = yearEl.value;
@@ -307,52 +453,44 @@
           yearEl.appendChild(allOpt);
           yearEl.value = prevVal || activeYear;
         }
-        const rows = data.rows || [];
-        countEl.textContent = `${rows.length} shown`;
-        if (!rows.length) {
-          tbody.innerHTML = `<tr><td colspan="7" class="erp-reg-state">No matching records found.</td></tr>`;
-          return;
-        }
-        tbody.innerHTML = "";
-        rows.forEach((r) => {
-          const tr = document.createElement("tr");
-          tr.className = "erp-reg-row";
-          const isOtherFy = Boolean(r.yearLabel && activeYear && r.yearLabel !== activeYear);
-          const totalText = r.total > 0 ? `Rs. ${Number(r.total).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "-";
-          const fyTag = isOtherFy ? `<div class="erp-reg-fy-tag">FY ${esc(r.yearLabel)}</div>` : "";
-          const printBtnHtml = r.printUrl ? `<button type="button" class="erp-reg-print-btn">Print</button>` : "-";
-          tr.innerHTML = `
-            <td class="mono strong">${esc(r.docNo)}</td>
-            <td class="mono">${esc(r.date || "-")}${fyTag}</td>
-            <td>${esc(r.partyName || "-")}</td>
-            <td>${esc(r.refNo || "-")}</td>
-            <td class="mono" style="text-align:right;">${esc(totalText)}</td>
-            <td><span class="reg-badge tone-${esc(r.tone || "neutral")}">${esc(r.status || "")}</span></td>
-            <td style="text-align:right;">${printBtnHtml}</td>
-          `;
-          const pBtn = tr.querySelector(".erp-reg-print-btn");
-          if (pBtn) {
-            pBtn.addEventListener("click", (e) => {
-              e.stopPropagation();
-              openRowPrint(r);
-            });
-          }
-          tr.addEventListener("click", () => {
-            if (isOtherFy && r.printUrl) {
-              subEl.textContent = `FY ${r.yearLabel} record — opened Print Preview. Log into FY ${r.yearLabel} to edit.`;
-              openRowPrint(r);
-              return;
-            }
-            drawer.hidden = true;
-            spec.findAction(r.lookupValue || r.docNo);
-          });
-          tbody.appendChild(tr);
-        });
+        rawRows = data.rows || [];
+        page = 1;
+        renderTable();
       } catch (err) {
         countEl.textContent = "";
+        pagWrap.hidden = true;
         tbody.innerHTML = `<tr><td colspan="7" class="erp-reg-state">Could not load records: ${esc(err.message)}</td></tr>`;
       }
     }
+
+    chips.forEach((c) => {
+      c.onclick = () => {
+        statusFilter = c.dataset.filter || "all";
+        chips.forEach((x) => {
+          const isAct = x === c;
+          x.classList.toggle("is-active", isAct);
+          x.setAttribute("aria-pressed", isAct ? "true" : "false");
+        });
+        page = 1;
+        renderTable();
+      };
+    });
+
+    sortHeaders.forEach((th) => {
+      const toggleSort = () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) sortDir = sortDir === "asc" ? "desc" : "asc";
+        else { sortKey = key; sortDir = key === "date" || key === "total" ? "desc" : "asc"; }
+        sortHeaders.forEach((h) => h.setAttribute("aria-sort", h === th ? (sortDir === "asc" ? "ascending" : "descending") : "none"));
+        page = 1;
+        renderTable();
+      };
+      th.onclick = toggleSort;
+      th.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSort(); } };
+    });
+
+    prevPageBtn.onclick = () => { if (page > 1) { page--; renderTable(); } };
+    nextPageBtn.onclick = () => { page++; renderTable(); };
 
     queryEl.oninput = () => {
       clearTimeout(debounceTimer);
@@ -377,7 +515,10 @@
     const bar = document.createElement("div");
     bar.className = "erp-wizard-bar";
     bar.innerHTML = `
-      <div class="erp-wiz-steps" role="tablist" aria-label="${esc(spec.title)} Steps"></div>
+      <div class="erp-wiz-steps-wrap">
+        <span class="erp-doc-status-pill tone-draft" role="status" aria-live="polite">Draft</span>
+        <div class="erp-wiz-steps" role="tablist" aria-label="${esc(spec.title)} Steps"></div>
+      </div>
       <div class="erp-wiz-tools">
         <button type="button" class="erp-wiz-tool-btn erp-wiz-f5" title="Open Item Master (F5)">[F5] Item Master</button>
         <button type="button" class="erp-wiz-tool-btn erp-wiz-browse" title="Browse & search saved records">Browse Records</button>
@@ -386,6 +527,28 @@
     `;
     titleEl.after(bar);
 
+    const statusPill = bar.querySelector(".erp-doc-status-pill");
+    function syncStatusPill() {
+      if (!statusPill) return;
+      const saveB = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
+      const modB = section.querySelector("button[id$='-modify'], button[id$='-btn-modify']");
+      const lockBanner = section.querySelector("#grn-lock-banner:not([hidden])");
+      let label = "Draft";
+      let tone = "draft";
+      if (lockBanner) {
+        label = "Locked";
+        tone = "locked";
+      } else if (saveB && saveB.disabled && modB && !modB.disabled) {
+        label = "Saved";
+        tone = "saved";
+      } else if (saveB && !saveB.disabled && modB && modB.disabled && spec.summaryFields().docNo !== "New") {
+        label = "Draft / Edit";
+        tone = "edit";
+      }
+      statusPill.textContent = label;
+      statusPill.className = `erp-doc-status-pill tone-${tone}`;
+    }
+
     const errorBar = document.createElement("div");
     errorBar.className = "erp-wiz-error";
     errorBar.hidden = true;
@@ -393,16 +556,30 @@
     bar.after(errorBar);
 
     let errTimer = null;
+    function clearFieldErrors() {
+      section.querySelectorAll(".input-error").forEach((el) => el.classList.remove("input-error"));
+      section.querySelectorAll(".erp-field-error").forEach((el) => el.remove());
+    }
+    function markFieldError(el, msg) {
+      if (!el) return;
+      el.classList.add("input-error");
+      const err = document.createElement("span");
+      err.className = "erp-field-error";
+      err.setAttribute("role", "alert");
+      err.textContent = msg;
+      el.insertAdjacentElement("afterend", err);
+    }
     function clearWizError() {
       clearTimeout(errTimer);
       errorBar.hidden = true;
       errorBar.textContent = "";
+      clearFieldErrors();
     }
     function showWizError(msg) {
       errorBar.textContent = msg;
       errorBar.hidden = false;
       clearTimeout(errTimer);
-      errTimer = setTimeout(clearWizError, 4500);
+      errTimer = setTimeout(clearWizError, 5000);
     }
 
     const stepsContainer = bar.querySelector(".erp-wiz-steps");
@@ -489,15 +666,20 @@
       bridgeJumpBtn.textContent = btnLabel;
     }
 
-    // 3. Inject Prev / Next step buttons cleanly inside footer bar
+    // 3. Inject Prev / Next step buttons + Next-Step Hint + More Actions overflow menu inside footer bar
     let stepNavWrap = null;
+    let nextHintEl = null;
+    let moreMenuEl = null;
+    let moreBtnEl = null;
     if (footerEl) {
       stepNavWrap = document.createElement("div");
       stepNavWrap.className = "erp-wiz-footer-nav";
       stepNavWrap.innerHTML = `
         <button type="button" class="btn erp-wiz-prev">Back</button>
+        <span class="erp-next-step-hint" aria-live="polite"></span>
         <button type="button" class="btn erp-wiz-next">Next Step -&gt;</button>
       `;
+      nextHintEl = stepNavWrap.querySelector(".erp-next-step-hint");
       footerEl.insertBefore(stepNavWrap, footerEl.firstChild);
       stepNavWrap.querySelector(".erp-wiz-prev").addEventListener("click", () => {
         if (activeStepIdx > 0) tryGoToStep(activeStepIdx - 1);
@@ -505,32 +687,111 @@
       stepNavWrap.querySelector(".erp-wiz-next").addEventListener("click", () => {
         if (activeStepIdx < spec.steps.length - 1) tryGoToStep(activeStepIdx + 1);
       });
+
+      // Group secondary footer buttons into a single-ID "More Actions" ARIA menu (zero duplicate IDs)
+      const keepVisibleRe = /(^|[-_])(save|print|tax-print|close|btn-close|prev|next)$/;
+      const candidateBtns = Array.from(footerEl.querySelectorAll("button[id]")).filter((b) => {
+        if (b.closest(".erp-wiz-footer-nav")) return false;
+        const bid = String(b.id || "").toLowerCase();
+        if (keepVisibleRe.test(bid) || bid.includes("-save") || bid.endsWith("-print") || bid.endsWith("-printer") || bid.endsWith("-close")) return false;
+        return true;
+      });
+      if (candidateBtns.length >= 3) {
+        const moreWrap = document.createElement("div");
+        moreWrap.className = "erp-more-actions-wrap";
+        moreBtnEl = document.createElement("button");
+        moreBtnEl.type = "button";
+        moreBtnEl.className = "btn erp-more-actions-btn";
+        moreBtnEl.setAttribute("aria-haspopup", "menu");
+        moreBtnEl.setAttribute("aria-expanded", "false");
+        moreBtnEl.textContent = "More Actions";
+        moreMenuEl = document.createElement("div");
+        moreMenuEl.className = "erp-more-actions-menu";
+        moreMenuEl.setAttribute("role", "menu");
+        moreMenuEl.hidden = true;
+
+        const dangerBtns = [];
+        candidateBtns.forEach((b) => {
+          b.setAttribute("role", "menuitem");
+          b.classList.add("erp-more-menu-item");
+          if (/delete/i.test(b.id || b.textContent || "")) dangerBtns.push(b);
+          else moreMenuEl.appendChild(b);
+        });
+        if (dangerBtns.length) {
+          const sep = document.createElement("div");
+          sep.className = "erp-more-menu-sep";
+          sep.setAttribute("role", "separator");
+          moreMenuEl.appendChild(sep);
+          dangerBtns.forEach((b) => moreMenuEl.appendChild(b));
+        }
+
+        moreWrap.append(moreBtnEl, moreMenuEl);
+        footerEl.insertBefore(moreWrap, stepNavWrap.nextSibling);
+
+        const closeMore = () => {
+          moreMenuEl.hidden = true;
+          moreBtnEl.setAttribute("aria-expanded", "false");
+        };
+        moreBtnEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const opening = moreMenuEl.hidden;
+          moreMenuEl.hidden = !opening;
+          moreBtnEl.setAttribute("aria-expanded", opening ? "true" : "false");
+          if (opening) {
+            const firstItem = moreMenuEl.querySelector("button:not(:disabled)");
+            if (firstItem) firstItem.focus();
+          }
+        });
+        moreMenuEl.addEventListener("click", () => closeMore());
+        moreMenuEl.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") { e.stopPropagation(); closeMore(); moreBtnEl.focus(); }
+        });
+        document.addEventListener("click", (e) => {
+          if (!moreWrap.contains(e.target)) closeMore();
+        });
+      }
     }
 
-    // 4. Render clickable step pills
+    // 4. Render clickable connected step pills
     spec.steps.forEach((step, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "erp-wiz-step-btn";
-      btn.textContent = step.label;
+      btn.innerHTML = `<span class="erp-step-dot" aria-hidden="true">${idx + 1}</span><span class="erp-step-label">${esc(step.label.replace(/^\d+\.\s*/, ""))}</span>`;
       btn.setAttribute("role", "tab");
       btn.addEventListener("click", () => tryGoToStep(idx));
       stepsContainer.appendChild(btn);
     });
 
     function validateStep(stepIdx) {
+      clearFieldErrors();
       if (stepIdx === 0) {
         const partySel = FIRST_SELECTION_MAP[sectionId];
         const partyEl = partySel ? section.querySelector(partySel) : null;
         if (partyEl && (!String(partyEl.value || "").trim() || String(partyEl.value).trim() === "0")) {
+          const msg = "Please select a Vendor / Customer before moving to Step 2.";
+          markFieldError(partyEl, "Required selection");
           try { partyEl.focus({ preventScroll: true }); } catch { partyEl.focus(); }
           partyEl.classList.remove("erp-start-pulse");
           void partyEl.offsetWidth;
           partyEl.classList.add("erp-start-pulse");
-          return "Please select a Vendor / Customer before moving to Step 2.";
+          return msg;
+        }
+        if (sectionId === "invoice-mfg") {
+          const dcSelect = section.querySelector("#invmfg-dcs");
+          const selectedDcs = dcSelect ? Array.from(dcSelect.selectedOptions || []).filter((o) => o.value) : [];
+          if (selectedDcs.length === 0) {
+            const checklist = section.querySelector("#invmfg-dc-checklist") || dcSelect;
+            markFieldError(checklist, "Select at least one Delivery Challan");
+            return "Please select at least one Delivery Challan before moving to Invoice Line Items.";
+          }
         }
       }
       if (stepIdx === 1) {
+        // Scheduled PO (#po-sch) may be saved without line items
+        if (sectionId === "po" && section.querySelector("#po-sch")?.checked) {
+          return "";
+        }
         const gridSel = spec.steps[1] && spec.steps[1].selectors[0];
         const gridRoot = gridSel ? section.querySelector(gridSel) : null;
         if (gridRoot) {
@@ -538,6 +799,12 @@
           let validCount = 0;
           let firstMissing = null;
           for (const tr of rows) {
+            if (sectionId === "invoice-mfg") {
+              const qtyCell = tr.querySelector(".invmfg-line-qty, td[data-qty], td:nth-child(4)");
+              const qtyVal = qtyCell ? Number(String(qtyCell.textContent || "").replace(/[^0-9.-]/g, "")) : 0;
+              if (qtyVal > 0) validCount++;
+              continue;
+            }
             const codeEl = tr.querySelector("input[data-code], input[data-field='code'], td:nth-child(2) input");
             if (codeEl) {
               const codeVal = String(codeEl.value || "").trim();
@@ -562,6 +829,7 @@
           if (validCount === 0) {
             const target = firstMissing || gridRoot.querySelector("button.erp-btn-add-line, input");
             if (target && !target.disabled) {
+              markFieldError(target, "Item & Qty > 0 required");
               try { target.focus({ preventScroll: true }); } catch { target.focus(); }
             }
             return "Please add at least one item with Qty > 0 before moving to Review.";
@@ -617,8 +885,16 @@
       const stepBtns = stepsContainer.querySelectorAll(".erp-wiz-step-btn");
       stepBtns.forEach((b, i) => {
         const current = !allMode && i === activeStepIdx;
+        const done = !allMode && i < activeStepIdx;
+        const upcoming = !allMode && i > activeStepIdx;
         b.classList.toggle("is-active", current);
+        b.classList.toggle("is-done", done);
+        b.classList.toggle("is-upcoming", upcoming);
         b.setAttribute("aria-selected", current ? "true" : "false");
+        if (current) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+        const dot = b.querySelector(".erp-step-dot");
+        if (dot) dot.textContent = done ? "✓" : String(i + 1);
       });
 
       spec.steps.forEach((step, i) => {
@@ -643,21 +919,40 @@
         const prevBtn = stepNavWrap.querySelector(".erp-wiz-prev");
         const nextBtn = stepNavWrap.querySelector(".erp-wiz-next");
         const isLast = activeStepIdx >= spec.steps.length - 1;
+        const nextStep = !isLast ? spec.steps[activeStepIdx + 1] : null;
         prevBtn.disabled = activeStepIdx === 0;
+        prevBtn.hidden = activeStepIdx === 0;
         nextBtn.hidden = isLast;
         if (isLast) nextBtn.style.setProperty("display", "none", "important");
-        else nextBtn.style.removeProperty("display");
+        else {
+          nextBtn.style.removeProperty("display");
+          const cleanNext = nextStep ? nextStep.label.replace(/^\d+\.\s*/, "") : "Next";
+          nextBtn.textContent = `Next: ${cleanNext} ->`;
+        }
         nextBtn.classList.toggle("erp-btn-primary", !isLast);
+        if (nextHintEl) {
+          nextHintEl.textContent = isLast
+            ? "Final step: Review summary and Save"
+            : `Next: ${nextStep ? nextStep.label : ""}`;
+        }
       }
 
+      syncStatusPill();
       section.scrollTop = 0;
     }
 
-    section.addEventListener("input", clearWizError);
-    section.addEventListener("change", clearWizError);
+    section._erpJumpToReview = () => {
+      if (!isAllStepsMode()) setStep(spec.steps.length - 1);
+      syncStatusPill();
+    };
+    section._erpSyncStatus = syncStatusPill;
+
+    section.addEventListener("input", () => { clearWizError(); syncStatusPill(); });
+    section.addEventListener("change", () => { clearWizError(); syncStatusPill(); });
 
     let bridgeTimer = null;
     const scheduleBridgeSync = () => {
+      syncStatusPill();
       if (bridgeTimer || isAllStepsMode() || activeStepIdx !== 0) return;
       bridgeTimer = setTimeout(() => {
         bridgeTimer = null;
@@ -667,7 +962,7 @@
     section.addEventListener("change", scheduleBridgeSync);
     new MutationObserver(scheduleBridgeSync).observe(section, { subtree: true, childList: true });
 
-    browseBtn.addEventListener("click", () => openRegisterFor(spec));
+    browseBtn.addEventListener("click", () => openRegisterFor(spec, sectionId));
     f5Btn.addEventListener("click", () => {
       if (typeof window.openItemMaster === "function") window.openItemMaster();
       else if (typeof window.openItem === "function") window.openItem();
@@ -828,6 +1123,12 @@
 
   function startFormFresh(section) {
     if (!section || section.hidden) return;
+    if (window._erpCarryForwardActive) {
+      window._erpCarryForwardActive = false;
+      if (typeof section._erpResetWizard === "function") section._erpResetWizard();
+      if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(section);
+      return;
+    }
     let finished = false;
     let settleTimer = null;
     let maxTimer = null;
@@ -838,7 +1139,7 @@
       clearTimeout(settleTimer);
       clearTimeout(maxTimer);
       observer.disconnect();
-      if (section.hidden) return;
+      if (section.hidden || window._erpCarryForwardActive) return;
       const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
       if (newBtn && !newBtn.disabled && !newBtn.hidden) {
         newBtn.click();
@@ -887,24 +1188,144 @@
     });
   }
 
+  const FORM_TO_SECTION_MAP = {
+    frmEnquiry: "enq",
+    frmPurchasePO: "po",
+    frmPurchaseGRN: "grn",
+    frmPurchStoreCrNote: "scnpurch",
+    frmInvoicePurch: "invpurch",
+    frmQuote: "quote",
+    frmMfgPO: "mfgpo",
+    frmDC: "dc",
+    frmInvoice: "invoice-mfg",
+    frmLabourPO: "labour-po",
+    frmDCIncoming: "labour-dc-in",
+    frmDCOutgoing: "labour-dc-out",
+    frmInvoiceL: "labour-invoice",
+    frmSubConPO: "subcon-po",
+    frmDCSubConOut: "subcon-dc-out",
+    frmDCSubConIn: "subcon-dc-in",
+    frmDcSubConStoreCrNote: "subcon-scn",
+    frmInvoiceSC: "subcon-invoice",
+    frmPayments: "payments",
+    frmReceipts: "receipts",
+    frmProdnWOIssue: "iwo",
+    frmStockIssue: "issue",
+    frmSCNGen: "scngen",
+    frmStoreInterTrans: "ist",
+    frmEstimation: "esti",
+    frmInspection: "inspection-random",
+    frmInspectionInde: "inspection-inde",
+    frmInspectionSC: "inspection-sc",
+    frmInspectionIn: "inspection-in"
+  };
+
+  const URL_TO_SECTION_MAP = {
+    "/api/enquiry/save": "enq",
+    "/api/po/save": "po",
+    "/api/grn/save": "grn",
+    "/api/scnpurch/save": "scnpurch",
+    "/api/invpurch/save": "invpurch",
+    "/api/quote/save": "quote",
+    "/api/mfgpo/save": "mfgpo",
+    "/api/dc/save": "dc",
+    "/api/invoice-mfg/save": "invoice-mfg",
+    "/api/labour-po/save": "labour-po",
+    "/api/labour-dc-in/save": "labour-dc-in",
+    "/api/labour-dc-out/save": "labour-dc-out",
+    "/api/labour-invoice/save": "labour-invoice",
+    "/api/subcon-po/save": "subcon-po",
+    "/api/subcon-dc-out/save": "subcon-dc-out",
+    "/api/subcon-dc-in/save": "subcon-dc-in",
+    "/api/subcon-scn/save": "subcon-scn",
+    "/api/subcon-invoice/save": "subcon-invoice",
+    "/api/payments/save": "payments",
+    "/api/receipts/save": "receipts",
+    "/api/iwo/save": "iwo",
+    "/api/issue/save": "issue",
+    "/api/scngen/save": "scngen",
+    "/api/ist/save": "ist",
+    "/api/esti/save": "esti",
+    "/api/inspection/save": "inspection-random",
+    "/api/inspection-inde/save": "inspection-inde",
+    "/api/inspection-sc/save": "inspection-sc",
+    "/api/inspection-in/save": "inspection-in"
+  };
+
+  const CLOSE_FN_MAP = {
+    enq: () => window.closeEnq?.(),
+    po: () => window.closePo?.(),
+    grn: () => window.closeGrn?.(),
+    quote: () => window.closeQuote?.(),
+    dc: () => window.closeDC?.(),
+    "invoice-mfg": () => window.closeInvoiceMfg?.()
+  };
+
   const NEXT_FLOW_MAP = {
     enq: { nextForm: "frmPurchasePO", nextLabel: "Purchase Order", customNext: () => {
-      const enqId = Number(document.getElementById("enq-id")?.value || 0);
+      const ctx = typeof window.getEnqContext === "function" ? window.getEnqContext() : null;
+      const enqId = Number(ctx?.enqId || document.getElementById("enq-id")?.value || 0);
       if (enqId > 0 && typeof window.openPoFromEnquiry === "function") {
+        window._erpCarryForwardActive = true;
         window.openPoFromEnquiry(enqId);
         return true;
       }
       return false;
     } },
-    po: { nextForm: "frmPurchaseGRN", nextLabel: "Goods Receipt Note (GRN)" },
-    grn: { nextForm: "frmPurchStoreCrNote", nextLabel: "Purchase SCN" },
+    po: { nextForm: "frmPurchaseGRN", nextLabel: "Goods Receipt Note (GRN)", customNext: () => {
+      const ctx = typeof window.getPoContext === "function" ? window.getPoContext() : null;
+      if (ctx && typeof window.openGrnFromPo === "function") {
+        window._erpCarryForwardActive = true;
+        window.openGrnFromPo(ctx);
+        return true;
+      }
+      return false;
+    } },
+    grn: { nextForm: "frmPurchStoreCrNote", nextLabel: "Purchase SCN", customNext: () => {
+      const ctx = typeof window.getGrnContext === "function" ? window.getGrnContext() : null;
+      if (ctx && typeof window.openScnPurchFromGrn === "function") {
+        window._erpCarryForwardActive = true;
+        window.openScnPurchFromGrn(ctx);
+        return true;
+      }
+      return false;
+    } },
     scnpurch: { nextForm: "frmInvoicePurch", nextLabel: "Purchase Invoice" },
     invpurch: { nextForm: "NEW", nextLabel: "New Purchase Invoice" },
     esti: { nextForm: "frmQuote", nextLabel: "Quotation" },
-    quote: { nextForm: "frmMfgPO", nextLabel: "Manufacturing PO (Inwards)" },
+    quote: { nextForm: "frmMfgPO", nextLabel: "Manufacturing PO (Inwards)", customNext: () => {
+      const ctx = typeof window.getQuoteContext === "function" ? window.getQuoteContext() : null;
+      if (ctx && typeof window.openMfgPoFromQuote === "function") {
+        window._erpCarryForwardActive = true;
+        window.openMfgPoFromQuote(ctx);
+        return true;
+      }
+      return false;
+    } },
     mfgpo: { nextForm: "frmDC", nextLabel: "Delivery Challan" },
-    dc: { nextForm: "frmInvoice", nextLabel: "Manufacturing Invoice" },
-    "invoice-mfg": { nextForm: "frmReceipts", nextLabel: "Receipt Voucher" },
+    dc: { nextForm: "frmInvoice", nextLabel: "Manufacturing Invoice", customNext: () => {
+      const ctx = typeof window.getDcContext === "function" ? window.getDcContext() : null;
+      if (ctx && typeof window.openInvoiceMfgFromDc === "function") {
+        window._erpCarryForwardActive = true;
+        window.openInvoiceMfgFromDc(ctx);
+        return true;
+      }
+      return false;
+    } },
+    "invoice-mfg": { nextForm: "frmReceipts", nextLabel: "Receipt Voucher", customNext: () => {
+      const ctx = typeof window.getInvoiceMfgContext === "function" ? window.getInvoiceMfgContext() : null;
+      if (ctx && typeof window.openCashflowHub === "function") {
+        window._erpCarryForwardActive = true;
+        window.openCashflowHub("voucher", "Receipt", ctx);
+        return true;
+      }
+      if (ctx && typeof window.openReceiptsFromInvoice === "function") {
+        window._erpCarryForwardActive = true;
+        window.openReceiptsFromInvoice(ctx);
+        return true;
+      }
+      return false;
+    } },
     "labour-po": { nextForm: "frmDCIncoming", nextLabel: "Labour DC Inwards" },
     "labour-dc-in": { nextForm: "frmDCOutgoing", nextLabel: "Labour DC Outwards" },
     "labour-dc-out": { nextForm: "frmInvoiceL", nextLabel: "Labour Invoice" },
@@ -926,6 +1347,17 @@
     "inspection-in": { nextForm: "NEW", nextLabel: "New Incoming Inspection" }
   };
 
+  let psTrapCleanup = null;
+
+  function closePostSaveModal() {
+    const modal = document.getElementById("erp-post-save-modal");
+    if (modal) modal.hidden = true;
+    if (typeof psTrapCleanup === "function") {
+      psTrapCleanup();
+      psTrapCleanup = null;
+    }
+  }
+
   function ensurePostSaveModal() {
     let modal = document.getElementById("erp-post-save-modal");
     if (modal) return modal;
@@ -941,12 +1373,14 @@
             <h2 id="erp-ps-title">Record Saved</h2>
             <p id="erp-ps-sub">Choose what you would like to do next.</p>
           </div>
-          <button type="button" id="erp-ps-close" class="erp-reg-close-btn" title="Stay here">×</button>
+          <button type="button" id="erp-ps-close" class="erp-reg-close-btn" title="Stay here" aria-label="Close">×</button>
         </div>
+        <div id="erp-ps-summary" class="erp-post-save-summary"></div>
         <div class="erp-post-save-actions">
-          <button type="button" id="erp-ps-print" class="btn erp-post-save-btn">Print</button>
           <button type="button" id="erp-ps-print-continue" class="btn erp-btn-primary erp-post-save-btn erp-post-save-btn--primary">Print &amp; Continue</button>
           <button type="button" id="erp-ps-continue" class="btn erp-post-save-btn">Continue</button>
+          <button type="button" id="erp-ps-print" class="btn erp-post-save-btn">Print Only</button>
+          <button type="button" id="erp-ps-new-another" class="btn erp-post-save-btn">Create Another</button>
           <button type="button" id="erp-ps-stay" class="btn erp-post-save-btn erp-post-save-btn--ghost">Stay on Screen</button>
         </div>
       </div>
@@ -954,10 +1388,16 @@
     document.body.appendChild(modal);
 
     modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.hidden = true;
+      if (e.target === modal) closePostSaveModal();
     });
-    modal.querySelector("#erp-ps-close").addEventListener("click", () => { modal.hidden = true; });
-    modal.querySelector("#erp-ps-stay").addEventListener("click", () => { modal.hidden = true; });
+    modal.querySelector("#erp-ps-close").addEventListener("click", closePostSaveModal);
+    modal.querySelector("#erp-ps-stay").addEventListener("click", closePostSaveModal);
+    modal.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closePostSaveModal();
+      }
+    });
     return modal;
   }
 
@@ -970,7 +1410,9 @@
       setTimeout(() => focusFirstSelection(section), 50);
       return;
     }
-    section.hidden = true;
+    const closer = CLOSE_FN_MAP[section.id];
+    if (typeof closer === "function") closer();
+    else section.hidden = true;
     if (typeof cfg.customNext === "function" && cfg.customNext()) return;
     if (window.ERP_NAV && typeof window.ERP_NAV.dispatchMenuItem === "function") {
       window.ERP_NAV.dispatchMenuItem({ form: cfg.nextForm, label: cfg.nextLabel });
@@ -985,50 +1427,95 @@
     const cfg = NEXT_FLOW_MAP[section.id];
     if (!cfg) return;
     lastPostSaveModalAt = Date.now();
+    window._erpSuppressSaveAlert = true;
+    setTimeout(() => { window._erpSuppressSaveAlert = false; }, 1200);
+
+    const triggerEl = document.activeElement;
     const modal = ensurePostSaveModal();
-    const specTitle = WIZARD_SPECS[section.id]?.title || BROWSE_ONLY_SPECS[section.id]?.title || "Document";
-    const printBtn = section.querySelector("button[id$='-print'], button[id$='-btn-print'], button[id$='-printer']");
+    const wSpec = WIZARD_SPECS[section.id];
+    const specTitle = wSpec?.title || BROWSE_ONLY_SPECS[section.id]?.title || "Document";
+    const summary = wSpec && typeof wSpec.summaryFields === "function" ? wSpec.summaryFields() : null;
+    const printBtn = section.querySelector("button[id$='-print'], button[id$='-btn-print'], button[id$='-printer'], button[id$='-tax-print']");
     const hasPrint = Boolean(printBtn && !printBtn.hidden);
 
-    modal.querySelector("#erp-ps-title").textContent = `${specTitle} Saved`;
-    modal.querySelector("#erp-ps-sub").textContent = `Next step: ${cfg.nextLabel}`;
+    const docLabel = summary?.docNo && summary.docNo !== "New" ? `${specTitle} ${summary.docNo}` : specTitle;
+    modal.querySelector("#erp-ps-title").textContent = `${docLabel} Saved`;
+    modal.querySelector("#erp-ps-sub").textContent = cfg.nextForm === "NEW"
+      ? `Next: Start a new ${specTitle} entry or print this document.`
+      : `Next in workflow: Open ${cfg.nextLabel} pre-filled with this ${specTitle}'s details. (No record will be created until you save.)`;
+
+    const sumBox = modal.querySelector("#erp-ps-summary");
+    if (summary) {
+      sumBox.hidden = false;
+      sumBox.innerHTML = `
+        <div><small>Party</small><strong>${esc(summary.party || "-")}</strong></div>
+        <div><small>Date</small><strong class="mono">${esc(summary.date || "-")}</strong></div>
+        <div><small>Total / Target</small><strong class="mono">${esc(summary.total || "-")}</strong></div>
+      `;
+    } else {
+      sumBox.hidden = true;
+      sumBox.innerHTML = "";
+    }
 
     const btnPrint = modal.querySelector("#erp-ps-print");
     const btnPrintContinue = modal.querySelector("#erp-ps-print-continue");
     const btnContinue = modal.querySelector("#erp-ps-continue");
+    const btnNewAnother = modal.querySelector("#erp-ps-new-another");
 
     btnPrint.hidden = !hasPrint;
     btnPrintContinue.hidden = !hasPrint;
     btnPrintContinue.textContent = `Print & Continue -> ${cfg.nextLabel}`;
     btnContinue.textContent = `Continue -> ${cfg.nextLabel}`;
+    btnNewAnother.textContent = `Create Another ${specTitle}`;
+    btnNewAnother.hidden = cfg.nextForm === "NEW";
 
     btnPrint.onclick = () => {
-      modal.hidden = true;
+      closePostSaveModal();
       if (printBtn) printBtn.click();
     };
     btnContinue.onclick = () => {
-      modal.hidden = true;
+      closePostSaveModal();
       runContinueFlow(section, cfg);
     };
+    btnNewAnother.onclick = () => {
+      closePostSaveModal();
+      const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
+      if (newBtn && !newBtn.disabled) newBtn.click();
+      if (typeof section._erpResetWizard === "function") section._erpResetWizard();
+      setTimeout(() => focusFirstSelection(section), 50);
+    };
     btnPrintContinue.onclick = () => {
-      modal.hidden = true;
+      closePostSaveModal();
       const previewModal = document.getElementById("print-preview-modal");
       if (previewModal) {
         let sawOpen = !previewModal.hidden;
+        let done = false;
         const obs = new MutationObserver(() => {
           if (!previewModal.hidden) {
             sawOpen = true;
-          } else if (sawOpen) {
+          } else if (sawOpen && !done) {
+            done = true;
             obs.disconnect();
+            clearTimeout(safetyTimer);
             runContinueFlow(section, cfg);
           }
         });
         obs.observe(previewModal, { attributes: true, attributeFilter: ["hidden"] });
+        const safetyTimer = setTimeout(() => {
+          if (!sawOpen && !done) {
+            done = true;
+            obs.disconnect();
+          }
+        }, 5000);
       }
       if (printBtn) printBtn.click();
     };
 
     modal.hidden = false;
+    if (typeof window.erpTrapFocus === "function") {
+      if (typeof psTrapCleanup === "function") psTrapCleanup();
+      psTrapCleanup = window.erpTrapFocus(modal.querySelector(".erp-post-save-panel"), triggerEl);
+    }
     setTimeout(() => (hasPrint ? btnPrintContinue : btnContinue).focus(), 20);
   }
 
@@ -1049,7 +1536,10 @@
         pendingSaveAt = 0;
         return;
       }
-      if (saveBtn.disabled && !section.hidden) {
+      const isActive = typeof window.erpGetActivePanel === "function"
+        ? window.erpGetActivePanel() === section
+        : !section.hidden;
+      if (saveBtn.disabled && !section.hidden && isActive) {
         pendingSaveAt = 0;
         setTimeout(() => openPostSaveModal(section), 120);
       }
@@ -1066,40 +1556,24 @@
       try {
         const urlStr = typeof input === "string" ? input : (input && input.url) || "";
         const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
-        if (method === "POST" && /\/api\/[a-z0-9-]+\/save(?:\?|$)/i.test(urlStr) && resp.ok) {
+        const savePathMatch = urlStr.match(/(\/api\/[a-z0-9-]+\/save)(?:\?|$)/i);
+        if (method === "POST" && savePathMatch && resp.ok) {
+          const savePath = savePathMatch[1].toLowerCase();
           const cloned = resp.clone();
           cloned.json().then((json) => {
             if (json && (json.error || json.ok === false || json.confirm || json.needsConfirm)) return;
-            const active = Object.keys(NEXT_FLOW_MAP)
-              .map((id) => document.getElementById(id))
-              .find((sec) => sec && !sec.hidden);
+            const mappedId = URL_TO_SECTION_MAP[savePath];
+            let active = mappedId ? document.getElementById(mappedId) : null;
+            if (!active || active.hidden) {
+              const front = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
+              active = (front && NEXT_FLOW_MAP[front.id] && !front.hidden)
+                ? front
+                : Object.keys(NEXT_FLOW_MAP).map((id) => document.getElementById(id)).find((sec) => sec && !sec.hidden);
+            }
             if (!active) return;
 
-            const dlg = document.getElementById("dialog-modal");
-            const trigger = () => openPostSaveModal(active);
-            if (dlg && !dlg.hidden) {
-              const dlgObs = new MutationObserver(() => {
-                if (dlg.hidden) {
-                  dlgObs.disconnect();
-                  setTimeout(trigger, 60);
-                }
-              });
-              dlgObs.observe(dlg, { attributes: true, attributeFilter: ["hidden"] });
-            } else {
-              setTimeout(() => {
-                if (dlg && !dlg.hidden) {
-                  const dlgObs = new MutationObserver(() => {
-                    if (dlg.hidden) {
-                      dlgObs.disconnect();
-                      setTimeout(trigger, 60);
-                    }
-                  });
-                  dlgObs.observe(dlg, { attributes: true, attributeFilter: ["hidden"] });
-                } else {
-                  trigger();
-                }
-              }, 160);
-            }
+            window._erpSuppressSaveAlert = true;
+            setTimeout(() => openPostSaveModal(active), 120);
           }).catch(() => {});
         }
       } catch {}
@@ -1125,10 +1599,16 @@
       }
     });
 
-    document.addEventListener("erp:form-opened", () => {
-      const active = Object.keys(FIRST_SELECTION_MAP)
-        .map((id) => document.getElementById(id))
-        .find((sec) => sec && !sec.hidden);
+    document.addEventListener("erp:form-opened", (e) => {
+      const formName = e.detail?.form || "";
+      const mappedId = FORM_TO_SECTION_MAP[formName];
+      let active = mappedId ? document.getElementById(mappedId) : null;
+      if (!active || active.hidden) {
+        const front = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
+        active = (front && FIRST_SELECTION_MAP[front.id] && !front.hidden)
+          ? front
+          : Object.keys(FIRST_SELECTION_MAP).map((id) => document.getElementById(id)).find((sec) => sec && !sec.hidden);
+      }
       if (active) startFormFresh(active);
     });
   }

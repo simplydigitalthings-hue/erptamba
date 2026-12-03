@@ -545,8 +545,13 @@
         label = "Draft / Edit";
         tone = "edit";
       }
-      statusPill.textContent = label;
-      statusPill.className = `erp-doc-status-pill tone-${tone}`;
+      if (statusPill.textContent !== label) {
+        statusPill.textContent = label;
+      }
+      const nextCls = `erp-doc-status-pill tone-${tone}`;
+      if (statusPill.className !== nextCls) {
+        statusPill.className = nextCls;
+      }
     }
 
     const errorBar = document.createElement("div");
@@ -951,16 +956,19 @@
     section.addEventListener("change", () => { clearWizError(); syncStatusPill(); });
 
     let bridgeTimer = null;
-    const scheduleBridgeSync = () => {
-      syncStatusPill();
-      if (bridgeTimer || isAllStepsMode() || activeStepIdx !== 0) return;
+    const scheduleBridgeSync = (records) => {
+      if (Array.isArray(records) && records.every((r) => r.target && r.target.closest && r.target.closest(".erp-wizard-bar, .erp-wiz-error, .erp-items-bridge"))) {
+        return;
+      }
+      if (bridgeTimer) return;
       bridgeTimer = setTimeout(() => {
         bridgeTimer = null;
+        syncStatusPill();
         if (!isAllStepsMode() && activeStepIdx === 0) updateItemsBridge();
       }, 60);
     };
-    section.addEventListener("change", scheduleBridgeSync);
-    new MutationObserver(scheduleBridgeSync).observe(section, { subtree: true, childList: true });
+    section.addEventListener("change", () => scheduleBridgeSync());
+    new MutationObserver((records) => scheduleBridgeSync(records)).observe(section, { subtree: true, childList: true });
 
     browseBtn.addEventListener("click", () => openRegisterFor(spec, sectionId));
     f5Btn.addEventListener("click", () => {

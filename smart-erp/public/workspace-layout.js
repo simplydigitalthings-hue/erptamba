@@ -142,14 +142,18 @@
     function schedule() {
       if (pending) return;
       pending = true;
-      queueMicrotask(() => { pending = false; discover(); resize(); });
+      requestAnimationFrame(() => { pending = false; discover(); resize(); });
     }
     discover();
     new ResizeObserver(resize).observe(stage);
     new MutationObserver(records => {
       if (records.some(record => record.type === "childList" &&
-          Array.from(record.addedNodes).some(node => node.nodeType === 1))) schedule();
-    }).observe(document.body, { subtree: true, childList: true });
+          Array.from(record.addedNodes).some(node =>
+            node.nodeType === 1 &&
+            !node.closest?.("#erp-tab-strip, .topbar, .sidebar, .erp-toast-container") &&
+            (node.matches?.("section[id], table") || node.querySelector?.("section[id], table"))
+          ))) schedule();
+    }).observe(stage, { subtree: true, childList: true });
     window.addEventListener("resize", resize);
     const scrimEl = document.getElementById("sidebar-scrim");
     if (scrimEl) {

@@ -88,12 +88,22 @@
       });
   }
 
-  function run() {
+  let scheduled = false;
+  function runNow() {
     document.querySelectorAll("label").forEach((label) => {
       if (label.closest("#login-window, #license-modal, #closed")) return;
       normalizeLabel(label);
     });
     normalizeLegends();
+  }
+
+  function run() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      runNow();
+    });
   }
 
   document.addEventListener("erp:panels-changed", run);

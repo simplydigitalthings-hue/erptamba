@@ -113,6 +113,9 @@ async function deleteDrawingIfUnreferenced(pool, { factoryId, drawingId }) {
        )
        AND NOT EXISTS (
          SELECT 1 FROM prodn_traveler t WHERE t.factory_id = $1 AND t.drawing_file_id = $2
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM item_attachments ia WHERE ia.factory_id = $1 AND ia.drawing_file_id = $2
        )`,
     [fid, did]
   );

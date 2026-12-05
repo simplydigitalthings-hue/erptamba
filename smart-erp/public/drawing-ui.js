@@ -223,10 +223,284 @@
     }
   }
 
+  async function listItemAttachments(itemId) {
+    const res = await fetch(`/api/item-attachments?itemId=${encodeURIComponent(String(itemId))}`);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      throw new Error(json.message || json.error || 'Failed to load item attachments.');
+    }
+    return Array.isArray(json.attachments) ? json.attachments : [];
+  }
+
+  async function uploadItemAttachment(file, { itemId, docType = 'Drawing' }) {
+    if (!file) throw new Error('Choose a file first.');
+    const lower = String(file.name || '').toLowerCase();
+    if (!ALLOWED_EXTS.some((ext) => lower.endsWith(ext))) {
+      throw new Error('Only PDF, PNG, JPG, and WEBP files are supported.');
+    }
+    if (file.size > MAX_DRAWING_BYTES) {
+      throw new Error('File exceeds the 5.5 MB upload limit.');
+    }
+    const base64 = await readFileAsBase64(file);
+    const res = await fetch('/api/item-attachments/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itemId: Number(itemId) || 0,
+        docType: String(docType || 'Drawing'),
+        fileName: file.name,
+        data: base64
+      })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      throw new Error(json.message || json.error || 'Failed to upload item file.');
+    }
+    return json.attachment;
+  }
+
+  async function deleteItemAttachment(attachmentId) {
+    const res = await fetch('/api/item-attachments/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ attachmentId: Number(attachmentId) || 0 })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      throw new Error(json.message || json.error || 'Failed to delete attachment.');
+    }
+    return true;
+  }
+
+  function formatShortDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function ensureItemAttachmentsModal() {
+    let modal = document.getElementById('item-attachments-modal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'item-attachments-modal';
+    modal.className = 'erp-item-att-overlay';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'item-att-title');
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="erp-item-att-panel">
+        <div class="erp-item-att-head">
+          <div>
+            <h3 id="item-att-title" class="erp-item-att-title">Item Files &amp; Drawings</h3>
+            <div id="item-att-subtitle" class="erp-item-att-sub"></div>
+          </div>
+          <button type="button" id="item-att-close" class="erp-item-att-close" aria-label="Close">Close</button>
+        </div>
+        <div class="erp-item-att-upload-bar">
+          <div class="erp-item-att-upload-fields">
+            <label class="erp-item-att-field">
+              <span>File Type</span>
+              <select id="item-att-doc-type">
+                <option value="Drawing">Drawing</option>
+                <option value="Inspection Spec">Inspection Spec</option>
+                <option value="Photo">Photo</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <label class="erp-item-att-field erp-item-att-file-field">
+              <span>Select File (PDF, PNG, JPG, WEBP — max 5.5 MB)</span>
+              <input type="file" id="item-att-file-input" accept=".pdf,.png,.jpg,.jpeg,.webp">
+            </label>
+          </div>
+          <button type="button" id="item-att-upload-btn" class="erp-item-att-btn-primary">Upload File</button>
+        </div>
+        <div id="item-att-msg" class="erp-item-att-msg" role="status" hidden></div>
+        <div id="item-att-list" class="erp-item-att-list"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  let attTrapCleanup = null;
+
+  async function openItemAttachmentsModal({ itemId, itemCode = '', itemName = '' } = {}) {
+    const id = Number(itemId) || 0;
+    if (!id) return;
+
+    const triggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const modal = ensureItemAttachmentsModal();
+    const subtitleEl = modal.querySelector('#item-att-subtitle');
+    const docTypeEl = modal.querySelector('#item-att-doc-type');
+    const fileInput = modal.querySelector('#item-att-file-input');
+    const uploadBtn = modal.querySelector('#item-att-upload-btn');
+    const closeBtn = modal.querySelector('#item-att-close');
+    const msgEl = modal.querySelector('#item-att-msg');
+    const listEl = modal.querySelector('#item-att-list');
+
+    const labelParts = [String(itemCode || '').trim(), String(itemName || '').trim()].filter(Boolean);
+    subtitleEl.textContent = labelParts.length ? labelParts.join(' — ') : `Item #${id}`;
+    fileInput.value = '';
+    msgEl.hidden = true;
+    msgEl.textContent = '';
+
+    function showMsg(text, isError) {
+      msgEl.textContent = text;
+      msgEl.className = `erp-item-att-msg ${isError ? 'is-error' : 'is-success'}`;
+      msgEl.hidden = false;
+    }
+
+    function closeModal() {
+      modal.hidden = true;
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (typeof attTrapCleanup === 'function') {
+        attTrapCleanup();
+        attTrapCleanup = null;
+      }
+      if (triggerEl && triggerEl.isConnected) {
+        try { triggerEl.focus(); } catch {}
+      }
+    }
+
+    function onKeyDown(e) {
+      if (e.key === 'Escape' && !modal.hidden) {
+        const viewer = document.getElementById('tamba-drg-viewer-modal');
+        if (viewer && viewer.style.display === 'flex') return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeModal();
+      }
+    }
+
+    closeBtn.onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
+
+    async function refreshList() {
+      listEl.innerHTML = '<div class="erp-item-att-empty">Loading attached files...</div>';
+      try {
+        const rows = await listItemAttachments(id);
+        if (!rows.length) {
+          listEl.innerHTML = '<div class="erp-item-att-empty">No files attached to this item yet. Upload a PDF drawing, inspection spec, or photo above.</div>';
+          return;
+        }
+        listEl.innerHTML = rows.map((row) => {
+          const isPdf = String(row.mime_type || '').toLowerCase() === 'application/pdf';
+          const fileUrl = `/api/drawings/file?id=${encodeURIComponent(String(row.drawing_file_id))}`;
+          const metaParts = [
+            formatBytes(row.file_size),
+            row.uploaded_by ? `By ${row.uploaded_by}` : '',
+            formatShortDate(row.created_at)
+          ].filter(Boolean).join(' • ');
+          return `
+            <div class="erp-item-att-row" data-att-id="${row.attachment_id}">
+              <div class="erp-item-att-info">
+                <div class="erp-item-att-name-row">
+                  <span class="erp-item-att-badge">${escapeHtml(row.doc_type || 'Drawing')}</span>
+                  <span class="erp-item-att-fmt">${isPdf ? 'PDF' : 'IMG'}</span>
+                  <strong class="erp-item-att-name">${escapeHtml(row.file_name)}</strong>
+                </div>
+                <div class="erp-item-att-meta">${escapeHtml(metaParts)}</div>
+              </div>
+              <div class="erp-item-att-actions">
+                <button type="button" class="erp-item-att-btn" data-act="preview" data-drg-id="${row.drawing_file_id}" data-file-name="${escapeHtml(row.file_name)}" data-mime="${escapeHtml(row.mime_type || '')}">Preview</button>
+                <a class="erp-item-att-btn" href="${fileUrl}" download="${escapeHtml(row.file_name)}">Download</a>
+                <button type="button" class="erp-item-att-btn erp-item-att-btn-danger" data-act="delete" data-att-id="${row.attachment_id}" data-file-name="${escapeHtml(row.file_name)}">Delete</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('button[data-act="preview"]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openDrawingViewerModal({
+              drawingId: Number(btn.dataset.drgId),
+              fileName: btn.dataset.fileName || 'Attachment',
+              mimeType: btn.dataset.mime || ''
+            });
+          });
+        });
+
+        listEl.querySelectorAll('button[data-act="delete"]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const name = btn.dataset.fileName || 'this file';
+            const confirmed = typeof window.erpConfirm === 'function'
+              ? await window.erpConfirm({
+                  title: 'Delete Attachment',
+                  message: `Remove "${name}" from this item?`,
+                  confirmLabel: 'Delete',
+                  cancelLabel: 'Cancel',
+                  danger: true
+                })
+              : window.confirm(`Remove "${name}" from this item?`);
+            if (!confirmed) return;
+            btn.disabled = true;
+            try {
+              await deleteItemAttachment(Number(btn.dataset.attId));
+              showMsg(`Removed "${name}".`, false);
+              await refreshList();
+            } catch (err) {
+              showMsg(err.message || 'Could not delete attachment.', true);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        listEl.innerHTML = `<div class="erp-item-att-empty">${escapeHtml(err.message || 'Failed to load attachments.')}</div>`;
+      }
+    }
+
+    uploadBtn.onclick = async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        showMsg('Please select a PDF, PNG, JPG, or WEBP file first.', true);
+        fileInput.focus();
+        return;
+      }
+      const origText = uploadBtn.textContent;
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = 'Uploading...';
+      msgEl.hidden = true;
+      try {
+        const saved = await uploadItemAttachment(file, {
+          itemId: id,
+          docType: docTypeEl.value || 'Drawing'
+        });
+        fileInput.value = '';
+        showMsg(`Uploaded "${saved.file_name}".`, false);
+        await refreshList();
+      } catch (err) {
+        showMsg(err.message || 'Upload failed.', true);
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = origText;
+      }
+    };
+
+    modal.hidden = false;
+    document.addEventListener('keydown', onKeyDown, true);
+    if (typeof window.erpTrapFocus === 'function') {
+      if (typeof attTrapCleanup === 'function') attTrapCleanup();
+      attTrapCleanup = window.erpTrapFocus(modal.querySelector('.erp-item-att-panel'), triggerEl);
+    }
+    await refreshList();
+    fileInput.focus();
+  }
+
+  window.openItemAttachmentsModal = openItemAttachmentsModal;
+
   window.TambaDrawings = {
     uploadDrawingFile,
     detachDrawingFile,
     openDrawingViewerModal,
+    openItemAttachmentsModal,
+    listItemAttachments,
+    uploadItemAttachment,
+    deleteItemAttachment,
     formatBytes,
     renderDrawingWidgetHtml,
     wireDrawingWidget

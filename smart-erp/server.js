@@ -7757,6 +7757,125 @@ async function handleDrawingDetach(req, res) {
   }
 }
 
+const ALLOWED_ITEM_DOC_TYPES = new Set(["Drawing", "Inspection Spec", "Photo", "Other"]);
+
+async function handleItemAttachmentsList(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+
+  const itemId = parseNonNegIntParam(url.searchParams.get("itemId"));
+  if (!itemId) return sendJson(res, 400, { ok: false, message: "Valid itemId is required." });
+
+  try {
+    const result = await pool.query(
+      `SELECT ia.attachment_id, ia.item_id, ia.drawing_file_id, COALESCE(ia.doc_type, 'Drawing') AS doc_type,
+              ia.uploaded_by, ia.created_at,
+              d.file_name, d.mime_type, d.file_size
+       FROM item_attachments ia
+       JOIN engineering_drawings d ON d.drawing_id = ia.drawing_file_id AND d.factory_id = ia.factory_id
+       WHERE ia.factory_id = $1 AND ia.year_label = $2 AND ia.item_id = $3
+       ORDER BY ia.created_at DESC, ia.attachment_id DESC`,
+      [session.factory_id, session.year_label, itemId]
+    );
+    return sendJson(res, 200, { ok: true, attachments: result.rows });
+  } catch (err) {
+    console.error("Item attachments list error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message || "Failed to load attachments." });
+  }
+}
+
+async function handleItemAttachmentUpload(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+
+  try {
+    const body = await readLargeBody(req);
+    const itemId = parseNonNegIntParam(body.itemId);
+    if (!itemId) {
+      return sendJson(res, 400, { ok: false, message: "Please save or select a valid item before uploading." });
+    }
+
+    const itemCheck = await pool.query(
+      "SELECT item_id FROM item WHERE factory_id = $1 AND year_label = $2 AND item_id = $3 LIMIT 1",
+      [session.factory_id, session.year_label, itemId]
+    );
+    if (itemCheck.rowCount === 0) {
+      return sendJson(res, 404, { ok: false, message: "Item not found in active financial year." });
+    }
+
+    const fileName = String(body.fileName || body.name || "").trim();
+    const rawBase64 = String(body.data || "").replace(/^data:[^;]+;base64,/i, "");
+    const buffer = Buffer.from(rawBase64, "base64");
+    if (!fileName || !buffer.length) {
+      return sendJson(res, 400, { ok: false, message: "Please select a valid file (PDF, PNG, JPG, or WEBP)." });
+    }
+
+    const rawDocType = String(body.docType || "Drawing").trim();
+    const docType = ALLOWED_ITEM_DOC_TYPES.has(rawDocType) ? rawDocType : "Drawing";
+
+    const drawing = await saveDrawing(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      fileName,
+      buffer,
+      uploadedBy: session.username || ""
+    });
+
+    const ins = await pool.query(
+      `INSERT INTO item_attachments (factory_id, year_label, item_id, drawing_file_id, doc_type, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING attachment_id, item_id, drawing_file_id, doc_type, uploaded_by, created_at`,
+      [session.factory_id, session.year_label, itemId, drawing.drawing_id, docType, session.username || ""]
+    );
+
+    const row = ins.rows[0];
+    return sendJson(res, 200, {
+      ok: true,
+      attachment: {
+        ...row,
+        file_name: drawing.file_name,
+        mime_type: drawing.mime_type,
+        file_size: drawing.file_size
+      }
+    });
+  } catch (err) {
+    console.error("Item attachment upload error:", err);
+    return sendJson(res, 400, { ok: false, message: err.message || "Failed to upload item file." });
+  }
+}
+
+async function handleItemAttachmentDelete(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+
+  try {
+    const body = await readBody(req);
+    const attachmentId = parseNonNegIntParam(body.attachmentId);
+    if (!attachmentId) {
+      return sendJson(res, 400, { ok: false, message: "Valid attachmentId is required." });
+    }
+
+    const del = await pool.query(
+      `DELETE FROM item_attachments
+       WHERE factory_id = $1 AND year_label = $2 AND attachment_id = $3
+       RETURNING drawing_file_id`,
+      [session.factory_id, session.year_label, attachmentId]
+    );
+    if (del.rowCount === 0) {
+      return sendJson(res, 404, { ok: false, message: "Attachment not found." });
+    }
+
+    const drawingId = del.rows[0].drawing_file_id;
+    if (drawingId) {
+      await deleteDrawingIfUnreferenced(pool, { factoryId: session.factory_id, drawingId });
+    }
+    return sendJson(res, 200, { ok: true });
+  } catch (err) {
+    console.error("Item attachment delete error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message || "Failed to delete attachment." });
+  }
+}
+
 async function openReturnLines(session, refNo) {
   const params = [session.factory_id, session.year_label];
   let sql = `SELECT h.dc_no, s.dc_id, s.item_id, i.item_code, s.bal_qty
@@ -31599,6 +31718,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/drawings/upload") return await handleDrawingUpload(req, res);
     if (req.method === "GET" && url.pathname === "/api/drawings/file") return await handleDrawingFile(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/drawings/detach") return await handleDrawingDetach(req, res);
+    if (req.method === "GET" && url.pathname === "/api/item-attachments") return await handleItemAttachmentsList(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/item-attachments/upload") return await handleItemAttachmentUpload(req, res);
+    if (req.method === "POST" && url.pathname === "/api/item-attachments/delete") return await handleItemAttachmentDelete(req, res);
     if (req.method === "GET" && url.pathname === "/api/scn") return await handleScnGet(req, res);
     if (req.method === "POST" && url.pathname === "/api/scn/save") return await handleScnSave(req, res);
     if (req.method === "POST" && url.pathname === "/api/scn/delete") return await handleScnDelete(req, res);

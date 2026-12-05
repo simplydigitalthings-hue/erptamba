@@ -209,7 +209,20 @@
     await loadBom(data.id);
   });
   uploadButton.addEventListener("click", () => {
-    status.textContent = "Form: frmUpload. This screen is not built yet.";
+    const chosen = selectedAssembly();
+    if (!chosen || !chosen.id) {
+      showInfo("Please select an assembly item first before uploading files.");
+      return;
+    }
+    if (typeof window.openItemAttachmentsModal === "function") {
+      window.openItemAttachmentsModal({
+        itemId: chosen.id,
+        itemCode: chosen.code || "",
+        itemName: chosen.name || ""
+      });
+    } else {
+      showInfo("File attachment viewer is unavailable. Please refresh the page.");
+    }
   });
   closeButton.addEventListener("click", closeBom);
   document.addEventListener("keyup", (event) => {

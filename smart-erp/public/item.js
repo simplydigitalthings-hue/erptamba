@@ -522,7 +522,21 @@
     showPlace(prevIdx);
   });
   document.querySelector("#item-upload").addEventListener("click", () => {
-    status.textContent = "Form: frmUpload. This screen is not built yet.";
+    const rows = inCategory();
+    const current = (mode !== "new" && place >= 0 && place < rows.length) ? rows[place] : null;
+    if (!current || !current.id) {
+      showInfo("Please save or select an item first before uploading files.");
+      return;
+    }
+    if (typeof window.openItemAttachmentsModal === "function") {
+      window.openItemAttachmentsModal({
+        itemId: current.id,
+        itemCode: current.code || codeBox.value || "",
+        itemName: current.name || nameBox.value || ""
+      });
+    } else {
+      showInfo("File attachment viewer is unavailable. Please refresh the page.");
+    }
   });
   // --- More Details (Component Master: frmCompMaster) ---
   const moreModal = document.querySelector("#item-more-modal");

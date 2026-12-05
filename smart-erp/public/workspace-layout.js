@@ -44,8 +44,8 @@
         }
         if (style.display !== "grid" || style.gridTemplateColumns === "none") continue;
         if (el.matches("label:has(> input[type='checkbox']), label:has(> input[type='radio'])")) continue;
-        if (el.matches("#att-holiday-list, .no-layout-override, .att-top-frames, .att-top-frames *, .no-layout-override *")) continue;
-        if (el.closest(".no-layout-override, #att-holiday-list, .att-top-frames")) continue;
+        if (el.matches("#att-holiday-list, .no-layout-override, .att-top-frames, .att-top-frames *, .sal-layout-grid, .sal-layout-grid *, .loan-layout-grid, .loan-layout-grid *, .no-layout-override *")) continue;
+        if (el.closest(".no-layout-override, #att-holiday-list, .att-top-frames, .sal-layout-grid, .loan-layout-grid")) continue;
         const fieldRow = el.tagName === "LABEL" ||
           /(?:^|[-\s])(line|row|field|split|name)(?:$|[-\s])/.test(el.className);
         if (/(actions|cmds|move|end)/.test(el.className)) continue;

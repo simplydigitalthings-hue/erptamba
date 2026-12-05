@@ -5146,18 +5146,9 @@ button.guide-action-btn:focus-visible,
 #staff-loan.invmfg-window {
   display: none;
   flex-direction: column;
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 95vw;
-  max-height: 92vh;
-  box-shadow: var(--shadow-overlay);
-  border-radius: var(--radius-md);
-  overflow: hidden;
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-color, #cbd5e1);
-  z-index: 105;
+  border-radius: var(--radius-md);
 }
 
 #attendance:not([hidden]),
@@ -5199,8 +5190,43 @@ button.guide-action-btn:focus-visible,
   flex-direction: column;
   gap: 12px;
   padding: 14px 18px;
+  overflow: visible;
+  max-height: none;
+}
+
+.att-month-list-wrap {
+  max-height: 150px;
   overflow-y: auto;
-  max-height: calc(92vh - 55px);
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 6px;
+  background: var(--bg-surface, #ffffff);
+}
+
+.att-month-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.att-month-list li {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.att-month-list li:hover {
+  background: var(--bg-hover, #f1f5f9);
+}
+
+.att-month-list li.active,
+.att-month-list li.selected {
+  background: var(--primary, #1c625a);
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .att-top-frames {
@@ -5435,8 +5461,8 @@ button.guide-action-btn:focus-visible,
   flex-direction: column;
   gap: 12px;
   padding: 14px 18px;
-  overflow-y: auto;
-  max-height: calc(92vh - 55px);
+  overflow: visible;
+  max-height: none;
 }
 
 .sal-toolbar {
@@ -5803,8 +5829,13 @@ button.guide-action-btn:focus-visible,
   flex-direction: column;
   gap: 12px;
   padding: 14px 18px;
-  overflow-y: auto;
-  max-height: calc(92vh - 55px);
+  overflow: visible;
+  max-height: none;
+}
+
+.loan-layout-grid > *,
+.sal-layout-grid > * {
+  min-width: 0;
 }
 
 .loan-layout-grid {

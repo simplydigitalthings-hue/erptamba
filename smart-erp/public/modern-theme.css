@@ -686,7 +686,8 @@ section:not(#login-window):not(#main-window):not(#status):not(.status-modal-card
   border: 1px solid var(--border-color) !important;
   border-radius: var(--radius-md) !important;
   box-shadow: none !important;
-  overflow: hidden !important;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 /* Floating modal card surfaces keep overlay shadow */

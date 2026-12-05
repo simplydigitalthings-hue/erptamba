@@ -138,9 +138,13 @@
     height: auto !important;
     min-height: 44px;
     margin: auto 0 0 !important;
-    padding: 8px 0 !important;
+    padding: 8px 0 4px !important;
     gap: 8px !important;
     background: var(--bg-surface) !important;
+    border-top: 1px solid var(--border-color, #e2e8f0) !important;
+  }
+  .erp-workspace-window .name-list {
+    margin-bottom: 6px;
   }
   .erp-workspace-window :is(.issue-cmds, .issue-move, .issue-end) {
     display: flex !important;

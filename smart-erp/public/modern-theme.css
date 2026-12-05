@@ -41,62 +41,69 @@
     --z-print-studio: 20000;
     --z-toast: 30000;
 
-    /* Foundry Ledger Tokens (Light Default — Hex + OKLCH) */
-    --steel-canvas: #e9efeb;
-    --steel-canvas-oklch: oklch(0.946 0.008 160);
-    --steel-rail: #e2e9e5;
-    --steel-rail-oklch: oklch(0.925 0.009 160);
-    --ledger-paper: #f8faf7;
-    --ledger-paper-oklch: oklch(0.982 0.004 140);
-    --ledger-card: #fbfcfa;
-    --ledger-card-oklch: oklch(0.990 0.003 140);
-    --ledger-strip: #edf2ee;
-    --ledger-strip-oklch: oklch(0.955 0.007 155);
-    --ledger-inset: #fcfdfb;
-    --ledger-inset-oklch: oklch(0.993 0.002 140);
-    --ledger-muted: #e9eeea;
-    --ledger-muted-oklch: oklch(0.944 0.007 155);
-    --ledger-overlay: #fbfcfa;
-    --ledger-overlay-oklch: oklch(0.990 0.003 140);
+    /* Theme 05: Carbon & Cobalt Tokens (Light Default) */
+    --carbon-chrome: #141416;
+    --carbon-chrome-ink: #fafafa;
+    --carbon-chrome-btn: #27272a;
+    --carbon-chrome-btn-hover: #323238;
+    --carbon-chrome-border: #3f3f46;
+    --carbon-chrome-accent: #93c5fd;
 
-    --ink-primary: #192625;
-    --ink-primary-oklch: oklch(0.255 0.018 178);
-    --ink-secondary: #465853;
-    --ink-secondary-oklch: oklch(0.440 0.018 172);
-    --ink-tertiary: #5b6d68;
-    --ink-tertiary-oklch: oklch(0.520 0.016 172);
-    --ink-muted: #74847f;
-    --ink-muted-oklch: oklch(0.595 0.014 172);
+    --steel-canvas: #e4e4e7;
+    --steel-canvas-oklch: oklch(0.920 0.004 260);
+    --steel-rail: #e4e4e7;
+    --steel-rail-oklch: oklch(0.920 0.004 260);
+    --ledger-paper: #f4f4f5;
+    --ledger-paper-oklch: oklch(0.967 0.002 260);
+    --ledger-card: #ffffff;
+    --ledger-card-oklch: oklch(1.000 0.000 0);
+    --ledger-strip: #e4e4e7;
+    --ledger-strip-oklch: oklch(0.920 0.004 260);
+    --ledger-inset: #ffffff;
+    --ledger-inset-oklch: oklch(1.000 0.000 0);
+    --ledger-muted: #e4e4e7;
+    --ledger-muted-oklch: oklch(0.920 0.004 260);
+    --ledger-overlay: #ffffff;
+    --ledger-overlay-oklch: oklch(1.000 0.000 0);
+
+    --ink-primary: #18181b;
+    --ink-primary-oklch: oklch(0.210 0.006 260);
+    --ink-secondary: #3f3f46;
+    --ink-secondary-oklch: oklch(0.370 0.010 260);
+    --ink-tertiary: #52525b;
+    --ink-tertiary-oklch: oklch(0.440 0.010 260);
+    --ink-muted: #71717a;
+    --ink-muted-oklch: oklch(0.552 0.010 260);
     --ink-disabled: var(--ink-muted);
 
-    --hairline-subtle: rgba(25, 38, 37, 0.07);
-    --hairline-default: rgba(25, 38, 37, 0.14);
-    --hairline-strong: rgba(25, 38, 37, 0.25);
-    --hairline-focus: #1c625a;
+    --hairline-subtle: rgba(24, 24, 27, 0.08);
+    --hairline-default: #d4d4d8;
+    --hairline-strong: #a1a1aa;
+    --hairline-focus: #2563eb;
 
-    --foundry-teal: #1c625a;
-    --foundry-teal-oklch: oklch(0.455 0.082 178);
-    --foundry-teal-hover: #154c46;
-    --foundry-teal-tint: #e1eee8;
-    --foundry-teal-ink: #fbfcfa;
+    --foundry-teal: #2563eb;
+    --foundry-teal-oklch: oklch(0.546 0.215 262);
+    --foundry-teal-hover: #1d4ed8;
+    --foundry-teal-tint: #dbeafe;
+    --foundry-teal-ink: #ffffff;
 
-    --oxide-green: #205e45;
-    --oxide-green-bg: #e3f0e8;
-    --oxide-green-bd: #9ec5ad;
+    --oxide-green: #15803d;
+    --oxide-green-bg: #dcfce7;
+    --oxide-green-bd: #86efac;
 
-    --brass-accent: #7a4b16;
-    --brass-accent-bg: #f4ecdd;
-    --brass-accent-bd: #d6bd91;
+    --brass-accent: #c2410c;
+    --brass-accent-bg: #ffedd5;
+    --brass-accent-bd: #fdba74;
 
-    --oxide-crimson: #99352c;
-    --oxide-crimson-bg: #f6e8e5;
-    --oxide-crimson-bd: #d9aaa0;
+    --oxide-crimson: #b91c1c;
+    --oxide-crimson-bg: #fee2e2;
+    --oxide-crimson-bd: #fca5a5;
 
-    --cool-cobalt: #1e5a63;
-    --cool-cobalt-bg: #e1eff0;
-    --cool-cobalt-bd: #a3c5c8;
+    --cool-cobalt: #1e40af;
+    --cool-cobalt-bg: #dbeafe;
+    --cool-cobalt-bd: #93c5fd;
 
-    --focus-halo: rgba(28, 98, 90, 0.24);
+    --focus-halo: rgba(37, 99, 235, 0.24);
 
     /* Legacy Token Aliases Preserved */
     --bg-app: var(--steel-canvas);
@@ -105,17 +112,17 @@
     --bg-surface-raised: var(--ledger-strip);
     --bg-modal: var(--ledger-overlay);
     --bg-sidebar: var(--steel-rail);
-    --bg-sidebar-hover: #d7e2dc;
+    --bg-sidebar-hover: #d4d4d8;
     --bg-sidebar-active: var(--foundry-teal-tint);
     --bg-header: var(--ledger-strip);
     --bg-toolbar: var(--ledger-strip);
-    --bg-card: var(--ledger-paper);
+    --bg-card: var(--ledger-card);
     --bg-panel: var(--ledger-card);
     --bg-input: var(--ledger-inset);
     --bg-input-disabled: var(--ledger-muted);
-    --bg-stripe: #f2f6f3;
-    --bg-hover: #eaf2ed;
-    --bg-selected: #dceae3;
+    --bg-stripe: #f8fafc;
+    --bg-hover: #eff6ff;
+    --bg-selected: #dbeafe;
 
     --text-main: var(--ink-primary);
     --text-color: var(--ink-primary);
@@ -124,13 +131,13 @@
     --text-subtle: var(--ink-tertiary);
     --text-inverse: var(--foundry-teal-ink);
     --text-on-primary: var(--foundry-teal-ink);
-    --text-sidebar: #233632;
+    --text-sidebar: #18181b;
     --text-sidebar-muted: var(--ink-tertiary);
 
     --primary: var(--foundry-teal);
     --primary-hover: var(--foundry-teal-hover);
     --primary-subtle: var(--foundry-teal-tint);
-    --primary-border: #a8c5b8;
+    --primary-border: #93c5fd;
     --focus-ring: var(--focus-halo);
 
     --success: var(--oxide-green);
@@ -191,61 +198,68 @@
      Design Tokens: Dark Appearance (:root[data-theme="dark"])
      -------------------------------------------------------------------------- */
   :root[data-theme="dark"], [data-theme="dark"] {
-    --steel-canvas: #16211f;
-    --steel-canvas-oklch: oklch(0.235 0.015 172);
-    --steel-rail: #1b2725;
-    --steel-rail-oklch: oklch(0.262 0.016 172);
-    --ledger-paper: #202e2b;
-    --ledger-paper-oklch: oklch(0.292 0.016 172);
-    --ledger-card: #263733;
-    --ledger-card-oklch: oklch(0.326 0.017 172);
-    --ledger-strip: #283935;
-    --ledger-strip-oklch: oklch(0.335 0.017 172);
-    --ledger-inset: #182422;
-    --ledger-inset-oklch: oklch(0.245 0.015 172);
-    --ledger-muted: #2b3a36;
-    --ledger-muted-oklch: oklch(0.342 0.016 172);
-    --ledger-overlay: #2c3f3a;
-    --ledger-overlay-oklch: oklch(0.358 0.018 172);
+    --carbon-chrome: #0b0f0e;
+    --carbon-chrome-ink: #fafafa;
+    --carbon-chrome-btn: #27272a;
+    --carbon-chrome-btn-hover: #323238;
+    --carbon-chrome-border: #3f3f46;
+    --carbon-chrome-accent: #93c5fd;
 
-    --ink-primary: #edf3ee;
-    --ink-primary-oklch: oklch(0.958 0.008 155);
-    --ink-secondary: #bac9c1;
-    --ink-secondary-oklch: oklch(0.818 0.016 160);
-    --ink-tertiary: #99aba2;
-    --ink-tertiary-oklch: oklch(0.718 0.016 160);
-    --ink-muted: #7e9188;
-    --ink-muted-oklch: oklch(0.630 0.015 168);
+    --steel-canvas: #0b0f0e;
+    --steel-canvas-oklch: oklch(0.165 0.005 260);
+    --steel-rail: #141416;
+    --steel-rail-oklch: oklch(0.195 0.006 260);
+    --ledger-paper: #18181b;
+    --ledger-paper-oklch: oklch(0.210 0.006 260);
+    --ledger-card: #1e1e22;
+    --ledger-card-oklch: oklch(0.240 0.007 260);
+    --ledger-strip: #27272a;
+    --ledger-strip-oklch: oklch(0.275 0.008 260);
+    --ledger-inset: #141416;
+    --ledger-inset-oklch: oklch(0.195 0.006 260);
+    --ledger-muted: #27272a;
+    --ledger-muted-oklch: oklch(0.275 0.008 260);
+    --ledger-overlay: #27272a;
+    --ledger-overlay-oklch: oklch(0.275 0.008 260);
+
+    --ink-primary: #e4e4e7;
+    --ink-primary-oklch: oklch(0.920 0.004 260);
+    --ink-secondary: #d4d4d8;
+    --ink-secondary-oklch: oklch(0.870 0.005 260);
+    --ink-tertiary: #a1a1aa;
+    --ink-tertiary-oklch: oklch(0.705 0.010 260);
+    --ink-muted: #71717a;
+    --ink-muted-oklch: oklch(0.552 0.010 260);
     --ink-disabled: var(--ink-muted);
 
-    --hairline-subtle: rgba(237, 243, 238, 0.08);
-    --hairline-default: rgba(237, 243, 238, 0.14);
-    --hairline-strong: rgba(237, 243, 238, 0.24);
-    --hairline-focus: #8fc0aa;
+    --hairline-subtle: rgba(250, 250, 250, 0.08);
+    --hairline-default: #3f3f46;
+    --hairline-strong: #52525b;
+    --hairline-focus: #60a5fa;
 
-    --foundry-teal: #8fc0aa;
-    --foundry-teal-oklch: oklch(0.768 0.068 164);
-    --foundry-teal-hover: #a4d1bc;
-    --foundry-teal-tint: #2c473d;
-    --foundry-teal-ink: #13201d;
+    --foundry-teal: #3b82f6;
+    --foundry-teal-oklch: oklch(0.623 0.214 259);
+    --foundry-teal-hover: #60a5fa;
+    --foundry-teal-tint: #1e3a8a;
+    --foundry-teal-ink: #ffffff;
 
-    --oxide-green: #8bc5a0;
-    --oxide-green-bg: #294539;
-    --oxide-green-bd: #527b60;
+    --oxide-green: #4ade80;
+    --oxide-green-bg: #14532d;
+    --oxide-green-bd: #16a34a;
 
-    --brass-accent: #e2bd7a;
-    --brass-accent-bg: #4a3c27;
-    --brass-accent-bd: #806b43;
+    --brass-accent: #fbbf24;
+    --brass-accent-bg: #451a03;
+    --brass-accent-bd: #b45309;
 
-    --oxide-crimson: #e39a8d;
-    --oxide-crimson-bg: #4b302e;
-    --oxide-crimson-bd: #875852;
+    --oxide-crimson: #f87171;
+    --oxide-crimson-bg: #450a0a;
+    --oxide-crimson-bd: #b91c1c;
 
-    --cool-cobalt: #91c6ca;
-    --cool-cobalt-bg: #294448;
-    --cool-cobalt-bd: #527b7e;
+    --cool-cobalt: #93c5fd;
+    --cool-cobalt-bg: #1e3a8a;
+    --cool-cobalt-bd: #3b82f6;
 
-    --focus-halo: rgba(143, 192, 170, 0.30);
+    --focus-halo: rgba(96, 165, 250, 0.30);
 
     --bg-app: var(--steel-canvas);
     --bg-surface: var(--ledger-paper);
@@ -253,17 +267,17 @@
     --bg-surface-raised: var(--ledger-strip);
     --bg-modal: var(--ledger-overlay);
     --bg-sidebar: var(--steel-rail);
-    --bg-sidebar-hover: #2b3d38;
+    --bg-sidebar-hover: #27272a;
     --bg-sidebar-active: var(--foundry-teal-tint);
     --bg-header: var(--ledger-strip);
     --bg-toolbar: var(--ledger-strip);
-    --bg-card: var(--ledger-paper);
+    --bg-card: var(--ledger-card);
     --bg-panel: var(--ledger-card);
     --bg-input: var(--ledger-inset);
     --bg-input-disabled: var(--ledger-muted);
-    --bg-stripe: #24312e;
-    --bg-hover: #2b4039;
-    --bg-selected: #314b41;
+    --bg-stripe: #1f1f23;
+    --bg-hover: #27272a;
+    --bg-selected: #1e3a8a;
 
     --text-main: var(--ink-primary);
     --text-color: var(--ink-primary);
@@ -272,7 +286,7 @@
     --text-subtle: var(--ink-tertiary);
     --text-inverse: var(--foundry-teal-ink);
     --text-on-primary: var(--foundry-teal-ink);
-    --text-sidebar: #e6eee8;
+    --text-sidebar: #e4e4e7;
     --text-sidebar-muted: var(--ink-tertiary);
 
     --primary: var(--foundry-teal);
@@ -8201,5 +8215,106 @@ details.erp-optional-group[open] > summary {
 
 #grn input[type="date"] {
   min-width: 132px;
+}
+
+/* ============================================================
+   Theme 05: Carbon & Cobalt — Signature Dark Carbon Header Chrome
+   ============================================================ */
+.banner,
+.topbar {
+  background: var(--carbon-chrome, #141416) !important;
+  color: var(--carbon-chrome-ink, #fafafa) !important;
+  border-bottom: 1px solid var(--carbon-chrome-border, #3f3f46) !important;
+}
+.banner .brand-title,
+.banner .topbar-brand-name,
+.banner .topbar-user-name,
+.banner button,
+.banner #btn-cmd-palette,
+.topbar .brand-title,
+.topbar .topbar-brand-name,
+.topbar .topbar-user-name,
+.topbar button,
+.topbar #btn-cmd-palette {
+  color: var(--carbon-chrome-ink, #fafafa) !important;
+}
+.banner #btn-cmd-palette,
+.banner .topbar-fy-pill,
+.banner #theme-toggle-btn,
+.banner #btn-live-dashboard,
+.banner #topbar-user-pill,
+.topbar #btn-cmd-palette,
+.topbar .topbar-fy-pill,
+.topbar #theme-toggle-btn,
+.topbar #btn-live-dashboard,
+.topbar #topbar-user-pill {
+  background: var(--carbon-chrome-btn, #27272a) !important;
+  border-color: var(--carbon-chrome-border, #3f3f46) !important;
+  color: var(--carbon-chrome-ink, #fafafa) !important;
+}
+.banner #btn-cmd-palette:hover,
+.banner #theme-toggle-btn:hover,
+.banner #btn-live-dashboard:hover,
+.banner #topbar-user-pill:hover,
+.topbar #btn-cmd-palette:hover,
+.topbar #theme-toggle-btn:hover,
+.topbar #btn-live-dashboard:hover,
+.topbar #topbar-user-pill:hover {
+  background: var(--carbon-chrome-btn-hover, #323238) !important;
+}
+.banner .cmd-kbd,
+.topbar .cmd-kbd {
+  background: #18181b !important;
+  color: var(--carbon-chrome-accent, #93c5fd) !important;
+  border-color: var(--carbon-chrome-border, #3f3f46) !important;
+}
+
+/* Dark Carbon window titlebars across ERP screens */
+:is(#main-window, body) section.erp-workspace-window > h1,
+:is(#main-window, body) section.erp-workspace-window .invmfg-titlebar,
+:is(#main-window, body) section.erp-workspace-window .grn-titlebar,
+:is(#main-window, body) section.erp-workspace-window .po-title,
+:is(#main-window, body) section.erp-workspace-window .enq-title,
+:is(#main-window, body) section.erp-workspace-window .quote-titlebar,
+:is(#main-window, body) section.erp-workspace-window .dc-titlebar,
+:is(#main-window, body) section.erp-workspace-window .mfgpo-titlebar {
+  background: var(--carbon-chrome, #141416) !important;
+  color: var(--carbon-chrome-ink, #fafafa) !important;
+  border-bottom: 1px solid var(--carbon-chrome-border, #3f3f46) !important;
+  border-radius: 6px 6px 0 0 !important;
+  padding: 10px 14px !important;
+}
+:is(#main-window, body) section.erp-workspace-window > h1 *,
+:is(#main-window, body) section.erp-workspace-window .invmfg-titlebar *,
+:is(#main-window, body) section.erp-workspace-window .grn-titlebar *,
+:is(#main-window, body) section.erp-workspace-window .po-title h1,
+:is(#main-window, body) section.erp-workspace-window .enq-title h1,
+:is(#main-window, body) section.erp-workspace-window .quote-titlebar *,
+:is(#main-window, body) section.erp-workspace-window .dc-titlebar *,
+:is(#main-window, body) section.erp-workspace-window .mfgpo-titlebar * {
+  color: var(--carbon-chrome-ink, #fafafa) !important;
+}
+:is(#main-window, body) section.erp-workspace-window .window-close-btn-top,
+:is(#main-window, body) section.erp-workspace-window .invmfg-close-btn {
+  background: var(--carbon-chrome-btn, #27272a) !important;
+  color: var(--carbon-chrome-ink, #fafafa) !important;
+  border: 1px solid var(--carbon-chrome-border, #3f3f46) !important;
+}
+:is(#main-window, body) section.erp-workspace-window .window-close-btn-top:hover,
+:is(#main-window, body) section.erp-workspace-window .invmfg-close-btn:hover {
+  background: #b91c1c !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+}
+.erp-doc-status-pill.tone-draft,
+.erp-doc-status-pill.tone-edit {
+  background: #ffedd5 !important;
+  color: #c2410c !important;
+  border-color: #fdba74 !important;
+}
+.erp-doc-status-pill.tone-saved {
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border-color: #86efac !important;
 }
 }

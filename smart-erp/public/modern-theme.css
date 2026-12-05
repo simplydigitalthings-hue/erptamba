@@ -8220,48 +8220,55 @@ details.erp-optional-group[open] > summary {
 /* ============================================================
    Theme 05: Carbon & Cobalt — Signature Dark Carbon Header Chrome
    ============================================================ */
+.main-bar,
 .banner,
 .topbar {
   background: var(--carbon-chrome, #141416) !important;
   color: var(--carbon-chrome-ink, #fafafa) !important;
   border-bottom: 1px solid var(--carbon-chrome-border, #3f3f46) !important;
 }
+.main-bar strong,
+.main-bar .brand-title,
+.main-bar .brand-name,
+.main-bar .brand-text,
+.main-bar .brand-sub,
+.main-bar .topbar-brand-name,
+.main-bar .topbar-user-name,
+.main-bar #topbar-user-name,
+.main-bar button,
+.main-bar #btn-cmd-palette,
 .banner .brand-title,
-.banner .topbar-brand-name,
-.banner .topbar-user-name,
-.banner button,
-.banner #btn-cmd-palette,
-.topbar .brand-title,
-.topbar .topbar-brand-name,
-.topbar .topbar-user-name,
-.topbar button,
-.topbar #btn-cmd-palette {
+.topbar .brand-title {
   color: var(--carbon-chrome-ink, #fafafa) !important;
 }
-.banner #btn-cmd-palette,
-.banner .topbar-fy-pill,
-.banner #theme-toggle-btn,
-.banner #btn-live-dashboard,
-.banner #topbar-user-pill,
-.topbar #btn-cmd-palette,
-.topbar .topbar-fy-pill,
-.topbar #theme-toggle-btn,
-.topbar #btn-live-dashboard,
-.topbar #topbar-user-pill {
+.main-bar #topbar-user-meta,
+.main-bar .topbar-user-meta {
+  color: #a1a1aa !important;
+}
+.main-bar #btn-cmd-palette,
+.main-bar .topbar-fy-pill,
+.main-bar .theme-toggle-btn,
+.main-bar #theme-toggle-btn,
+.main-bar #btn-live-dashboard,
+.main-bar #btn-dashboard,
+.main-bar .dash-toggle-btn,
+.main-bar .topbar-user-pill,
+.main-bar #topbar-user-pill,
+.main-bar #chevron {
   background: var(--carbon-chrome-btn, #27272a) !important;
   border-color: var(--carbon-chrome-border, #3f3f46) !important;
   color: var(--carbon-chrome-ink, #fafafa) !important;
 }
-.banner #btn-cmd-palette:hover,
-.banner #theme-toggle-btn:hover,
-.banner #btn-live-dashboard:hover,
-.banner #topbar-user-pill:hover,
-.topbar #btn-cmd-palette:hover,
-.topbar #theme-toggle-btn:hover,
-.topbar #btn-live-dashboard:hover,
-.topbar #topbar-user-pill:hover {
+.main-bar #btn-cmd-palette:hover,
+.main-bar .theme-toggle-btn:hover,
+.main-bar #theme-toggle-btn:hover,
+.main-bar #btn-live-dashboard:hover,
+.main-bar .topbar-user-pill:hover,
+.main-bar #topbar-user-pill:hover,
+.main-bar #chevron:hover {
   background: var(--carbon-chrome-btn-hover, #323238) !important;
 }
+.main-bar .cmd-kbd,
 .banner .cmd-kbd,
 .topbar .cmd-kbd {
   background: #18181b !important;
@@ -8269,7 +8276,7 @@ details.erp-optional-group[open] > summary {
   border-color: var(--carbon-chrome-border, #3f3f46) !important;
 }
 
-/* Dark Carbon window titlebars across ERP screens */
+/* Sleek Dark Carbon window titlebars across ERP screens (zero nested gray h1 box) */
 :is(#main-window, body) section.erp-workspace-window > h1,
 :is(#main-window, body) section.erp-workspace-window .invmfg-titlebar,
 :is(#main-window, body) section.erp-workspace-window .grn-titlebar,
@@ -8282,13 +8289,36 @@ details.erp-optional-group[open] > summary {
   color: var(--carbon-chrome-ink, #fafafa) !important;
   border-bottom: 1px solid var(--carbon-chrome-border, #3f3f46) !important;
   border-radius: 6px 6px 0 0 !important;
-  padding: 10px 14px !important;
+  padding: 8px 14px !important;
+  min-height: 42px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+:is(#main-window, body) section.erp-workspace-window .po-title h1,
+:is(#main-window, body) section.erp-workspace-window .enq-title h1,
+:is(#main-window, body) section.erp-workspace-window .invmfg-titlebar h1,
+:is(#main-window, body) section.erp-workspace-window .grn-titlebar h1,
+:is(#main-window, body) section.erp-workspace-window .quote-titlebar h1,
+:is(#main-window, body) section.erp-workspace-window .dc-titlebar h1,
+:is(#main-window, body) section.erp-workspace-window .mfgpo-titlebar h1 {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  min-height: 0 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: var(--carbon-chrome-ink, #fafafa) !important;
 }
 :is(#main-window, body) section.erp-workspace-window > h1 *,
 :is(#main-window, body) section.erp-workspace-window .invmfg-titlebar *,
 :is(#main-window, body) section.erp-workspace-window .grn-titlebar *,
-:is(#main-window, body) section.erp-workspace-window .po-title h1,
-:is(#main-window, body) section.erp-workspace-window .enq-title h1,
+:is(#main-window, body) section.erp-workspace-window .po-title *,
+:is(#main-window, body) section.erp-workspace-window .enq-title *,
 :is(#main-window, body) section.erp-workspace-window .quote-titlebar *,
 :is(#main-window, body) section.erp-workspace-window .dc-titlebar *,
 :is(#main-window, body) section.erp-workspace-window .mfgpo-titlebar * {
@@ -8299,12 +8329,65 @@ details.erp-optional-group[open] > summary {
   background: var(--carbon-chrome-btn, #27272a) !important;
   color: var(--carbon-chrome-ink, #fafafa) !important;
   border: 1px solid var(--carbon-chrome-border, #3f3f46) !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  width: 28px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 :is(#main-window, body) section.erp-workspace-window .window-close-btn-top:hover,
 :is(#main-window, body) section.erp-workspace-window .invmfg-close-btn:hover {
   background: #b91c1c !important;
   border-color: #b91c1c !important;
   color: #ffffff !important;
+}
+
+/* Inline checkboxes (Open PO, Scheduled PO, etc.) */
+.po-checks {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 18px !important;
+  margin: 4px 0 !important;
+}
+.po-checks label {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: auto !important;
+  margin: 0 !important;
+  font-size: 12px !important;
+  cursor: pointer;
+}
+.po-checks input[type="checkbox"],
+.erp-workspace-window input[type="checkbox"] {
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px !important;
+  max-width: 15px !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  accent-color: var(--primary, #2563eb);
+}
+
+/* Crisp white toolbars, table footers, and subtle dividers */
+.erp-wizard-bar {
+  background: var(--ledger-card, #ffffff) !important;
+  border-bottom: 1px solid var(--hairline-default, #d4d4d8) !important;
+  padding: 8px 14px !important;
+}
+.erp-grid-add-bar {
+  background: #f8fafc !important;
+  border-top: 1px solid var(--hairline-default, #d4d4d8) !important;
+  padding: 8px 12px !important;
+}
+:is(#main-window, body) .erp-workspace-window .erp-window-actions {
+  background: var(--ledger-card, #ffffff) !important;
+  border-top: 1px solid var(--hairline-default, #d4d4d8) !important;
+  padding: 10px 14px !important;
 }
 .erp-doc-status-pill.tone-draft,
 .erp-doc-status-pill.tone-edit {

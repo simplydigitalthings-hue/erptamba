@@ -188,7 +188,8 @@
   }
 
   function isAllStepsMode() {
-    return localStorage.getItem(MODE_STORAGE_KEY) === "1";
+    // Full single-screen forms: all sections remain visible at all times.
+    return true;
   }
 
   let regTrapCleanup = null;
@@ -898,6 +899,8 @@
 
       modeBtn.textContent = allMode ? "Wizard Mode" : "All Steps View";
       modeBtn.classList.toggle("is-active", allMode);
+      modeBtn.hidden = allMode;
+      stepsContainer.hidden = allMode;
 
       const stepBtns = stepsContainer.querySelectorAll(".erp-wiz-step-btn");
       stepBtns.forEach((b, i) => {
@@ -933,6 +936,8 @@
 
       if (stepNavWrap) {
         stepNavWrap.hidden = allMode;
+        if (allMode) stepNavWrap.style.setProperty("display", "none", "important");
+        else stepNavWrap.style.removeProperty("display");
         const prevBtn = stepNavWrap.querySelector(".erp-wiz-prev");
         const nextBtn = stepNavWrap.querySelector(".erp-wiz-next");
         const isLast = activeStepIdx >= spec.steps.length - 1;

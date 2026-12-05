@@ -8189,4 +8189,17 @@ details.erp-optional-group[open] > summary {
     padding-inline: 14px;
   }
 }
+
+/* Full single-screen forms: ensure hidden wizard controls & step-3-only cards stay hidden */
+.erp-wiz-nav[hidden],
+.erp-wiz-steps[hidden],
+.erp-wiz-mode-toggle[hidden],
+.erp-dc-step3-panel,
+.erp-invmfg-step3-panel {
+  display: none !important;
+}
+
+#grn input[type="date"] {
+  min-width: 132px;
+}
 }

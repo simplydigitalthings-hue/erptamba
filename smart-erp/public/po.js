@@ -16,6 +16,7 @@
   let data = null;
   let lines = [];
   let saved = false;
+  let isSaving = false;
 
   function showInfo(message) {
     return new Promise((resolve) => {
@@ -360,6 +361,10 @@
     document.querySelector("#po-modify").disabled = !saved;
     document.querySelector("#po-delete").disabled = !saved;
     document.querySelector("#po-save").disabled = saved && !blank;
+    if (panel) {
+      panel.dataset.docMode = (blank || !saved) ? "new" : "view";
+      if (typeof panel._erpSyncStatus === "function") panel._erpSyncStatus();
+    }
 
     const corres = document.querySelector("#po .corres");
     corres.hidden = !saved;
@@ -410,13 +415,18 @@
   }
 
   async function open(query) {
-    const next = await load(query);
-    if (!next) return;
-    if (next.message) {
-      await showInfo(next.message);
-      return;
+    if (panel && query === "?new=1") panel.dataset.openingNew = "1";
+    try {
+      const next = await load(query);
+      if (!next) return;
+      if (next.message) {
+        await showInfo(next.message);
+        return;
+      }
+      apply(next, query === "?new=1");
+    } finally {
+      if (panel) delete panel.dataset.openingNew;
     }
-    apply(next, query === "?new=1");
   }
 
   function payload() {
@@ -473,20 +483,26 @@
   }
 
   async function save(modify) {
-    const body = payload();
-    const problem = check(body);
-    if (problem) return showInfo(problem);
-    if (!(await askYes(modify ? "Are You Sure To Modify ?" : "Are You Sure To Save ?"))) return;
+    if (isSaving) return;
+    isSaving = true;
+    try {
+      const body = payload();
+      const problem = check(body);
+      if (problem) return showInfo(problem);
+      if (!(await askYes(modify ? "Are You Sure To Modify ?" : "Are You Sure To Save ?"))) return;
 
-    const response = await fetch("/api/po/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    const result = await response.json();
-    if (result.error) return showInfo(result.error);
-    apply(result, false);
-    if (!window._erpSuppressSaveAlert) await showInfo(modify ? "Record Modified ." : "Record Saved .");
+      const response = await fetch("/api/po/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const result = await response.json();
+      if (result.error) return showInfo(result.error);
+      apply(result, false);
+      if (!window._erpSuppressSaveAlert) await showInfo(modify ? "Record Modified ." : "Record Saved .");
+    } finally {
+      isSaving = false;
+    }
   }
 
   function digitsOnly(event) {
@@ -640,6 +656,10 @@
     if (saveBtn && saveBtn.disabled) {
       saveBtn.disabled = false;
       document.querySelector("#po-modify").disabled = true;
+      if (panel) {
+        panel.dataset.docMode = "modify";
+        if (typeof panel._erpSyncStatus === "function") panel._erpSyncStatus();
+      }
       return;
     }
     save(true);
@@ -828,10 +848,10 @@
     if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
     panel.classList.remove("erp-panel-parked");
     panel.removeAttribute("aria-hidden");
-    panel.hidden = false;
-    if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(panel);
     await open("?new=1");
     await applyEnquiry(enqId);
+    panel.hidden = false;
+    if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(panel);
   };
   window.openPO = window.openPo;
 

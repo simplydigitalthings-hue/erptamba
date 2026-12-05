@@ -223,8 +223,29 @@
   }
   .erp-narrow .erp-workspace-window .erp-window-actions button { flex: 0 1 auto; }
 }
+}
+
+/* In CSS Cascade Level 5, @layer legacy !important has highest precedence
+   over @layer components !important (since legacy is first in styles.css). */
+@layer legacy {
 @media screen and (max-width: 1024px) {
   .main-window .workspace { position: relative; min-width: 0; }
+  :is(#main-window, body) section.erp-workspace-window[data-wizard-ready="true"] {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  :is(#main-window, body) section.erp-workspace-window[data-wizard-ready="true"] .erp-window-actions {
+    position: sticky !important;
+    bottom: 0 !important;
+    z-index: var(--z-sticky-footer, 220) !important;
+    background: var(--bg-surface) !important;
+  }
+  :is(#main-window, body) .erp-workspace-window .erp-table-scroll,
+  :is(#main-window, body) section[data-wizard-ready="true"] .erp-table-scroll {
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+    max-width: 100% !important;
+  }
   .main-window .sidebar {
     position: fixed !important;
     top: 52px !important;
@@ -250,17 +271,36 @@
   .erp-wiz-step-btn,
   .erp-reg-close-btn,
   .erp-window-actions button,
+  .erp-wiz-tool-btn,
+  .erp-wiz-browse,
+  .erp-wiz-jump-items,
+  .erp-more-actions-btn,
+  .invmfg-close-btn,
+  .scnpurch-close-btn,
+  .window-close-btn-top,
+  .mfgpo-close-btn,
+  .grn-close-btn,
+  .cf-tab-btn,
+  .cf-btn,
+  .invmfg-toolbar button,
   #topbar-user-pill,
   .topbar-user-menu > button,
+  #btn-toggle-theme,
   #btn-toggle-dashboard,
   #btn-cmd-palette {
     min-height: 44px !important;
+    height: auto !important;
   }
   .chevron,
   .erp-tab-close,
   .nav-pin-btn,
   .erp-row-del,
-  .erp-reg-close-btn {
+  .erp-reg-close-btn,
+  .invmfg-close-btn,
+  .scnpurch-close-btn,
+  .window-close-btn-top,
+  .mfgpo-close-btn,
+  .grn-close-btn {
     min-width: 44px !important;
   }
   .sidebar button.nav-pin-btn {

@@ -395,6 +395,9 @@ window.erpConfirm = function erpConfirm(opts = {}) {
   return new Promise((resolve) => {
     let settled = false;
     let releaseTrap = null;
+    const openedAt = Date.now();
+    let sawPointerDown = false;
+    let backdropPointerDown = false;
     const finish = (answer) => {
       if (settled) return;
       settled = true;
@@ -404,17 +407,26 @@ window.erpConfirm = function erpConfirm(opts = {}) {
       yesBtn.classList.remove("erp-btn-danger");
       yesBtn.removeEventListener("click", onYes);
       noBtn.removeEventListener("click", onNo);
+      askEl.removeEventListener("pointerdown", onPointerDown);
       askEl.removeEventListener("click", onBackdrop);
       if (releaseTrap) releaseTrap();
       resolve(answer);
     };
     const onYes = () => finish(true);
     const onNo = () => finish(false);
+    const onPointerDown = (ev) => {
+      sawPointerDown = true;
+      backdropPointerDown = (ev.target === askEl);
+    };
     const onBackdrop = (ev) => {
-      if (ev.target === askEl) finish(false);
+      if (ev.target !== askEl) return;
+      if (sawPointerDown && !backdropPointerDown) return;
+      if (ev.detail >= 2 || Date.now() - openedAt < 250) return;
+      finish(false);
     };
     yesBtn.addEventListener("click", onYes);
     noBtn.addEventListener("click", onNo);
+    askEl.addEventListener("pointerdown", onPointerDown);
     askEl.addEventListener("click", onBackdrop);
     releaseTrap = window.erpTrapFocus(askEl, triggerEl);
     requestAnimationFrame(() => noBtn.focus());
@@ -899,11 +911,11 @@ function dispatchMenuItem(item) {
         return;
       }
       if (item.form === "frmEnquiry") {
-        window.openEnq();
+        window.openEnq(true);
         return;
       }
       if (item.form === "frmPurchasePO") {
-        window.openPo();
+        window.openPo(true);
         return;
       }
       if (item.form === "frmPurchaseGRN") {
@@ -919,19 +931,19 @@ function dispatchMenuItem(item) {
         return;
       }
       if (item.form === "frmQuote") {
-        window.openQuote();
+        window.openQuote(true);
         return;
       }
       if (item.form === "frmMfgPO") {
-        window.openMfgPO();
+        window.openMfgPO(true);
         return;
       }
       if (item.form === "frmDC") {
-        window.openDC();
+        window.openDC(true);
         return;
       }
       if (item.form === "frmInvoice") {
-        window.openInvoiceMfg();
+        window.openInvoiceMfg(true);
         return;
       }
       if (item.form === "frmLabourPO") {
@@ -1323,6 +1335,7 @@ document.querySelector("#chevron").addEventListener("click", () => {
   });
 
   menu.addEventListener("click", (e) => {
+    if (e.target.closest("#btn-toggle-theme")) return;
     if (e.target.closest("button[role='menuitem'], button")) {
       setTimeout(() => setMenuOpen(false), 0);
     }
@@ -1556,13 +1569,31 @@ document.addEventListener("keydown", (e) => {
       if (guideClose) { guideClose.click(); return; }
     }
 
+    // 2b. Piece-Count Weighing & Box Packing Hub overlay
+    const packingHub = document.querySelector("#packing-hub");
+    if (packingHub && !packingHub.hidden && packingHub.style.display !== "none") {
+      if (typeof window.closePackingHub === "function") {
+        window.closePackingHub();
+      } else {
+        packingHub.hidden = true;
+      }
+      return;
+    }
+
     // 3. Open modal dialogs / ask boxes (topmost first)
     const openModals = Array.from(document.querySelectorAll(".modal:not([hidden]), .ask:not([hidden]), [role='dialog']:not([hidden]), div[id$='-modal']:not([hidden])"))
-      .filter(m => m.style.display !== "none" && !m.hidden && m.offsetParent !== null && m.id !== "main-window" && m.id !== "login-window");
+      .filter((m) => {
+        if (m.id === "main-window" || m.id === "login-window") return false;
+        if (m.closest("[hidden]")) return false;
+        const cs = getComputedStyle(m);
+        if (cs.display === "none" || cs.visibility === "hidden") return false;
+        const r = m.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
 
     if (openModals.length > 0) {
       const topModal = openModals[openModals.length - 1];
-      const closeBtn = topModal.querySelector(".window-close-btn-top, [data-close-target], .invmfg-close-btn, button[id*='cancel'], button[id*='close'], button[id*='btn-x'], .status-close-x");
+      const closeBtn = topModal.querySelector(".window-close-btn-top, [data-close-target], .invmfg-close-btn, button[id*='cancel'], button[id*='close'], button[id*='btn-x'], .status-close-x, .erp-reg-close-btn");
       if (closeBtn) {
         closeBtn.click();
         return;
@@ -1683,6 +1714,21 @@ username.addEventListener("keypress", (event) => {
     const end = username.selectionEnd;
     username.value = username.value.slice(0, start) + upper + username.value.slice(end);
     username.selectionStart = username.selectionEnd = start + 1;
+  }
+});
+
+username.addEventListener("input", () => {
+  const start = username.selectionStart;
+  const end = username.selectionEnd;
+  const coerced = Array.from(username.value)
+    .map((ch) => upperLetter(ch))
+    .filter((ch) => allowedUserChar(ch))
+    .join("");
+  if (coerced !== username.value) {
+    username.value = coerced;
+    if (typeof start === "number" && typeof end === "number") {
+      username.setSelectionRange(Math.min(start, coerced.length), Math.min(end, coerced.length));
+    }
   }
 });
 

@@ -279,7 +279,8 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
     ) inv
     LEFT JOIN customer c ON c.factory_id = inv.factory_id AND c.cust_id = inv.custid
     WHERE inv.factory_id = $1 AND inv.year_label = $2
-      AND inv.invno IS NOT NULL AND TRIM(inv.invno) <> '' ${dateFilter}
+      AND inv.invno IS NOT NULL AND TRIM(inv.invno) <> '' AND LOWER(TRIM(inv.invno)) <> 'nil'
+      AND COALESCE(inv.total_inv_val, 0) > 0 ${dateFilter}
     ORDER BY inv.invdate, inv.dcinvid
   `;
 

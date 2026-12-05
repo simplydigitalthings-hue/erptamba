@@ -140,6 +140,7 @@ License Date   :   01/04/2008</div>
         <kbd class="cmd-kbd">Ctrl+K</kbd>
       </button>
       <div class="main-bar-right">
+        <button id="btn-toggle-theme" type="button" class="theme-toggle-btn" title="Switch between Dark and Light theme"><svg class="icon-svg icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg><span class="theme-label">Dark Theme</span></button>
         <button id="btn-toggle-dashboard" type="button" class="theme-toggle-btn is-active" aria-pressed="true" title="Toggle Operations Dashboard">Live Dashboard</button>
         <div id="topbar-user-menu-wrap" class="topbar-user-menu-wrap" hidden>
           <button id="topbar-user-pill" type="button" class="topbar-user-pill" aria-haspopup="menu" aria-expanded="false" hidden>
@@ -148,7 +149,6 @@ License Date   :   01/04/2008</div>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
           <div id="topbar-user-menu" class="topbar-user-menu" role="menu" hidden>
-            <button id="btn-toggle-theme" type="button" role="menuitem" class="theme-toggle-btn" title="Switch between Dark and Light theme"><svg class="icon-svg icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg><span class="theme-label">Dark Theme</span></button>
             <button id="topbar-btn-guide" type="button" role="menuitem" class="theme-toggle-btn" title="Open Beginner's User Guide &amp; Knowledge Base" onclick="if(window.openUserGuide) window.openUserGuide();">User Guide</button>
             <button id="exit" type="button" role="menuitem" class="exit">Exit / Log Out</button>
           </div>
@@ -1029,7 +1029,7 @@ License Date   :   01/04/2008</div>
 
                 <div style="display:flex; gap:8px; border-bottom:1px solid var(--border-color); padding-bottom:8px;">
                   <button id="assign-tab-cust" type="button" class="assign-tab-btn active" style="padding:6px 14px; border-radius:6px; border:1px solid var(--primary, #007aff); background:var(--primary, #007aff); color:#fff; font-weight:600; font-size:12px; cursor:pointer;">Customers (<span id="assign-cnt-cust">0</span>)</button>
-                  <button id="assign-tab-vend" type="button" class="assign-tab-btn" style="padding:6px 14px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-weight:600; font-size:12px; cursor:pointer;">️ Vendors / Job Workers (<span id="assign-cnt-vend">0</span>)</button>
+                  <button id="assign-tab-vend" type="button" class="assign-tab-btn" style="padding:6px 14px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-weight:600; font-size:12px; cursor:pointer;">Vendors / Job Workers (<span id="assign-cnt-vend">0</span>)</button>
                   <button id="assign-tab-supp" type="button" class="assign-tab-btn" style="padding:6px 14px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-weight:600; font-size:12px; cursor:pointer;">Suppliers (<span id="assign-cnt-supp">0</span>)</button>
                 </div>
 
@@ -2276,7 +2276,7 @@ License Date   :   01/04/2008</div>
         </section>
 
         <!-- Piece-Count Weighing Scale & Box Packing Hub Window -->
-        <section id="packing-hub" class="invmfg-window" hidden style="z-index: 1070; width: 1140px; max-width: 98vw; background: #f8fafc; border: 2px outset #ffffff; box-shadow: 0 10px 35px rgba(0,0,0,0.5); top: 12px; left: 12px; right: 12px; bottom: 12px; overflow: hidden; display: flex; flex-direction: column;">
+        <section id="packing-hub" class="invmfg-window erp-workspace-modal" role="dialog" aria-modal="true" hidden style="width: 1140px; max-width: 98vw; background: #f8fafc; border: 2px outset #ffffff; box-shadow: 0 10px 35px rgba(0,0,0,0.5); top: 12px; left: 12px; right: 12px; bottom: 12px; overflow: hidden;">
           <!-- Titlebar -->
           <div style="background: linear-gradient(90deg, #134e48, #1c625a); color: #fff; padding: 7px 14px; display: flex; justify-content: space-between; align-items: center; user-select: none; flex-shrink: 0;">
             <div style="font-weight: bold; font-size: 13px; display: flex; align-items: center; gap: 8px;">
@@ -2303,7 +2303,7 @@ License Date   :   01/04/2008</div>
             </div>
 
             <div style="display: flex; align-items: center; gap: 8px;">
-              <button type="button" id="packing-btn-serial" class="invmfg-btn" style="background: #0284c7; color: #fff; font-weight: bold; padding: 6px 12px; font-size: 11px; cursor: pointer; border-radius: 4px;">️ Connect USB Scale</button>
+              <button type="button" id="packing-btn-serial" class="invmfg-btn" style="background: #0284c7; color: #fff; font-weight: bold; padding: 6px 12px; font-size: 11px; cursor: pointer; border-radius: 4px;">Connect USB Scale</button>
               <button type="button" id="packing-btn-new" class="invmfg-btn" style="background: #059669; color: #fff; font-weight: bold; padding: 6px 14px; font-size: 11.5px; cursor: pointer; border-radius: 4px;">+ New Consignment</button>
               <button type="button" id="packing-btn-close" class="invmfg-btn" style="background: #e2e8f0; color: #334155; font-weight: bold; padding: 6px 12px; font-size: 11px; cursor: pointer; border-radius: 4px;">Close</button>
             </div>
@@ -2815,16 +2815,8 @@ License Date   :   01/04/2008</div>
               <label>P.O. Date<input id="po-date" type="date"></label>
               <label>Load from Enquiry<select id="po-enquiry"></select></label>
               <div class="po-row2">
-                <label>* PR No.<input id="po-pr-no"></label>
-                <label>* PR Date<input id="po-pr-date" type="date"></label>
-              </div>
-              <div class="po-row2">
                 <label>* Ref Quote No.<input id="po-quote-no"></label>
                 <label>* Ref Quote Date<input id="po-quote-date" type="date"></label>
-              </div>
-              <div class="po-row2">
-                <label>* Valid From<input id="po-valid-from" type="date"></label>
-                <label>* Valid To<input id="po-valid-to" type="date"></label>
               </div>
               <label>* Cost Center<select id="po-cost-center"></select></label>
               <div class="po-row2">
@@ -2832,8 +2824,21 @@ License Date   :   01/04/2008</div>
                 <span id="po-today-val" class="po-rate-label"></span>
               </div>
               <label class="po-cert"><input id="po-cert" type="checkbox"><span>Test Certificate/Warantee Card Required (if YES tick this button)</span></label>
-              <label class="po-retrk"><input id="po-retrk" type="checkbox"><span>Rejections Re-Tracking with this PO Required (if YES tick this button)</span></label>
               <label>Total Purchase Value<span class="po-pair"><input id="po-total" class="calc" readonly><span id="po-rupees-label">(In Rs)</span></span></label>
+              <details class="erp-optional-group">
+                <summary>Optional PR, Validity &amp; Re-Tracking (Optional)</summary>
+                <div class="erp-optional-body">
+                  <div class="po-row2">
+                    <label>* PR No.<input id="po-pr-no"></label>
+                    <label>* PR Date<input id="po-pr-date" type="date"></label>
+                  </div>
+                  <div class="po-row2">
+                    <label>* Valid From<input id="po-valid-from" type="date"></label>
+                    <label>* Valid To<input id="po-valid-to" type="date"></label>
+                  </div>
+                  <label class="po-retrk"><input id="po-retrk" type="checkbox"><span>Rejections Re-Tracking with this PO Required (if YES tick this button)</span></label>
+                </div>
+              </details>
             </div>
           </div>
           <div class="issue-grid" id="po-grid"></div>
@@ -2880,6 +2885,7 @@ License Date   :   01/04/2008</div>
                 <input type="text" id="grn-purch-id" class="grn-input-sm" readonly />
               </div>
               <div class="grn-field-inline">
+                <label for="grn-date-time" class="grn-lbl-blue">Date &amp; Time</label>
                 <input type="datetime-local" id="grn-date-time" class="grn-input-med" />
               </div>
             </div>
@@ -2895,19 +2901,23 @@ License Date   :   01/04/2008</div>
 
                   <label for="grn-cost-cntr">* Cost Center</label>
                   <select id="grn-cost-cntr" class="grn-ctrl"></select>
-
-                  <label for="grn-transport">* Mode of Transport</label>
-                  <input type="text" id="grn-transport" class="grn-ctrl uppercase" maxlength="50" />
-
-                  <label for="grn-vehicle">* Vehicle Number</label>
-                  <input type="text" id="grn-vehicle" class="grn-ctrl uppercase" maxlength="50" />
-
-                  <label for="grn-trans-from">* From</label>
-                  <input type="text" id="grn-trans-from" class="grn-ctrl uppercase" maxlength="50" />
-
-                  <label for="grn-trans-to">* To</label>
-                  <input type="text" id="grn-trans-to" class="grn-ctrl uppercase" maxlength="50" />
                 </div>
+                <details class="erp-optional-group">
+                  <summary>Logistics &amp; Transport (Optional)</summary>
+                  <div class="grn-form-grid erp-optional-body">
+                    <label for="grn-transport">* Mode of Transport</label>
+                    <input type="text" id="grn-transport" class="grn-ctrl uppercase" maxlength="50" />
+
+                    <label for="grn-vehicle">* Vehicle Number</label>
+                    <input type="text" id="grn-vehicle" class="grn-ctrl uppercase" maxlength="50" />
+
+                    <label for="grn-trans-from">* From</label>
+                    <input type="text" id="grn-trans-from" class="grn-ctrl uppercase" maxlength="50" />
+
+                    <label for="grn-trans-to">* To</label>
+                    <input type="text" id="grn-trans-to" class="grn-ctrl uppercase" maxlength="50" />
+                  </div>
+                </details>
               </fieldset>
 
               <!-- Right: Document & Delivery Details -->
@@ -2915,6 +2925,7 @@ License Date   :   01/04/2008</div>
                 <div class="grn-doc-row">
                   <label for="grn-dc-no">DC NO.</label>
                   <input type="text" id="grn-dc-no" class="grn-ctrl uppercase" maxlength="50" />
+                  <label for="grn-dc-date" class="grn-date-lbl">DC Date</label>
                   <input type="date" id="grn-dc-date" class="grn-ctrl-date" />
                 </div>
 
@@ -2923,6 +2934,7 @@ License Date   :   01/04/2008</div>
                   <select id="grn-po-no" class="grn-ctrl">
                     <option value="">(None)</option>
                   </select>
+                  <label for="grn-po-date" class="grn-date-lbl">PO Date</label>
                   <input type="date" id="grn-po-date" class="grn-ctrl-date" readonly />
                 </div>
 
@@ -3335,6 +3347,7 @@ License Date   :   01/04/2008</div>
                   <div class="quote-no-group">
                     <input type="text" id="quote-prefix" class="quote-ctrl quote-prefix-input" readonly>
                     <input type="text" id="quote-no" class="quote-ctrl quote-no-input">
+                    <label for="quote-date" class="quote-inline-date-lbl">Date</label>
                     <input type="date" id="quote-date" class="quote-ctrl quote-date-input">
                   </div>
                 </div>
@@ -3343,6 +3356,7 @@ License Date   :   01/04/2008</div>
                   <label>* Ref. Enquiry. No.</label>
                   <div class="quote-ref-enq-group">
                     <input type="text" id="quote-ref-enq-no" class="quote-ctrl quote-ref-enq-input">
+                    <label for="quote-ref-enq-date" class="quote-inline-date-lbl">Enq. Date</label>
                     <input type="date" id="quote-ref-enq-date" class="quote-ctrl quote-ref-date-input">
                   </div>
                 </div>
@@ -3365,9 +3379,6 @@ License Date   :   01/04/2008</div>
                     <span class="quote-unit-rs">(In Rs)</span>
                   </div>
                 </div>
-                <div class="quote-tot-hint">
-                  <span>(For Total Quote Value, Double Click the above box )</span>
-                </div>
               </div>
             </div>
 
@@ -3383,6 +3394,7 @@ License Date   :   01/04/2008</div>
                     <th style="width: 100px;">MOQ</th>
                     <th style="width: 100px;">Rate</th>
                     <th style="width: 110px;">Amount</th>
+                    <th style="width: 36px;"></th>
                   </tr>
                 </thead>
                 <tbody id="quote-grid-body">
@@ -3790,26 +3802,9 @@ License Date   :   01/04/2008</div>
                   </div>
 
                   <div class="invmfg-field">
-                    <label for="invmfg-alt-cust">* To Party Other than Consignee (Customer)</label>
-                    <select id="invmfg-alt-cust" class="invmfg-select"></select>
-                  </div>
-
-                  <div class="invmfg-field">
                     <label for="invmfg-dcs">DC No &nbsp;&nbsp;&nbsp;&nbsp; <span class="invmfg-hint">Ctrl + Left Mouse Button</span></label>
                     <select id="invmfg-dcs" class="invmfg-dc-list" multiple size="4"></select>
                   </div>
-
-                  <div class="invmfg-field">
-                    <label for="invmfg-rem">* Remarks</label>
-                    <input type="text" id="invmfg-rem" class="invmfg-input">
-                  </div>
-
-                  <div class="invmfg-post-process-row">
-                    <span class="invmfg-post-proc-lbl">Post Proces---&gt;</span>
-                    <button type="button" id="invmfg-btn-debit" class="invmfg-action-btn">Debit Note</button>
-                  </div>
-
-                  <div class="invmfg-opt-fields-hint">* Optional Fields</div>
                 </fieldset>
 
                 <!-- Right Panel: Auto Running No. & Tax Details -->
@@ -3824,24 +3819,6 @@ License Date   :   01/04/2008</div>
                     <div class="invmfg-field-inline">
                       <input type="date" id="invmfg-date" class="invmfg-input">
                       <input type="time" id="invmfg-time" class="invmfg-input">
-                    </div>
-                  </div>
-
-                  <div class="invmfg-field">
-                    <label for="invmfg-payterm">* Payment Terms</label>
-                    <input type="text" id="invmfg-payterm" class="invmfg-input">
-                  </div>
-
-                  <div class="invmfg-row invmfg-row-pf">
-                    <div class="invmfg-field-inline">
-                      <label for="invmfg-pf-perc">* P &amp; F @</label>
-                      <input type="number" step="0.01" id="invmfg-pf-perc" class="invmfg-input invmfg-input-xs">
-                      <span>%</span>
-                    </div>
-                    <span>(OR)</span>
-                    <div class="invmfg-field-inline">
-                      <input type="number" step="0.01" id="invmfg-pf-rs" class="invmfg-input invmfg-input-xs">
-                      <span>(In Rs)</span>
                     </div>
                   </div>
 
@@ -3893,14 +3870,6 @@ License Date   :   01/04/2008</div>
                     </div>
                   </div>
 
-                  <div class="invmfg-row">
-                    <div class="invmfg-field-inline">
-                      <label for="invmfg-other-chrg">* Other Charges</label>
-                      <input type="number" step="0.01" id="invmfg-other-chrg" class="invmfg-input invmfg-input-xs">
-                      <span>In Rs.</span>
-                    </div>
-                  </div>
-
                   <div class="invmfg-tot-val-row">
                     <label for="invmfg-tot-val">Total Invoice Value</label>
                     <input type="text" id="invmfg-tot-val" class="invmfg-input invmfg-tot-input" readonly value="0.00">
@@ -3911,6 +3880,52 @@ License Date   :   01/04/2008</div>
                     <span>(In Rs)</span>
                   </div>
                 </fieldset>
+
+                <details class="erp-optional-group" style="grid-column: 1 / -1;">
+                  <summary>Optional Consignee, P&amp;F, Terms &amp; Debit Note (Optional)</summary>
+                  <div class="erp-optional-body">
+                    <div class="invmfg-field">
+                      <label for="invmfg-alt-cust">* To Party Other than Consignee (Customer)</label>
+                      <select id="invmfg-alt-cust" class="invmfg-select"></select>
+                    </div>
+
+                    <div class="invmfg-field">
+                      <label for="invmfg-payterm">* Payment Terms</label>
+                      <input type="text" id="invmfg-payterm" class="invmfg-input">
+                    </div>
+
+                    <div class="invmfg-row invmfg-row-pf">
+                      <div class="invmfg-field-inline">
+                        <label for="invmfg-pf-perc">* P &amp; F @</label>
+                        <input type="number" step="0.01" id="invmfg-pf-perc" class="invmfg-input invmfg-input-xs">
+                        <span>%</span>
+                      </div>
+                      <span>(OR)</span>
+                      <div class="invmfg-field-inline">
+                        <input type="number" step="0.01" id="invmfg-pf-rs" class="invmfg-input invmfg-input-xs">
+                        <span>(In Rs)</span>
+                      </div>
+                    </div>
+
+                    <div class="invmfg-row">
+                      <div class="invmfg-field-inline">
+                        <label for="invmfg-other-chrg">* Other Charges</label>
+                        <input type="number" step="0.01" id="invmfg-other-chrg" class="invmfg-input invmfg-input-xs">
+                        <span>In Rs.</span>
+                      </div>
+                    </div>
+
+                    <div class="invmfg-field">
+                      <label for="invmfg-rem">* Remarks</label>
+                      <input type="text" id="invmfg-rem" class="invmfg-input">
+                    </div>
+
+                    <div class="invmfg-post-process-row">
+                      <span class="invmfg-post-proc-lbl">Post Proces---&gt;</span>
+                      <button type="button" id="invmfg-btn-debit" class="invmfg-action-btn">Debit Note</button>
+                    </div>
+                  </div>
+                </details>
               </div>
 
               <!-- Grid -->
@@ -5025,7 +5040,7 @@ License Date   :   01/04/2008</div>
 
             <!-- Tabs: Send Dispatch, Outbox History, Gateway Settings -->
             <div style="display: flex; gap: 4px; border-bottom: 2px solid #075e54; margin-bottom: 12px;">
-              <button type="button" id="notify-tab-btn-send" class="btn" style="background: #075e54; color: #fff; font-weight: bold; padding: 5px 12px; border: none; border-radius: 4px 4px 0 0; cursor: pointer;">️ Send Dispatch</button>
+              <button type="button" id="notify-tab-btn-send" class="btn" style="background: #075e54; color: #fff; font-weight: bold; padding: 5px 12px; border: none; border-radius: 4px 4px 0 0; cursor: pointer;">Send Dispatch</button>
               <button type="button" id="notify-tab-btn-outbox" class="btn" style="background: #d4d0c8; color: #333; font-weight: bold; padding: 5px 12px; border: none; border-radius: 4px 4px 0 0; cursor: pointer;">Outbox History (<span id="notify-outbox-badge">0</span>)</button>
               <button type="button" id="notify-tab-btn-settings" class="btn" style="background: #d4d0c8; color: #333; font-weight: bold; padding: 5px 12px; border: none; border-radius: 4px 4px 0 0; cursor: pointer;">Gateway Settings</button>
             </div>
@@ -6265,7 +6280,7 @@ License Date   :   01/04/2008</div>
               <button type="button" class="cf-tab-btn" data-tab="book" id="cf-tabnav-book"> 2. Daily Cash &amp; Bank Book</button>
               <button type="button" class="cf-tab-btn" data-tab="batch" id="cf-tabnav-batch">3. Batch Spreadsheet Entry (Fast Grid)</button>
               <button type="button" class="cf-tab-btn" data-tab="voucher" id="cf-tabnav-voucher">4. Single Voucher Studio</button>
-              <button type="button" class="cf-tab-btn" data-tab="advadjust" id="cf-tabnav-advadjust">️ 5. Advance Adjustments</button>
+              <button type="button" class="cf-tab-btn" data-tab="advadjust" id="cf-tabnav-advadjust">5. Advance Adjustments</button>
             </div>
 
             <!-- TAB 1: OVERVIEW & LIQUIDITY COCKPIT -->
@@ -6593,48 +6608,19 @@ License Date   :   01/04/2008</div>
                 </div>
               </div>
 
-              <div style="display: flex; justify-content: flex-end; gap: 10px;">
+              <div id="cf-aa-status" class="cf-aa-status" role="status" aria-live="polite" hidden></div>
+
+              <div class="cf-aa-footer">
+                <div class="cf-aa-summary">
+                  <span>Available Advance: <strong id="cf-aa-avail-total" class="cf-aa-num">₹0.00</strong></span>
+                  <span>Selected Adjust: <strong id="cf-aa-alloc-total" class="cf-aa-num">₹0.00</strong></span>
+                </div>
                 <button type="button" class="cf-btn cf-btn-success" id="cf-aa-btn-commit">Settle Selected Adjustments</button>
               </div>
             </div>
 
             <!-- Datalist for Party Autocompletion -->
             <datalist id="cf-parties-datalist"></datalist>
-
-            <!-- Slide-Out Drawer for Bill Matching -->
-            <div id="cf-bill-matcher-drawer" class="cf-drawer-overlay" style="display: none;">
-              <div class="cf-drawer">
-                <div class="cf-drawer-header">
-                  <h3>Bill-by-Bill Allocation</h3>
-                  <button type="button" class="cf-btn" id="cf-drawer-btn-close">×</button>
-                </div>
-                <div class="cf-drawer-body">
-                  <div style="margin-bottom: 12px; font-size: 12px;">
-                    <div>Party: <b id="cf-drawer-party-name">-</b></div>
-                    <div>Transaction Amount: <b id="cf-drawer-trans-amt" style="font-family: var(--font-mono); color: var(--primary);">₹0.00</b></div>
-                    <div>Allocated: <b id="cf-drawer-alloc-amt" style="font-family: var(--font-mono); color: var(--success);">₹0.00</b></div>
-                  </div>
-                  <table class="cf-table" id="cf-drawer-table">
-                    <thead>
-                      <tr>
-                        <th style="width: 25px;"><input type="checkbox" id="cf-drawer-chk-all"></th>
-                        <th>Invoice #</th>
-                        <th>Date</th>
-                        <th class="num">Pending</th>
-                        <th class="num" style="width: 85px;">Allocate (₹)</th>
-                      </tr>
-                    </thead>
-                    <tbody id="cf-drawer-tbody">
-                      <!-- Dynamically loaded open bills -->
-                    </tbody>
-                  </table>
-                </div>
-                <div class="cf-drawer-footer">
-                  <button type="button" class="cf-btn" id="cf-drawer-btn-cancel">Cancel</button>
-                  <button type="button" class="cf-btn cf-btn-primary" id="cf-drawer-btn-apply">Apply Allocation</button>
-                </div>
-              </div>
-            </div>
           </section>
 
           <!-- CASH FLOW - Payments [frmPayments] -->
@@ -9308,6 +9294,41 @@ License Date   :   01/04/2008</div>
     </div>
   </div>
 
+  <!-- Slide-Out Drawer for Cashflow Bill Matching (top-level body portal so z-drawer sits above header.main-bar) -->
+  <div id="cf-bill-matcher-drawer" class="cf-drawer-overlay" role="dialog" aria-modal="true" aria-labelledby="cf-drawer-title" hidden style="display: none;">
+    <div class="cf-drawer">
+      <div class="cf-drawer-header">
+        <h3 id="cf-drawer-title">Bill-by-Bill Allocation</h3>
+        <button type="button" class="cf-btn cf-drawer-close-btn" id="cf-drawer-btn-close" aria-label="Close" title="Close [Esc]">×</button>
+      </div>
+      <div class="cf-drawer-body">
+        <div style="margin-bottom: 12px; font-size: 12px;">
+          <div>Party: <b id="cf-drawer-party-name">-</b></div>
+          <div>Transaction Amount: <b id="cf-drawer-trans-amt" style="font-family: var(--font-mono); color: var(--primary);">₹0.00</b></div>
+          <div>Allocated: <b id="cf-drawer-alloc-amt" style="font-family: var(--font-mono); color: var(--success);">₹0.00</b></div>
+        </div>
+        <table class="cf-table" id="cf-drawer-table">
+          <thead>
+            <tr>
+              <th style="width: 25px;"><input type="checkbox" id="cf-drawer-chk-all" aria-label="Select all invoices"></th>
+              <th>Invoice #</th>
+              <th>Date</th>
+              <th class="num">Pending</th>
+              <th class="num" style="width: 85px;">Allocate (₹)</th>
+            </tr>
+          </thead>
+          <tbody id="cf-drawer-tbody">
+            <!-- Dynamically loaded open bills -->
+          </tbody>
+        </table>
+      </div>
+      <div class="cf-drawer-footer">
+        <button type="button" class="cf-btn" id="cf-drawer-btn-cancel">Cancel</button>
+        <button type="button" class="cf-btn cf-btn-primary" id="cf-drawer-btn-apply">Apply Allocation</button>
+      </div>
+    </div>
+  </div>
+
   <!-- GST Returns & Tax Engine Module (GSTR-1 & GSTR-3B) -->
   <section id="gst-reports" class="invmfg-window no-layout-override erp-workspace-modal" role="dialog" aria-modal="true" hidden>
     <div style="background: linear-gradient(90deg, #1b4d3e, #4c8c74); color: #fff; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; user-select: none;">
@@ -9570,7 +9591,7 @@ License Date   :   01/04/2008</div>
     <script src="/receipts.js?v=20261203_m4"></script>
     <script src="/bank-trans.js?v=20261107"></script>
     <script src="/adv-adjust.js?v=20261107"></script>
-    <script src="/cashflow.js?v=20261203_m4"></script>
+    <script src="/cashflow.js?v=20261203_r5"></script>
     <script src="/inspection-random.js?v=20261130_print"></script>
     <script src="/inspection-inde.js?v=20261130_print"></script>
   <script src="/inspection-sc.js?v=20261130_print"></script>
@@ -9599,7 +9620,7 @@ License Date   :   01/04/2008</div>
   <script src="/workspace-layout.js?v=20261203_m5"></script>
   <script src="/guide.js?v=20261119_clean"></script>
   <script src="/nav-shell.js?v=20261130_m5"></script>
-  <script src="/wizard-shell.js?v=20261203_m5"></script>
+  <script src="/wizard-shell.js?v=20261203_r3"></script>
   <script src="/label-clarity.js?v=20261130_m5"></script>
 </body>
 </html>

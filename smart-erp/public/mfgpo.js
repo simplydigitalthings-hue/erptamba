@@ -81,6 +81,10 @@
 
   function setMode(newMode) {
     mode = newMode;
+    if (dom.section) {
+      dom.section.dataset.docMode = mode;
+      if (typeof dom.section._erpSyncStatus === "function") dom.section._erpSyncStatus();
+    }
     const isEdit = (mode === "new" || mode === "modify");
 
     dom.chkOpen.disabled = !isEdit;
@@ -584,73 +588,78 @@
   }
 
   async function fetchBundle(targetId, isNew = false, poNoParam = "") {
-    let url = "/api/mfgpo";
-    if (isNew) {
-      url += "?new=1";
-    } else if (targetId) {
-      url += `?id=${targetId}`;
-    } else if (poNoParam) {
-      url += `?poNo=${encodeURIComponent(poNoParam)}`;
+    if (dom.section && isNew) dom.section.dataset.openingNew = "1";
+    try {
+      let url = "/api/mfgpo";
+      if (isNew) {
+        url += "?new=1";
+      } else if (targetId) {
+        url += `?id=${targetId}`;
+      } else if (poNoParam) {
+        url += `?poNo=${encodeURIComponent(poNoParam)}`;
+      }
+
+      const data = await apiGet(url);
+      if (data.error) {
+        alert(data.error);
+        return null;
+      }
+
+      meta.customers = data.customers || [];
+      meta.costCenters = data.costCenters || [];
+      meta.currencies = data.currencies || [];
+      meta.items = data.items || [];
+      meta.ids = data.ids || [];
+      meta.nextId = data.nextId;
+
+      populateDropdowns();
+
+      if (!isNew && !data.note && meta.ids.length === 0) {
+        isNew = true;
+      }
+
+      if (isNew) {
+        currentNote = null;
+        dom.chkOpen.checked = false;
+        dom.chkSch.checked = false;
+        dom.cust.value = "";
+        if (meta.costCenters.length > 0) dom.cost.value = meta.costCenters[0].id;
+        dom.rem.value = "";
+        dom.no.value = "";
+        dom.date.value = todayStr();
+        dom.validFrom.value = todayStr();
+        dom.validTo.value = todayStr();
+        dom.chkRetrk.checked = false;
+        dom.payTerm.value = "";
+        if (dom.gstRate) dom.gstRate.value = "18.00";
+        if (dom.vat) dom.vat.value = "0.00";
+        if (dom.cst) dom.cst.value = "0.00";
+        dom.val.value = "0.00";
+        const rOpt = meta.currencies.find((c) => c.name.toUpperCase().includes("RUPEE"));
+        if (rOpt) dom.curr.value = rOpt.id;
+        lines = [{
+          slno: 1,
+          itemId: 0,
+          code: "",
+          name: "",
+          uom: "",
+          qty: "",
+          rate: "",
+          discount: "0",
+          dueDate: todayStr(),
+          amount: "0.00"
+        }];
+        setMode("new");
+        updateCorresButton(0, 0);
+        dom.cust.focus();
+      } else {
+        renderNote(data.note);
+      }
+
+      return data;
+    } finally {
+      if (dom.section) delete dom.section.dataset.openingNew;
     }
-
-    const data = await apiGet(url);
-    if (data.error) {
-      alert(data.error);
-      return null;
-    }
-
-    meta.customers = data.customers || [];
-    meta.costCenters = data.costCenters || [];
-    meta.currencies = data.currencies || [];
-    meta.items = data.items || [];
-    meta.ids = data.ids || [];
-    meta.nextId = data.nextId;
-
-    populateDropdowns();
-
-    if (!isNew && !data.note && meta.ids.length === 0) {
-      isNew = true;
-    }
-
-    if (isNew) {
-      currentNote = null;
-      dom.chkOpen.checked = false;
-      dom.chkSch.checked = false;
-      dom.cust.value = "";
-      if (meta.costCenters.length > 0) dom.cost.value = meta.costCenters[0].id;
-      dom.rem.value = "";
-      dom.no.value = "";
-      dom.date.value = todayStr();
-      dom.validFrom.value = todayStr();
-      dom.validTo.value = todayStr();
-      dom.chkRetrk.checked = false;
-      dom.payTerm.value = "";
-      if (dom.gstRate) dom.gstRate.value = "18.00";
-      if (dom.vat) dom.vat.value = "0.00";
-      if (dom.cst) dom.cst.value = "0.00";
-      dom.val.value = "0.00";
-      const rOpt = meta.currencies.find((c) => c.name.toUpperCase().includes("RUPEE"));
-      if (rOpt) dom.curr.value = rOpt.id;
-      lines = [{
-        slno: 1,
-        itemId: 0,
-        code: "",
-        name: "",
-        uom: "",
-        qty: "",
-        rate: "",
-        discount: "0",
-        dueDate: todayStr(),
-        amount: "0.00"
-      }];
-      setMode("new");
-      updateCorresButton(0, 0);
-      dom.cust.focus();
-    } else {
-      renderNote(data.note);
-    }
-
-    return data;
   }
 
   // Event Listeners
@@ -1024,14 +1033,25 @@
   });
 
   // Global methods
-  window.openMfgPO = async function () {
+  window.getMfgPoContext = function () {
+    return {
+      poId: currentNote ? Number(currentNote.id || 0) : 0,
+      custId: Number(currentNote?.custId || dom.cust?.value || 0),
+      poNo: currentNote?.poNo || dom.no?.value?.trim() || "",
+      poDate: currentNote?.poDate || dom.date?.value || "",
+      costCntrId: Number(currentNote?.costCntrId || dom.cost?.value || 0),
+      isOpenPo: Boolean(currentNote?.isOpenPo ?? dom.chkOpen?.checked)
+    };
+  };
+
+  window.openMfgPO = async function (isNew = false) {
     dom.section.hidden = false;
     dom.section.classList.remove("erp-panel-parked");
     if (typeof window.erpActivatePanel === "function") {
-      window.erpActivatePanel("mfgpo");
+      window.erpActivatePanel(dom.section);
     }
-    await fetchBundle(0, false);
-    if (!currentNote && mode !== "new") {
+    await fetchBundle(0, Boolean(isNew));
+    if (!isNew && !currentNote && mode !== "new") {
       await fetchBundle(0, true);
     }
   };
@@ -1040,7 +1060,7 @@
     dom.section.hidden = false;
     dom.section.classList.remove("erp-panel-parked");
     if (typeof window.erpActivatePanel === "function") {
-      window.erpActivatePanel("mfgpo");
+      window.erpActivatePanel(dom.section);
     }
     await fetchBundle(0, true);
     if (!ctx) return;
@@ -1056,8 +1076,8 @@
     if (Array.isArray(ctx.lines) && ctx.lines.length > 0) {
       const due = (dom.validTo && dom.validTo.value) || (dom.date && dom.date.value) || todayStr();
       const mapped = ctx.lines.map((l, idx) => {
-        const match = (typeof items !== "undefined" && Array.isArray(items))
-          ? items.find((it) => String(it.code || "").trim().toLowerCase() === String(l.code || "").trim().toLowerCase())
+        const match = Array.isArray(meta.items)
+          ? meta.items.find((it) => String(it.code || "").trim().toLowerCase() === String(l.code || "").trim().toLowerCase())
           : null;
         const qty = Number(l.moq || l.qty || 0);
         const rate = Number(l.rate || (match ? match.rate : 0) || 0);
@@ -1067,7 +1087,7 @@
           itemId: match ? match.id : (Number(l.itemId) || 0),
           code: l.code || (match ? match.code : ""),
           name: l.name || (match ? match.name : ""),
-          uom: l.uom || (match ? match.unit : "NOS"),
+          uom: l.uom || (match ? (match.uom || match.unit) : "NOS"),
           qty: qty ? String(qty) : "",
           rate: rate ? String(rate) : "",
           discount: "0",

@@ -14,6 +14,7 @@
     isLocked: false,
     lockReason: ""
   };
+  let isSaving = false;
 
   const section = document.getElementById("scnpurch");
   if (!section) return;
@@ -361,69 +362,71 @@
   }
 
   async function doSave() {
-    const purchId = Number(cmbGrnId.value);
-    if (!purchId) {
-      alert("Not a Valid GRN Number...");
-      cmbGrnId.focus();
-      return;
-    }
-
-    const sourceStoreId = Number(cmbSourceStore.value);
-    if (!sourceStoreId) {
-      alert("Please Select a Store from which the Stock is to be Reduced");
-      cmbSourceStore.focus();
-      return;
-    }
-
-    const destStoreId = Number(cmbDestStore.value);
-    if (!destStoreId) {
-      alert("Please Select a Store to which the stock is to be Added");
-      cmbDestStore.focus();
-      return;
-    }
-
-    if (sourceStoreId === destStoreId) {
-      alert("Both Stores should not be the same ... ");
-      cmbDestStore.focus();
-      return;
-    }
-
-    if (!state.lines.length) {
-      alert("Part No./ Items");
-      return;
-    }
-
-    for (let i = 0; i < state.lines.length; i++) {
-      const l = state.lines[i];
-      if (l.qtyAccp + l.qtyRej === 0 && l.qtyRecd > 0) {
-        alert("Both Accepted Qty and Rejected Qty should not be Zero... ");
-        const accpInput = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${i}"]`);
-        if (accpInput) accpInput.focus();
-        return;
-      }
-      if (Math.abs(l.qtyAccp + l.qtyRej - l.qtyRecd) > 0.0001) {
-        alert(`Line ${i + 1}: Accepted Qty + Rejected Qty (${l.qtyAccp + l.qtyRej}) must equal Received Qty (${l.qtyRecd})`);
-        const accpInput = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${i}"]`);
-        if (accpInput) accpInput.focus();
-        return;
-      }
-    }
-
-    if (!confirm("Are You Sure To Save?")) return;
-
-    const payload = {
-      scnPurchId: Number(txtId.value) || 0,
-      scnPurchDate: dtpDate.value || nowIsoDate(),
-      purchId,
-      sourceStoreId,
-      destStoreId,
-      costCntrId: Number(cmbCostCntr.value) || null,
-      preparedBy: txtPrepared.value.trim().toUpperCase(),
-      remarks: txtRemarks.value.trim(),
-      lines: state.lines
-    };
-
+    if (isSaving) return;
+    isSaving = true;
     try {
+      const purchId = Number(cmbGrnId.value);
+      if (!purchId) {
+        alert("Not a Valid GRN Number...");
+        cmbGrnId.focus();
+        return;
+      }
+
+      const sourceStoreId = Number(cmbSourceStore.value);
+      if (!sourceStoreId) {
+        alert("Please Select a Store from which the Stock is to be Reduced");
+        cmbSourceStore.focus();
+        return;
+      }
+
+      const destStoreId = Number(cmbDestStore.value);
+      if (!destStoreId) {
+        alert("Please Select a Store to which the stock is to be Added");
+        cmbDestStore.focus();
+        return;
+      }
+
+      if (sourceStoreId === destStoreId) {
+        alert("Both Stores should not be the same ... ");
+        cmbDestStore.focus();
+        return;
+      }
+
+      if (!state.lines.length) {
+        alert("Part No./ Items");
+        return;
+      }
+
+      for (let i = 0; i < state.lines.length; i++) {
+        const l = state.lines[i];
+        if (l.qtyAccp + l.qtyRej === 0 && l.qtyRecd > 0) {
+          alert("Both Accepted Qty and Rejected Qty should not be Zero... ");
+          const accpInput = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${i}"]`);
+          if (accpInput) accpInput.focus();
+          return;
+        }
+        if (Math.abs(l.qtyAccp + l.qtyRej - l.qtyRecd) > 0.0001) {
+          alert(`Line ${i + 1}: Accepted Qty + Rejected Qty (${l.qtyAccp + l.qtyRej}) must equal Received Qty (${l.qtyRecd})`);
+          const accpInput = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${i}"]`);
+          if (accpInput) accpInput.focus();
+          return;
+        }
+      }
+
+      if (!confirm("Are You Sure To Save?")) return;
+
+      const payload = {
+        scnPurchId: Number(txtId.value) || 0,
+        scnPurchDate: dtpDate.value || nowIsoDate(),
+        purchId,
+        sourceStoreId,
+        destStoreId,
+        costCntrId: Number(cmbCostCntr.value) || null,
+        preparedBy: txtPrepared.value.trim().toUpperCase(),
+        remarks: txtRemarks.value.trim(),
+        lines: state.lines
+      };
+
       const res = await fetch("/api/scnpurch/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -440,6 +443,8 @@
     } catch (err) {
       console.error("Save error:", err);
       alert("Failed to save Store Credit Note.");
+    } finally {
+      isSaving = false;
     }
   }
 
@@ -617,7 +622,7 @@
         ${PK.masthead(comp, { kicker: "Stores Credit Voucher", title: "STORE CREDIT NOTE (PURCHASE)", subtitle: `SCN #${note.scnPurchId}` })}
         <div class="doc-meta-grid">
           ${PK.partyCard("Vendor / Consignor", {
-            name: note.vendorName || cardVendor.textContent?.trim() || "-"
+            name: note.vendorName || (lineVendor && lineVendor.textContent ? lineVendor.textContent.replace(/^Vendor:\s*/i, "").trim() : "") || "-"
           })}
           ${PK.metaCard("Store Credit Metadata", [
             ["SCN No.", note.scnPurchId, true],

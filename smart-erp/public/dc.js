@@ -2,6 +2,7 @@
   let mode = "view"; // "view" | "new" | "modify"
   let currentNote = null;
   let lines = [];
+  let isSaving = false;
   let meta = {
     customers: [],
     stores: [],
@@ -86,8 +87,66 @@
     return res.json();
   }
 
+  function esc(str) {
+    return String(str || "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[m]);
+  }
+
+  function renderStep3Summary() {
+    const panel = dom.section ? dom.section.querySelector(".erp-dc-step3-panel") : null;
+    if (!panel) return;
+    const validLines = (lines || []).filter((l) => String(l.code || "").trim() || String(l.name || "").trim());
+    const custLabel = dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "(Not Selected)";
+    const storeLabel = dom.store?.selectedOptions?.[0]?.textContent?.trim() || "(Not Selected)";
+    const poLabel = dom.poNo?.value ? (dom.poNo.selectedOptions?.[0]?.textContent?.trim() || dom.poNo.value) : "Direct DC (No PO)";
+    const totalQty = validLines.reduce((sum, l) => sum + (Number(l.qty) || 0), 0);
+    const rowsHtml = validLines.length
+      ? validLines.map((l, idx) => `
+          <tr>
+            <td>${idx + 1}</td>
+            <td class="mono">${esc(l.code || "-")}</td>
+            <td>${esc(l.name || "-")}</td>
+            <td style="text-align:right;" class="mono">${fmt2(l.qty || 0)}</td>
+            <td style="text-align:right;" class="mono">${esc(l.stkQty || "0.00")}</td>
+            <td style="text-align:right;" class="mono">${esc(l.poBalQty || "0.00")}</td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No dispatch lines entered yet.</td></tr>`;
+
+    panel.innerHTML = `
+      <div class="erp-step3-panel-title">Dispatch Review, Line &amp; Stock Summary</div>
+      <div class="erp-dc-step3-meta" style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px;margin:6px 0 8px;">
+        <span><strong>Customer:</strong> ${esc(custLabel)}</span>
+        <span><strong>Store:</strong> ${esc(storeLabel)}</span>
+        <span><strong>PO Ref:</strong> ${esc(poLabel)}</span>
+        <span><strong>Total Qty:</strong> <span class="mono">${fmt2(totalQty)}</span></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="erp-dc-step3-table" style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr>
+              <th style="text-align:left;padding:4px 6px;">Sl</th>
+              <th style="text-align:left;padding:4px 6px;">Item Code</th>
+              <th style="text-align:left;padding:4px 6px;">Particulars</th>
+              <th style="text-align:right;padding:4px 6px;">Dispatch Qty</th>
+              <th style="text-align:right;padding:4px 6px;">Stk.Qty</th>
+              <th style="text-align:right;padding:4px 6px;">PO Bal.Qty</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <p class="erp-step3-panel-desc" style="margin-top:8px;">Verify consignee, stock balances, and dispatch quantities above. Use <strong>Save</strong> to record the challan, or open <strong>More Actions</strong> for PDF, E-Way Bill, MTC 3.1, and Packing Slip.</p>
+    `;
+  }
+
   function setMode(newMode) {
     mode = newMode;
+    if (dom.section) {
+      dom.section.dataset.docMode = mode;
+      if (typeof dom.section._erpSyncStatus === "function") dom.section._erpSyncStatus();
+    }
     const isEdit = (mode === "new" || mode === "modify");
 
     dom.cust.disabled = !isEdit;
@@ -319,6 +378,7 @@
         inpQty.dataset.field = "qty";
         inpQty.addEventListener("input", () => {
           line.qty = inpQty.value;
+          renderStep3Summary();
         });
         inpQty.addEventListener("keydown", (e) => {
           if (e.key === "Enter") {
@@ -410,6 +470,7 @@
       opt.label = `${it.code} - ${it.name}`;
       itemsDatalist.appendChild(opt);
     }
+    renderStep3Summary();
   }
 
   function renderNote(note) {
@@ -507,73 +568,78 @@
   }
 
   async function fetchBundle(targetId, isNew = false, dcNoParam = "") {
-    let url = "/api/dc";
-    if (isNew) {
-      url += "?new=1";
-    } else if (targetId) {
-      url += `?id=${targetId}`;
-    } else if (dcNoParam) {
-      url += `?dcNo=${encodeURIComponent(dcNoParam)}`;
+    if (dom.section && isNew) dom.section.dataset.openingNew = "1";
+    try {
+      let url = "/api/dc";
+      if (isNew) {
+        url += "?new=1";
+      } else if (targetId) {
+        url += `?id=${targetId}`;
+      } else if (dcNoParam) {
+        url += `?dcNo=${encodeURIComponent(dcNoParam)}`;
+      }
+
+      const data = await apiGet(url);
+      if (data.error) {
+        alert(data.error);
+        return null;
+      }
+
+      meta.customers = data.customers || [];
+      meta.stores = data.stores || [];
+      meta.costCenters = data.costCenters || [];
+      meta.items = data.items || [];
+      meta.ids = data.ids || [];
+      meta.nextId = data.nextId;
+      meta.nextNo = data.nextNo;
+
+      populateDropdowns();
+
+      if (!isNew && !data.note && meta.ids.length === 0) {
+        isNew = true;
+      }
+
+      if (isNew) {
+        currentNote = null;
+        dom.cust.value = "";
+        if (meta.costCenters.length > 0) dom.cost.value = meta.costCenters[0].id;
+        if (meta.stores.length > 0) dom.store.value = meta.stores[0].id;
+        dom.transport.value = "";
+        dom.vehicle.value = "";
+        dom.from.value = "";
+        dom.to.value = "";
+
+        dom.no.value = meta.nextNo || "1";
+        dom.date.value = todayStr();
+        dom.poNo.innerHTML = '<option value="">-- Select Customer PO --</option>';
+        dom.poDate.value = todayStr();
+        dom.girNo.value = "";
+        dom.signed.checked = false;
+        dom.rem.value = "";
+        dom.lblOpenPo.textContent = "";
+
+        lines = [{
+          slno: 1,
+          itemId: 0,
+          code: "",
+          name: "",
+          qty: "",
+          remarks: "",
+          stkQty: "0.00",
+          poBalQty: "0.00"
+        }];
+
+        setMode("new");
+        updateCorresButton(0, 0);
+        dom.cust.focus();
+      } else {
+        renderNote(data.note);
+      }
+
+      return data;
+    } finally {
+      if (dom.section) delete dom.section.dataset.openingNew;
     }
-
-    const data = await apiGet(url);
-    if (data.error) {
-      alert(data.error);
-      return null;
-    }
-
-    meta.customers = data.customers || [];
-    meta.stores = data.stores || [];
-    meta.costCenters = data.costCenters || [];
-    meta.items = data.items || [];
-    meta.ids = data.ids || [];
-    meta.nextId = data.nextId;
-    meta.nextNo = data.nextNo;
-
-    populateDropdowns();
-
-    if (!isNew && !data.note && meta.ids.length === 0) {
-      isNew = true;
-    }
-
-    if (isNew) {
-      currentNote = null;
-      dom.cust.value = "";
-      if (meta.costCenters.length > 0) dom.cost.value = meta.costCenters[0].id;
-      if (meta.stores.length > 0) dom.store.value = meta.stores[0].id;
-      dom.transport.value = "";
-      dom.vehicle.value = "";
-      dom.from.value = "";
-      dom.to.value = "";
-
-      dom.no.value = meta.nextNo || "1";
-      dom.date.value = todayStr();
-      dom.poNo.innerHTML = '<option value="">-- Select Customer PO --</option>';
-      dom.poDate.value = todayStr();
-      dom.girNo.value = "";
-      dom.signed.checked = false;
-      dom.rem.value = "";
-      dom.lblOpenPo.textContent = "";
-
-      lines = [{
-        slno: 1,
-        itemId: 0,
-        code: "",
-        name: "",
-        qty: "",
-        remarks: "",
-        stkQty: "0.00",
-        poBalQty: "0.00"
-      }];
-
-      setMode("new");
-      updateCorresButton(0, 0);
-      dom.cust.focus();
-    } else {
-      renderNote(data.note);
-    }
-
-    return data;
   }
 
   // Event Listeners
@@ -690,6 +756,9 @@
   });
 
   dom.btnSave.addEventListener("click", async () => {
+    if (isSaving) return;
+    isSaving = true;
+    try {
     const custId = Number(dom.cust.value || 0);
     if (!custId) {
       alert("Please Select a Customer");
@@ -783,6 +852,9 @@
     if (res.message && !window._erpSuppressSaveAlert) {
       if (typeof window.showToast === "function") window.showToast(res.message, "success");
       else alert(res.message);
+    }
+    } finally {
+      isSaving = false;
     }
   });
 
@@ -1060,11 +1132,41 @@
     window.closeDC();
   });
 
-  // Global methods
-  window.openDC = async function () {
+  window.openDcFromMfgPo = async function (ctx) {
+    if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
+    dom.section.classList.remove("erp-panel-parked");
+    dom.section.removeAttribute("aria-hidden");
     dom.section.hidden = false;
-    await fetchBundle(0, false);
-    if (!currentNote && mode !== "new") {
+    if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(dom.section);
+    await fetchBundle(0, true);
+    if (!ctx) return;
+    if (ctx.custId && dom.cust) {
+      dom.cust.value = String(ctx.custId);
+      await loadCustomerPOs(ctx.custId);
+    }
+    if (ctx.costCntrId && dom.cost) {
+      dom.cost.value = String(ctx.costCntrId);
+    }
+    if (ctx.poNo && dom.poNo) {
+      const opt = Array.from(dom.poNo.options).find(
+        (o) => o.value === ctx.poNo || o.textContent.includes(ctx.poNo)
+      );
+      if (opt) {
+        dom.poNo.value = opt.value;
+        if (opt.dataset.poDate) dom.poDate.value = opt.dataset.poDate;
+        if (opt.dataset.costCntrId) dom.cost.value = opt.dataset.costCntrId;
+        dom.lblOpenPo.textContent = opt.dataset.isOpenPo === "1" ? "This is an Open PO." : "";
+        await loadPOItems(opt.value);
+      }
+    }
+    renderStep3Summary();
+  };
+
+  // Global methods
+  window.openDC = async function (isNew = false) {
+    dom.section.hidden = false;
+    await fetchBundle(0, Boolean(isNew));
+    if (!isNew && !currentNote && mode !== "new") {
       await fetchBundle(0, true);
     }
   };

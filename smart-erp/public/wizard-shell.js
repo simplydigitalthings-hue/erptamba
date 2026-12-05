@@ -338,7 +338,7 @@
       if (statusFilter === "all") return true;
       const tone = String(r.tone || "").toLowerCase();
       const st = String(r.status || "").toLowerCase();
-      const isDone = tone === "success" || /invoiced|received|closed|complete|approved|created|inspected/.test(st);
+      const isDone = tone === "success" || /invoiced|received|closed|complete|approved|created|inspected|fulfilled/.test(st);
       return statusFilter === "done" ? isDone : !isDone;
     }
 
@@ -528,21 +528,32 @@
     titleEl.after(bar);
 
     const statusPill = bar.querySelector(".erp-doc-status-pill");
+    const saveBtn = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
+    const modBtn = section.querySelector("button[id$='-modify'], button[id$='-btn-modify']");
+    const delBtn = section.querySelector("button[id$='-delete'], button[id$='-btn-delete']");
     function syncStatusPill() {
       if (!statusPill) return;
-      const saveB = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
-      const modB = section.querySelector("button[id$='-modify'], button[id$='-btn-modify']");
       const lockBanner = section.querySelector("#grn-lock-banner:not([hidden])");
+      const docMode = section.dataset.docMode || "";
       let label = "Draft";
       let tone = "draft";
       if (lockBanner) {
         label = "Locked";
         tone = "locked";
-      } else if (saveB && saveB.disabled && modB && !modB.disabled) {
+      } else if (docMode === "view") {
         label = "Saved";
         tone = "saved";
-      } else if (saveB && !saveB.disabled && modB && modB.disabled && spec.summaryFields().docNo !== "New") {
-        label = "Draft / Edit";
+      } else if (docMode === "modify") {
+        label = "Editing";
+        tone = "edit";
+      } else if (docMode === "new") {
+        label = "Draft";
+        tone = "draft";
+      } else if (saveBtn && saveBtn.disabled && (!modBtn || !modBtn.disabled)) {
+        label = "Saved";
+        tone = "saved";
+      } else if (saveBtn && !saveBtn.disabled && modBtn && modBtn.disabled && delBtn && !delBtn.disabled) {
+        label = "Editing";
         tone = "edit";
       }
       if (statusPill.textContent !== label) {
@@ -749,7 +760,7 @@
         });
         moreMenuEl.addEventListener("click", () => closeMore());
         moreMenuEl.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") { e.stopPropagation(); closeMore(); moreBtnEl.focus(); }
+          if (e.key === "Escape" && !moreMenuEl.hidden) { e.stopPropagation(); closeMore(); moreBtnEl.focus(); }
         });
         document.addEventListener("click", (e) => {
           if (!moreWrap.contains(e.target)) closeMore();
@@ -823,7 +834,8 @@
             } else {
               const txt = tr.textContent.replace(/\s+/g, " ").trim();
               if (!txt || /no items|no pending|click/i.test(txt)) continue;
-              const qtyEl = tr.querySelector("input[type='number'], input[data-qty]");
+              const qtyEls = Array.from(tr.querySelectorAll("input[type='number'], input[data-qty]"));
+              const qtyEl = (sectionId === "grn" && qtyEls.length > 1) ? qtyEls[1] : qtyEls[0];
               if (qtyEl && Number(qtyEl.value || 0) <= 0) {
                 if (!firstMissing) firstMissing = qtyEl;
                 continue;
@@ -935,6 +947,9 @@
           nextBtn.textContent = `Next: ${cleanNext} ->`;
         }
         nextBtn.classList.toggle("erp-btn-primary", !isLast);
+        if (saveBtn) {
+          saveBtn.classList.toggle("erp-btn-primary", allMode || isLast);
+        }
         if (nextHintEl) {
           nextHintEl.textContent = isLast
             ? "Final step: Review summary and Save"
@@ -994,10 +1009,12 @@
       });
     }
 
-    // Highlight primary Save CTA visually
-    const saveBtn = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
-    if (saveBtn) saveBtn.classList.add("erp-btn-primary");
-    const delBtn = section.querySelector("button[id$='-delete'], button[id$='-btn-delete']");
+    // Observe save/modify/lock state attributes so status pill updates immediately
+    const attrObs = new MutationObserver(() => syncStatusPill());
+    if (saveBtn) attrObs.observe(saveBtn, { attributes: true, attributeFilter: ["disabled"] });
+    if (modBtn) attrObs.observe(modBtn, { attributes: true, attributeFilter: ["disabled"] });
+    const lockEl = section.querySelector("#grn-lock-banner");
+    if (lockEl) attrObs.observe(lockEl, { attributes: true, attributeFilter: ["hidden"] });
     if (delBtn) delBtn.classList.add("erp-btn-danger");
 
     setStep(0);
@@ -1131,43 +1148,106 @@
 
   function startFormFresh(section) {
     if (!section || section.hidden) return;
+    if (typeof section._erpCancelFresh === "function") {
+      section._erpCancelFresh();
+    }
     if (window._erpCarryForwardActive) {
       window._erpCarryForwardActive = false;
       if (typeof section._erpResetWizard === "function") section._erpResetWizard();
       if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(section);
       return;
     }
+
+    if (typeof section._erpResetWizard === "function") {
+      section._erpResetWizard();
+    }
+    if (typeof window.erpActivatePanel === "function") {
+      window.erpActivatePanel(section);
+    }
+
+    const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
+    const saveBtn = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
+    const alreadyNew = section.dataset.openingNew === "1"
+      || section.dataset.docMode === "new"
+      || Boolean(newBtn && newBtn.disabled && saveBtn && !saveBtn.disabled);
+
+    if (alreadyNew) {
+      setTimeout(() => {
+        if (!section.hidden && (!document.activeElement || !section.contains(document.activeElement))) {
+          focusFirstSelection(section);
+        }
+      }, 40);
+      return;
+    }
+
     let finished = false;
-    let settleTimer = null;
+    let userInteracted = false;
     let maxTimer = null;
 
-    const finish = () => {
+    const cleanup = () => {
       if (finished) return;
       finished = true;
-      clearTimeout(settleTimer);
       clearTimeout(maxTimer);
-      observer.disconnect();
-      if (section.hidden || window._erpCarryForwardActive) return;
-      const newBtn = section.querySelector("button[id$='-new'], button[id$='-btn-new']");
-      if (newBtn && !newBtn.disabled && !newBtn.hidden) {
-        newBtn.click();
-      }
-      if (typeof section._erpResetWizard === "function") {
-        section._erpResetWizard();
-      }
-      if (typeof window.erpActivatePanel === "function") {
-        window.erpActivatePanel(section);
-      }
-      setTimeout(() => focusFirstSelection(section), 40);
+      if (observer) observer.disconnect();
+      section.removeEventListener("pointerdown", markInteracted, true);
+      section.removeEventListener("keydown", markInteracted, true);
+      section.removeEventListener("input", markInteracted, true);
+      section.removeEventListener("change", markInteracted, true);
+      window.removeEventListener("erp:browse-select", onBrowseSelect);
+      if (section._erpCancelFresh === cleanup) delete section._erpCancelFresh;
     };
 
-    const observer = new MutationObserver(() => {
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(finish, 180);
-    });
-    observer.observe(section, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
-    settleTimer = setTimeout(finish, 180);
-    maxTimer = setTimeout(finish, 1200);
+    const markInteracted = (ev) => {
+      if (ev && ev.isTrusted === false && ev.type === "change") return;
+      userInteracted = true;
+      cleanup();
+    };
+
+    const onBrowseSelect = (ev) => {
+      if (!ev?.detail?.sectionId || ev.detail.sectionId === section.id) {
+        userInteracted = true;
+        cleanup();
+      }
+    };
+
+    const tryClickNew = () => {
+      if (finished) return;
+      if (userInteracted || section.hidden || window._erpCarryForwardActive) {
+        cleanup();
+        return;
+      }
+      if (section.dataset.openingNew === "1" || section.dataset.docMode === "new") {
+        cleanup();
+        return;
+      }
+      if (newBtn && !newBtn.disabled && !newBtn.hidden) {
+        cleanup();
+        newBtn.click();
+        if (typeof section._erpResetWizard === "function") section._erpResetWizard();
+        if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(section);
+        setTimeout(() => {
+          if (!section.hidden && (!document.activeElement || !section.contains(document.activeElement))) {
+            focusFirstSelection(section);
+          }
+        }, 40);
+      }
+    };
+
+    section._erpCancelFresh = cleanup;
+    section.addEventListener("pointerdown", markInteracted, true);
+    section.addEventListener("keydown", markInteracted, true);
+    section.addEventListener("input", markInteracted, true);
+    section.addEventListener("change", markInteracted, true);
+    window.addEventListener("erp:browse-select", onBrowseSelect);
+
+    const observer = newBtn
+      ? new MutationObserver(() => tryClickNew())
+      : null;
+    if (observer && newBtn) {
+      observer.observe(newBtn, { attributes: true, attributeFilter: ["disabled"] });
+    }
+    maxTimer = setTimeout(cleanup, 600);
+    setTimeout(tryClickNew, 0);
   }
 
   function enableEnterNextField(section) {
@@ -1310,7 +1390,15 @@
       }
       return false;
     } },
-    mfgpo: { nextForm: "frmDC", nextLabel: "Delivery Challan" },
+    mfgpo: { nextForm: "frmDC", nextLabel: "Delivery Challan", customNext: () => {
+      const ctx = typeof window.getMfgPoContext === "function" ? window.getMfgPoContext() : null;
+      if (ctx && typeof window.openDcFromMfgPo === "function") {
+        window._erpCarryForwardActive = true;
+        window.openDcFromMfgPo(ctx);
+        return true;
+      }
+      return false;
+    } },
     dc: { nextForm: "frmInvoice", nextLabel: "Manufacturing Invoice", customNext: () => {
       const ctx = typeof window.getDcContext === "function" ? window.getDcContext() : null;
       if (ctx && typeof window.openInvoiceMfgFromDc === "function") {
@@ -1360,6 +1448,8 @@
   function closePostSaveModal() {
     const modal = document.getElementById("erp-post-save-modal");
     if (modal) modal.hidden = true;
+    lastPostSaveModalAt = 0;
+    lastPostSaveModalSection = "";
     if (typeof psTrapCleanup === "function") {
       psTrapCleanup();
       psTrapCleanup = null;
@@ -1421,22 +1511,54 @@
     const closer = CLOSE_FN_MAP[section.id];
     if (typeof closer === "function") closer();
     else section.hidden = true;
-    if (typeof cfg.customNext === "function" && cfg.customNext()) return;
+    if (typeof cfg.customNext === "function") {
+      let handled = false;
+      try {
+        handled = Boolean(cfg.customNext());
+      } finally {
+        window._erpCarryForwardActive = false;
+      }
+      if (handled) return;
+    }
     if (window.ERP_NAV && typeof window.ERP_NAV.dispatchMenuItem === "function") {
       window.ERP_NAV.dispatchMenuItem({ form: cfg.nextForm, label: cfg.nextLabel });
     }
   }
 
   let lastPostSaveModalAt = 0;
+  let lastPostSaveModalSection = "";
+  let suppressAlertTimer = null;
+
+  function setSuppressSaveAlert(on, ttlMs = 1500) {
+    if (suppressAlertTimer) {
+      clearTimeout(suppressAlertTimer);
+      suppressAlertTimer = null;
+    }
+    window._erpSuppressSaveAlert = Boolean(on);
+    if (on && ttlMs > 0) {
+      suppressAlertTimer = setTimeout(() => {
+        suppressAlertTimer = null;
+        window._erpSuppressSaveAlert = false;
+      }, ttlMs);
+    }
+  }
 
   function openPostSaveModal(section) {
     if (!section || section.hidden) return;
-    if (Date.now() - lastPostSaveModalAt < 1500) return;
+    if (lastPostSaveModalSection === section.id && Date.now() - lastPostSaveModalAt < 1500) return;
     const cfg = NEXT_FLOW_MAP[section.id];
     if (!cfg) return;
     lastPostSaveModalAt = Date.now();
-    window._erpSuppressSaveAlert = true;
-    setTimeout(() => { window._erpSuppressSaveAlert = false; }, 1200);
+    lastPostSaveModalSection = section.id;
+    setSuppressSaveAlert(true, 1200);
+
+    const infoBox = document.getElementById("info");
+    const infoTextEl = document.getElementById("info-text");
+    if (infoBox && !infoBox.hidden && infoTextEl && /\b(saved|modified|stored|updated|created)\b/i.test(infoTextEl.textContent || "")) {
+      const okBtn = document.getElementById("info-ok");
+      if (okBtn) okBtn.click();
+      else infoBox.hidden = true;
+    }
 
     const triggerEl = document.activeElement;
     const modal = ensurePostSaveModal();
@@ -1527,6 +1649,9 @@
     setTimeout(() => (hasPrint ? btnPrintContinue : btnContinue).focus(), 20);
   }
 
+  const verifiedSaveAt = new Map();
+  const MAPPED_SAVE_SECTIONS = new Set(Object.values(URL_TO_SECTION_MAP));
+
   function attachSaveObserver(section) {
     if (!section || section.dataset.saveObsReady === "true") return;
     const saveBtn = section.querySelector("button[id$='-save'], button[id$='-btn-save']");
@@ -1534,9 +1659,39 @@
     section.dataset.saveObsReady = "true";
 
     let pendingSaveAt = 0;
+    const clearPending = () => { pendingSaveAt = 0; };
+
     saveBtn.addEventListener("click", () => {
       pendingSaveAt = Date.now();
     });
+
+    document.addEventListener("click", (e) => {
+      if (!pendingSaveAt) return;
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      if (t.closest("#ask-no, #info-ok, .erp-wiz-browse") || t.id === "ask") {
+        clearPending();
+        return;
+      }
+      const inSecBtn = t.closest("button");
+      if (inSecBtn && section.contains(inSecBtn) && inSecBtn !== saveBtn && !inSecBtn.closest("#ask-yes")) {
+        const bid = String(inSecBtn.id || "");
+        if (/(-new|-first|-prev|-next|-last|-find|-close|-x|-delete)$/i.test(bid)) {
+          clearPending();
+        }
+      }
+    }, true);
+
+    document.addEventListener("erp:save-aborted", (e) => {
+      if (!e?.detail?.sectionId || e.detail.sectionId === section.id) clearPending();
+    });
+    document.addEventListener("erp:form-opened", clearPending);
+    window.addEventListener("erp:browse-select", clearPending);
+
+    const visObs = new MutationObserver(() => {
+      if (section.hidden) clearPending();
+    });
+    visObs.observe(section, { attributes: true, attributeFilter: ["hidden"] });
 
     const obs = new MutationObserver(() => {
       if (!pendingSaveAt) return;
@@ -1548,7 +1703,10 @@
         ? window.erpGetActivePanel() === section
         : !section.hidden;
       if (saveBtn.disabled && !section.hidden && isActive) {
+        const requiresFetchVerify = MAPPED_SAVE_SECTIONS.has(section.id);
         pendingSaveAt = 0;
+        // Mapped endpoints trigger openPostSaveModal directly from installSaveFetchHook on verified HTTP 200
+        if (requiresFetchVerify) return;
         setTimeout(() => openPostSaveModal(section), 120);
       }
     });
@@ -1565,12 +1723,26 @@
         const urlStr = typeof input === "string" ? input : (input && input.url) || "";
         const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
         const savePathMatch = urlStr.match(/(\/api\/[a-z0-9-]+\/save)(?:\?|$)/i);
-        if (method === "POST" && savePathMatch && resp.ok) {
+        if (method === "POST" && savePathMatch) {
           const savePath = savePathMatch[1].toLowerCase();
+          const mappedId = URL_TO_SECTION_MAP[savePath];
+          if (!resp.ok) {
+            setSuppressSaveAlert(false, 0);
+            document.dispatchEvent(new CustomEvent("erp:save-aborted", { detail: { sectionId: mappedId } }));
+            return resp;
+          }
+          // Set suppression synchronously before caller's `await response.json()` resolves,
+          // preventing a microtask race where #info opens on top of #erp-post-save-modal.
+          if (mappedId && NEXT_FLOW_MAP[mappedId]) {
+            setSuppressSaveAlert(true, 1500);
+          }
           const cloned = resp.clone();
           cloned.json().then((json) => {
-            if (json && (json.error || json.ok === false || json.confirm || json.needsConfirm)) return;
-            const mappedId = URL_TO_SECTION_MAP[savePath];
+            if (json && (json.error || json.ok === false || json.confirm || json.needsConfirm)) {
+              setSuppressSaveAlert(false, 0);
+              document.dispatchEvent(new CustomEvent("erp:save-aborted", { detail: { sectionId: mappedId } }));
+              return;
+            }
             let active = mappedId ? document.getElementById(mappedId) : null;
             if (!active || active.hidden) {
               const front = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
@@ -1578,11 +1750,17 @@
                 ? front
                 : Object.keys(NEXT_FLOW_MAP).map((id) => document.getElementById(id)).find((sec) => sec && !sec.hidden);
             }
-            if (!active) return;
+            if (!active) {
+              setSuppressSaveAlert(false, 0);
+              return;
+            }
 
-            window._erpSuppressSaveAlert = true;
+            verifiedSaveAt.set(active.id, Date.now());
+            setSuppressSaveAlert(true, 1500);
             setTimeout(() => openPostSaveModal(active), 120);
-          }).catch(() => {});
+          }).catch(() => {
+            setSuppressSaveAlert(false, 0);
+          });
         }
       } catch {}
       return resp;
@@ -1610,6 +1788,7 @@
     document.addEventListener("erp:form-opened", (e) => {
       const formName = e.detail?.form || "";
       const mappedId = FORM_TO_SECTION_MAP[formName];
+      if (formName && !mappedId) return;
       let active = mappedId ? document.getElementById(mappedId) : null;
       if (!active || active.hidden) {
         const front = typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;

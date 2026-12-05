@@ -541,7 +541,7 @@
       sec.hidden = false;
       sec.classList.remove("erp-panel-parked");
       if (typeof window.erpActivatePanel === "function") {
-        window.erpActivatePanel("receipts");
+        window.erpActivatePanel(sec);
       }
       loadNewReceipt();
     }
@@ -553,7 +553,7 @@
     sec.hidden = false;
     sec.classList.remove("erp-panel-parked");
     if (typeof window.erpActivatePanel === "function") {
-      window.erpActivatePanel("receipts");
+      window.erpActivatePanel(sec);
     }
     await loadNewReceipt();
     if (!ctx) return;
@@ -571,6 +571,7 @@
       const bNo = String(b.billNo || "").trim().toLowerCase();
       if ((targetInvNo && bNo === targetInvNo) || (targetIds.size > 0 && targetIds.has(bId))) {
         state.selectedBills.set(bId, {
+          billId: b.billId,
           billNo: b.billNo,
           billDate: b.billDate,
           billAmount: b.billAmount,

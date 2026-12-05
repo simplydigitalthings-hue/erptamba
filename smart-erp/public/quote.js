@@ -2,6 +2,7 @@
   let mode = "view"; // "view" | "new" | "modify"
   let currentNote = null;
   let lines = [];
+  let isSaving = false;
   let meta = {
     prefix: "",
     customers: [],
@@ -75,6 +76,10 @@
 
   function setMode(newMode) {
     mode = newMode;
+    if (dom.section) {
+      dom.section.dataset.docMode = mode;
+      if (typeof dom.section._erpSyncStatus === "function") dom.section._erpSyncStatus();
+    }
     const isEdit = (mode === "new" || mode === "modify");
 
     dom.cust.disabled = !isEdit;
@@ -140,21 +145,7 @@
       const tdSl = document.createElement("td");
       tdSl.style.textAlign = "center";
       tdSl.style.whiteSpace = "nowrap";
-      if (isEdit) {
-        tdSl.innerHTML = `<span style="margin-right:4px;">${line.sl}</span><button type="button" class="quote-row-del" title="Delete row" style="cursor:pointer;color:#c00;border:none;background:none;font-weight:bold;font-size:12px;">×</button>`;
-        const delBtn = tdSl.querySelector(".quote-row-del");
-        delBtn.addEventListener("click", () => {
-          if (lines.length <= 1) {
-            lines[0] = { sl: 1, itemId: 0, code: "", name: "", uom: "", moq: "", rate: "", amount: "0.00" };
-          } else {
-            lines.splice(index, 1);
-          }
-          recalculateTotal();
-          renderGrid();
-        });
-      } else {
-        tdSl.textContent = line.sl;
-      }
+      tdSl.textContent = line.sl;
       tr.appendChild(tdSl);
 
       // Col 2: Item Code / Part No
@@ -352,6 +343,28 @@
       tdAmt.textContent = line.amount || fmt2((Number(line.moq) || 0) * (Number(line.rate) || 0));
       tr.appendChild(tdAmt);
 
+      // Col 8: Row Delete Action
+      const tdAct = document.createElement("td");
+      tdAct.style.textAlign = "center";
+      if (isEdit) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "quote-row-del erp-row-del";
+        delBtn.title = "Delete row";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", () => {
+          if (lines.length <= 1) {
+            lines[0] = { sl: 1, itemId: 0, code: "", name: "", uom: "", moq: "", rate: "", amount: "0.00" };
+          } else {
+            lines.splice(index, 1);
+          }
+          recalculateTotal();
+          renderGrid();
+        });
+        tdAct.appendChild(delBtn);
+      }
+      tr.appendChild(tdAct);
+
       dom.gridBody.appendChild(tr);
     });
 
@@ -479,66 +492,71 @@
   }
 
   async function fetchBundle(targetId, isNew = false, quoteNoParam = "") {
-    let url = "/api/quote";
-    if (isNew) {
-      url += "?new=1";
-    } else if (targetId) {
-      url += `?id=${targetId}`;
-    } else if (quoteNoParam) {
-      url += `?quoteNo=${encodeURIComponent(quoteNoParam)}`;
+    if (dom.section && isNew) dom.section.dataset.openingNew = "1";
+    try {
+      let url = "/api/quote";
+      if (isNew) {
+        url += "?new=1";
+      } else if (targetId) {
+        url += `?id=${targetId}`;
+      } else if (quoteNoParam) {
+        url += `?quoteNo=${encodeURIComponent(quoteNoParam)}`;
+      }
+
+      const data = await apiGet(url);
+      if (data.error) {
+        alert(data.error);
+        return null;
+      }
+
+      meta.prefix = data.prefix || "";
+      meta.customers = data.customers || [];
+      meta.items = data.items || [];
+      meta.ids = data.ids || [];
+      meta.nextId = data.nextId;
+      meta.nextNo = data.nextNo;
+
+      populateCustomerSelect();
+
+      if (!isNew && !data.note && meta.ids.length === 0) {
+        isNew = true;
+      }
+
+      if (isNew) {
+        currentNote = null;
+        dom.prefix.value = meta.prefix;
+        dom.cust.value = "";
+        dom.kindAttn.value = "";
+        dom.kindAttnList.innerHTML = "";
+        dom.rem.value = "";
+        dom.quoteNo.value = meta.nextNo || "1 /26-27";
+        dom.quoteDate.value = todayStr();
+        dom.refEnqNo.value = "";
+        dom.refEnqDate.value = todayStr();
+        dom.optMfg.checked = true;
+        dom.totVal.value = "0.00";
+        dom.terms.value = "";
+        lines = [{
+          sl: 1,
+          itemId: 0,
+          code: "",
+          name: "",
+          uom: "",
+          moq: "",
+          rate: "",
+          amount: "0.00"
+        }];
+        setMode("new");
+        updateCorresButton(0, 0);
+        dom.cust.focus();
+      } else {
+        renderNote(data.note);
+      }
+
+      return data;
+    } finally {
+      if (dom.section) delete dom.section.dataset.openingNew;
     }
-
-    const data = await apiGet(url);
-    if (data.error) {
-      alert(data.error);
-      return null;
-    }
-
-    meta.prefix = data.prefix || "";
-    meta.customers = data.customers || [];
-    meta.items = data.items || [];
-    meta.ids = data.ids || [];
-    meta.nextId = data.nextId;
-    meta.nextNo = data.nextNo;
-
-    populateCustomerSelect();
-
-    if (!isNew && !data.note && meta.ids.length === 0) {
-      isNew = true;
-    }
-
-    if (isNew) {
-      currentNote = null;
-      dom.prefix.value = meta.prefix;
-      dom.cust.value = "";
-      dom.kindAttn.value = "";
-      dom.kindAttnList.innerHTML = "";
-      dom.rem.value = "";
-      dom.quoteNo.value = meta.nextNo || "1 /26-27";
-      dom.quoteDate.value = todayStr();
-      dom.refEnqNo.value = "";
-      dom.refEnqDate.value = todayStr();
-      dom.optMfg.checked = true;
-      dom.totVal.value = "0.00";
-      dom.terms.value = "";
-      lines = [{
-        sl: 1,
-        itemId: 0,
-        code: "",
-        name: "",
-        uom: "",
-        moq: "",
-        rate: "",
-        amount: "0.00"
-      }];
-      setMode("new");
-      updateCorresButton(0, 0);
-      dom.cust.focus();
-    } else {
-      renderNote(data.note);
-    }
-
-    return data;
   }
 
   // Event Listeners
@@ -601,6 +619,9 @@
   });
 
   dom.btnSave.addEventListener("click", async () => {
+    if (isSaving) return;
+    isSaving = true;
+    try {
     const custId = Number(dom.cust.value || 0);
     if (!custId) {
       alert("Please Select a Customer.....");
@@ -692,6 +713,9 @@
     if (res.message && !window._erpSuppressSaveAlert) {
       if (typeof window.showToast === "function") window.showToast(res.message, "success");
       else alert(res.message);
+    }
+    } finally {
+      isSaving = false;
     }
   });
 
@@ -916,10 +940,10 @@
   });
 
   // Global methods
-  window.openQuote = async function () {
+  window.openQuote = async function (isNew = false) {
     dom.section.hidden = false;
-    await fetchBundle(0, false);
-    if (!currentNote && mode !== "new") {
+    await fetchBundle(0, Boolean(isNew));
+    if (!isNew && !currentNote && mode !== "new") {
       await fetchBundle(0, true);
     }
   };

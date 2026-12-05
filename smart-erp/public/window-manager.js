@@ -3,7 +3,7 @@
  */
 (() => {
   function init() {
-    const excluded = new Set(["main-window", "login-window"]);
+    const excluded = new Set(["main-window", "login-window", "packing-hub"]);
     const openerAliases = {
       openAuditTrail: "audit-window",
       openTraceability: "traceability-window",
@@ -41,7 +41,8 @@
     }
 
     function activate(panel) {
-      if (!panels.includes(panel) || panel.hidden) return;
+      if (typeof panel === "string") panel = document.getElementById(panel);
+      if (!panel || !panels.includes(panel) || panel.hidden) return;
       const wasParked = panel.classList.contains("erp-panel-parked");
       if (wasParked) panel.classList.remove("erp-panel-parked");
       if (panel.hasAttribute("aria-hidden")) panel.removeAttribute("aria-hidden");

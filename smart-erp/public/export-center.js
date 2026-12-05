@@ -19,11 +19,25 @@
     triggerDownload(`/api/export/excel?${qs}`);
   }
 
+  let exportTrapCleanup = null;
+
   function openExportCenter() {
     const modal = document.getElementById("export-center-modal");
     if (modal) {
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const moreWrap = active && active.closest ? active.closest(".erp-more-actions-wrap") : null;
+      const restoreEl = moreWrap ? (moreWrap.querySelector(".erp-more-actions-btn") || active) : active;
       modal.removeAttribute("hidden");
       modal.style.display = "flex";
+      const focusTarget = document.getElementById("exp-modal-btn-close") ||
+        modal.querySelector("button:not([disabled]), input:not([disabled])");
+      if (focusTarget && typeof focusTarget.focus === "function") {
+        try { focusTarget.focus({ preventScroll: true }); } catch { focusTarget.focus(); }
+      }
+      if (typeof window.erpTrapFocus === "function") {
+        if (typeof exportTrapCleanup === "function") exportTrapCleanup();
+        exportTrapCleanup = window.erpTrapFocus(modal, restoreEl);
+      }
     }
   }
 
@@ -32,6 +46,11 @@
     if (modal) {
       modal.setAttribute("hidden", "hidden");
       modal.style.display = "none";
+    }
+    if (typeof exportTrapCleanup === "function") {
+      const cleanup = exportTrapCleanup;
+      exportTrapCleanup = null;
+      cleanup();
     }
   }
 
@@ -46,6 +65,12 @@
     if (dashBtn) dashBtn.addEventListener("click", openExportCenter);
 
     // Modal Close
+    const modalEl = document.getElementById("export-center-modal");
+    if (modalEl) {
+      modalEl.addEventListener("click", (e) => {
+        if (e.target === modalEl) closeExportCenter();
+      });
+    }
     const closeX = document.getElementById("exp-modal-close-x");
     if (closeX) closeX.addEventListener("click", closeExportCenter);
     const closeBtn = document.getElementById("exp-modal-btn-close");
@@ -186,7 +211,9 @@
           if (typeof window.showToast === "function") window.showToast("Save or open a Purchase Order before downloading PDF.", "warning");
           return;
         }
-        downloadPdf({ type: "po", no: poNoVal });
+        const inp = document.getElementById("exp-input-pono");
+        if (inp) inp.value = poNoVal;
+        openExportCenter();
       });
     }
 
@@ -199,7 +226,11 @@
           if (typeof window.showToast === "function") window.showToast("Save or open a Delivery Challan before downloading PDF.", "warning");
           return;
         }
-        downloadPdf({ type: "dc", no: dcNo, subType: "mfg" });
+        const inp = document.getElementById("exp-input-dcno");
+        if (inp) inp.value = dcNo;
+        const sel = document.getElementById("exp-select-dctype");
+        if (sel) sel.value = "mfg";
+        openExportCenter();
       });
     }
 
@@ -213,7 +244,11 @@
           if (typeof window.showToast === "function") window.showToast("Save or open a Sales Invoice before downloading PDF.", "warning");
           return;
         }
-        downloadPdf({ type: "invoice", no: invNo, subType: "mfg" });
+        const inp = document.getElementById("exp-input-invno");
+        if (inp) inp.value = invNo;
+        const sel = document.getElementById("exp-select-invtype");
+        if (sel) sel.value = "mfg";
+        openExportCenter();
       });
     }
 

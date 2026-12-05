@@ -24,6 +24,7 @@
   let serialPort = null;
   let serialReader = null;
   let isReadingSerial = false;
+  let packingTrapCleanup = null;
 
   function esc(s) {
     return String(s || "").replace(/[&<>"']/g, (m) => ({
@@ -43,7 +44,17 @@
 
   window.openPackingHub = function (prefill = null) {
     if (modal) {
+      const triggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      modal.hidden = false;
       modal.removeAttribute("hidden");
+      const firstFocus = inputSearch || closeBtn || closeX;
+      if (firstFocus && typeof firstFocus.focus === "function") {
+        try { firstFocus.focus({ preventScroll: true }); } catch { firstFocus.focus(); }
+      }
+      if (typeof window.erpTrapFocus === "function") {
+        if (typeof packingTrapCleanup === "function") packingTrapCleanup();
+        packingTrapCleanup = window.erpTrapFocus(modal, triggerEl);
+      }
       loadConsignments();
       if (prefill) {
         initNewConsignment(prefill);
@@ -52,7 +63,15 @@
   };
 
   window.closePackingHub = function () {
-    if (modal) modal.setAttribute("hidden", "true");
+    if (modal) {
+      modal.hidden = true;
+      modal.setAttribute("hidden", "true");
+    }
+    if (typeof packingTrapCleanup === "function") {
+      const cleanup = packingTrapCleanup;
+      packingTrapCleanup = null;
+      cleanup();
+    }
     stopSerialReader();
   };
 

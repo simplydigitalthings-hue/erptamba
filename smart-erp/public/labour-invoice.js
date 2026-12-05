@@ -139,7 +139,7 @@
           opt.textContent = `${s.code} - ${s.name}`;
           dom.posState.append(opt);
         }
-        dom.posState.value = "29";
+        dom.posState.value = factoryState || "29";
       }
     } catch (e) {
       console.warn("Failed to load GST states for Labour Invoice", e);
@@ -236,7 +236,7 @@
     const taxableBase = Math.round((basic + pfAmt) * 100) / 100;
     const otherChrg = Number(dom.otherChrg.value || 0);
 
-    const posState = dom.posState ? (dom.posState.value || "29") : "29";
+    const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
     const isIntraState = (posState === factoryState);
 
     let cgstAmt = 0;
@@ -334,6 +334,58 @@
     })[m]);
   }
 
+  function renderGstSummary(note) {
+    if (!note) {
+      if (dom.taxableAmt) dom.taxableAmt.value = "0.00";
+      if (dom.cgstAmt) dom.cgstAmt.value = "0.00";
+      if (dom.sgstAmt) dom.sgstAmt.value = "0.00";
+      if (dom.igstAmt) dom.igstAmt.value = "0.00";
+      if (dom.totGst) dom.totGst.value = "0.00";
+      if (dom.roundOff) dom.roundOff.value = "0.00";
+      const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
+      const isIntra = (posState === factoryState);
+      if (dom.supplyNature) {
+        dom.supplyNature.textContent = isIntra
+          ? `Intra-State Supply (State ${posState}: CGST 9% + SGST 9%)`
+          : `Inter-State Supply (State ${posState}: IGST 18%)`;
+      }
+      if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
+      if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+      return;
+    }
+
+    const posState = String(note.posState || (dom.posState ? dom.posState.value : "") || factoryState || "29");
+    const cgstAmt = Number(note.cgstAmt || 0);
+    const sgstAmt = Number(note.sgstAmt || 0);
+    const igstAmt = Number(note.igstAmt || 0);
+    const isIntra = (igstAmt > 0 && cgstAmt === 0 && sgstAmt === 0)
+      ? false
+      : ((cgstAmt > 0 || sgstAmt > 0) && igstAmt === 0 ? true : (posState === factoryState));
+
+    if (dom.taxableAmt) dom.taxableAmt.value = fmt2(note.taxableAmt || 0);
+    if (dom.cgstAmt) dom.cgstAmt.value = fmt2(cgstAmt);
+    if (dom.sgstAmt) dom.sgstAmt.value = fmt2(sgstAmt);
+    if (dom.igstAmt) dom.igstAmt.value = fmt2(igstAmt);
+    if (dom.totGst) dom.totGst.value = fmt2(note.totalGst || 0);
+    if (dom.roundOff) dom.roundOff.value = fmt2(note.roundOff || 0);
+
+    if (dom.supplyNature) {
+      if (note.taxRegime && note.taxRegime !== "GST") {
+        const prefix = isIntra ? "Intra-State Supply" : "Inter-State Supply";
+        dom.supplyNature.textContent = `${prefix} (State ${posState}: Non-GST / Exempt 0%)`;
+      } else if (isIntra) {
+        const cRate = (note.cgstRate !== undefined && note.cgstRate !== null) ? Number(note.cgstRate) : 9;
+        const sRate = (note.sgstRate !== undefined && note.sgstRate !== null) ? Number(note.sgstRate) : 9;
+        dom.supplyNature.textContent = `Intra-State Supply (State ${posState}: CGST ${cRate}% + SGST ${sRate}%)`;
+      } else {
+        const iRate = (note.igstRate !== undefined && note.igstRate !== null) ? Number(note.igstRate) : 18;
+        dom.supplyNature.textContent = `Inter-State Supply (State ${posState}: IGST ${iRate}%)`;
+      }
+    }
+    if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
+    if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+  }
+
   function renderNote(note) {
     currentNote = note;
     if (!note) {
@@ -349,13 +401,8 @@
       dom.pfPerc.value = "";
       dom.pfRs.value = "";
 
-      if (dom.posState) dom.posState.value = "29";
-      if (dom.taxableAmt) dom.taxableAmt.value = "0.00";
-      if (dom.cgstAmt) dom.cgstAmt.value = "0.00";
-      if (dom.sgstAmt) dom.sgstAmt.value = "0.00";
-      if (dom.igstAmt) dom.igstAmt.value = "0.00";
-      if (dom.totGst) dom.totGst.value = "0.00";
-      if (dom.roundOff) dom.roundOff.value = "0.00";
+      if (dom.posState) dom.posState.value = factoryState || "29";
+      renderGstSummary(null);
 
       dom.otherChrg.value = "";
       dom.totVal.value = "0.00";
@@ -391,13 +438,8 @@
     dom.pfPerc.value = note.packForwd ? String(note.packForwd) : "";
     dom.pfRs.value = note.packForwardInRs ? String(note.packForwardInRs) : "";
 
-    if (dom.posState) dom.posState.value = note.posState || "29";
-    if (dom.taxableAmt) dom.taxableAmt.value = fmt2(note.taxableAmt || 0);
-    if (dom.cgstAmt) dom.cgstAmt.value = fmt2(note.cgstAmt || 0);
-    if (dom.sgstAmt) dom.sgstAmt.value = fmt2(note.sgstAmt || 0);
-    if (dom.igstAmt) dom.igstAmt.value = fmt2(note.igstAmt || 0);
-    if (dom.totGst) dom.totGst.value = fmt2(note.totalGst || 0);
-    if (dom.roundOff) dom.roundOff.value = fmt2(note.roundOff || 0);
+    if (dom.posState) dom.posState.value = note.posState || factoryState || "29";
+    renderGstSummary(note);
 
     dom.otherChrg.value = note.anyOtherChrg ? String(note.anyOtherChrg) : "";
     dom.totVal.value = fmt2(note.totVal || 0);
@@ -440,6 +482,7 @@
     meta.currencies = data.currencies || [];
     meta.ids = data.ids || [];
     meta.nextNo = data.nextNo || "1";
+    if (data.factoryState) factoryState = String(data.factoryState);
 
     populateDropdowns();
 
@@ -457,13 +500,8 @@
       dom.pfPerc.value = "";
       dom.pfRs.value = "";
 
-      if (dom.posState) dom.posState.value = "29";
-      if (dom.taxableAmt) dom.taxableAmt.value = "0.00";
-      if (dom.cgstAmt) dom.cgstAmt.value = "0.00";
-      if (dom.sgstAmt) dom.sgstAmt.value = "0.00";
-      if (dom.igstAmt) dom.igstAmt.value = "0.00";
-      if (dom.totGst) dom.totGst.value = "0.00";
-      if (dom.roundOff) dom.roundOff.value = "0.00";
+      if (dom.posState) dom.posState.value = factoryState || "29";
+      renderGstSummary(null);
 
       dom.otherChrg.value = "";
       dom.totVal.value = "0.00";
@@ -497,8 +535,8 @@
     if (!custId) return;
 
     const cObj = (meta.customers || []).find(c => c.id === custId) || (meta.allCustomers || []).find(c => c.id === custId);
-    if (cObj && cObj.stateCode && dom.posState) {
-      dom.posState.value = cObj.stateCode;
+    if (cObj && dom.posState) {
+      dom.posState.value = cObj.stateCode || factoryState || "29";
     }
     recalcTotals();
 
@@ -597,6 +635,7 @@
 
     if (!confirm("Are You Sure To Save ?")) return;
 
+    const posStateVal = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
     const payload = {
       isNew: (mode === "new"),
       custId,
@@ -610,13 +649,13 @@
       packForwardInRs: Number(dom.pfRs.value || 0),
 
       taxRegime: "GST",
-      posState: dom.posState ? (dom.posState.value || "29") : "29",
+      posState: posStateVal,
       taxableAmt: Number(dom.taxableAmt ? dom.taxableAmt.value : 0) || 0,
-      cgstRate: ((dom.posState ? dom.posState.value : "29") === factoryState) ? 9 : 0,
+      cgstRate: (posStateVal === factoryState) ? 9 : 0,
       cgstAmt: Number(dom.cgstAmt ? dom.cgstAmt.value : 0) || 0,
-      sgstRate: ((dom.posState ? dom.posState.value : "29") === factoryState) ? 9 : 0,
+      sgstRate: (posStateVal === factoryState) ? 9 : 0,
       sgstAmt: Number(dom.sgstAmt ? dom.sgstAmt.value : 0) || 0,
-      igstRate: ((dom.posState ? dom.posState.value : "29") !== factoryState) ? 18 : 0,
+      igstRate: (posStateVal !== factoryState) ? 18 : 0,
       igstAmt: Number(dom.igstAmt ? dom.igstAmt.value : 0) || 0,
       totalGst: Number(dom.totGst ? dom.totGst.value : 0) || 0,
       roundOff: Number(dom.roundOff ? dom.roundOff.value : 0) || 0,
@@ -865,7 +904,16 @@
 
     const note = currentNote;
     const title = type === "tax" ? "TAX INVOICE (JOB WORK)" : (type === "excise" ? "TAX INVOICE (LABOUR)" : "EXPORT INVOICE (LABOUR)");
-    const isInter = (note.posState && note.posState !== factoryState) || (note.igstAmt > 0);
+    const cgstAmt = Number(note.cgstAmt || 0);
+    const sgstAmt = Number(note.sgstAmt || 0);
+    const igstAmt = Number(note.igstAmt || 0);
+    const isInter = (igstAmt > 0 && cgstAmt === 0 && sgstAmt === 0)
+      ? true
+      : ((cgstAmt > 0 || sgstAmt > 0) && igstAmt === 0 ? false : Boolean(note.posState && String(note.posState) !== String(factoryState)));
+    const isNonGst = Boolean(note.taxRegime && note.taxRegime !== "GST");
+    const cRate = Number(note.cgstRate ?? 9);
+    const sRate = Number(note.sgstRate ?? 9);
+    const iRate = Number(note.igstRate ?? 18);
     const grandTotal = Number(note.totVal || 0);
 
     const html = `
@@ -938,12 +986,14 @@
           </div>
           <div class="doc-summary-box">
             <table class="doc-summary-table">
-              <tr><td>Taxable Value</td><td class="doc-num">${PK.fmtRs(note.taxableAmt || grandTotal)}</td></tr>
+              <tr><td>Taxable Value</td><td class="doc-num">${PK.fmtRs(note.taxableAmt ?? grandTotal)}</td></tr>
               ${(note.packForwd || note.packForwardInRs) ? `<tr><td>P &amp; F</td><td class="doc-num">${PK.fmtRs(note.packForwd || note.packForwardInRs)}</td></tr>` : ""}
-              ${!isInter ? `
-                <tr><td>CGST (9%)</td><td class="doc-num">${PK.fmtRs(note.cgstAmt || 0)}</td></tr>
-                <tr><td>SGST (9%)</td><td class="doc-num">${PK.fmtRs(note.sgstAmt || 0)}</td></tr>
-              ` : `<tr><td>IGST (18%)</td><td class="doc-num">${PK.fmtRs(note.igstAmt || 0)}</td></tr>`}
+              ${isNonGst ? `
+                <tr><td>Non-GST / Exempt (0%)</td><td class="doc-num">${PK.fmtRs(0)}</td></tr>
+              ` : (!isInter ? `
+                <tr><td>CGST (${cRate}%)</td><td class="doc-num">${PK.fmtRs(cgstAmt)}</td></tr>
+                <tr><td>SGST (${sRate}%)</td><td class="doc-num">${PK.fmtRs(sgstAmt)}</td></tr>
+              ` : `<tr><td>IGST (${iRate}%)</td><td class="doc-num">${PK.fmtRs(igstAmt)}</td></tr>`)}
               <tr><td><strong>Total GST</strong></td><td class="doc-num"><strong>${PK.fmtRs(note.totalGst || 0)}</strong></td></tr>
               ${note.anyOtherChrg ? `<tr><td>Other Charges</td><td class="doc-num">${PK.fmtRs(note.anyOtherChrg)}</td></tr>` : ""}
               ${note.roundOff ? `<tr><td>Round Off</td><td class="doc-num">${PK.fmtRs(note.roundOff)}</td></tr>` : ""}

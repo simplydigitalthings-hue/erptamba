@@ -19,6 +19,7 @@
 
   const section = document.getElementById("grn");
   if (!section) return;
+  let isSaving = false;
 
   const txtPurchId = document.getElementById("grn-purch-id");
   const txtDateTime = document.getElementById("grn-date-time");
@@ -84,6 +85,8 @@
   }
 
   async function loadBundle(url) {
+    const isNewReq = String(url || "").includes("new=1");
+    if (section && isNewReq) section.dataset.openingNew = "1";
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -96,6 +99,8 @@
     } catch (err) {
       console.error("loadBundle error:", err);
       alert("Failed to load GRN data: " + err.message);
+    } finally {
+      if (section) delete section.dataset.openingNew;
     }
   }
 
@@ -149,6 +154,12 @@
     // Populate POs
     if (state.meta.openPOs && state.meta.openPOs.length) {
       renderSelectOptions(cmbPoNo, state.meta.openPOs, "poNo", "poNo", "(None)");
+      if (note.poNo && !Array.from(cmbPoNo.options).some((o) => o.value === note.poNo)) {
+        const extraOpt = document.createElement("option");
+        extraOpt.value = note.poNo;
+        extraOpt.textContent = note.poNo;
+        cmbPoNo.appendChild(extraOpt);
+      }
       cmbPoNo.value = note.poNo || "";
     } else if (note.poNo) {
       cmbPoNo.innerHTML = `<option value="${escapeHtml(note.poNo)}">${escapeHtml(note.poNo)}</option>`;
@@ -184,6 +195,9 @@
   }
 
   function updateUiMode() {
+    if (section) {
+      section.dataset.docMode = state.mode;
+    }
     const isEditing = state.mode === "new" || state.mode === "modify";
     const inputs = [
       cmbVendor, cmbCostCntr, txtTransport, txtVehicle, txtTransFrom, txtTransTo,
@@ -211,6 +225,7 @@
     [btnFirst, btnPrev, btnNext, btnLast, btnSearch].forEach((b) => {
       if (b) b.disabled = isEditing;
     });
+    if (section && typeof section._erpSyncStatus === "function") section._erpSyncStatus();
   }
 
   async function onVendorChanged() {
@@ -445,6 +460,9 @@
   }
 
   async function handleSave() {
+    if (isSaving) return;
+    isSaving = true;
+    try {
     const vendorCode = Number(cmbVendor.value);
     if (!vendorCode) {
       alert("Please Select a VENDOR.....");
@@ -505,7 +523,6 @@
       lines: validLines
     };
 
-    try {
       const res = await fetch("/api/grn/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -524,6 +541,8 @@
     } catch (err) {
       console.error("Save error:", err);
       alert("Network error while saving: " + err.message);
+    } finally {
+      isSaving = false;
     }
   }
 
@@ -802,7 +821,7 @@
 
   window.openGrn = function (purchId) {
     section.hidden = false;
-    if (purchId) {
+    if (purchId && typeof purchId !== "boolean") {
       loadBundle(`/api/grn?id=${purchId}`);
     } else {
       loadBundle("/api/grn?new=1");

@@ -10,8 +10,31 @@
     batchRows: [],
     activeDrawerRowIdx: -1,
     drawerBills: [],
+    advAdjust: {
+      loaded: false,
+      partyName: "",
+      partyType: "Customer",
+      isExpense: false,
+      type: "Sales",
+      partyId: 0,
+      totalAdvance: 0,
+      advances: [],
+      bills: []
+    },
     searchDebounce: null
   };
+
+  const PARTY_TYPES_BY_VOUCHER_TYPE = {
+    Payment: ["Vendor", "Sub-Contractor", "Expense"],
+    Receipt: ["Customer"]
+  };
+
+  function allowedPartyTypesFor(voucherType) {
+    return PARTY_TYPES_BY_VOUCHER_TYPE[voucherType] || PARTY_TYPES_BY_VOUCHER_TYPE.Payment;
+  }
+
+  let isSingleVoucherSaving = false;
+  let isBatchSaving = false;
 
   function el(id) {
     return document.getElementById(id);
@@ -66,9 +89,38 @@
     });
 
     if (tabName === "overview") loadOverview();
-    else if (tabName === "book") loadBook();
-    else if (tabName === "batch" && state.batchRows.length === 0) addBatchRow();
-    else if (tabName === "voucher") syncSingleVoucherPreview();
+    else {
+      if (state.parties.length === 0 && state.banks.length === 0) ensurePartiesLoaded();
+      if (tabName === "book") loadBook();
+      else if (tabName === "batch" && state.batchRows.length === 0) addBatchRow();
+      else if (tabName === "voucher") syncSingleVoucherPreview();
+    }
+  }
+
+  let partiesLoadPromise = null;
+  async function ensurePartiesLoaded(force = false) {
+    if (!force && (state.parties.length > 0 || state.banks.length > 0)) {
+      populateDatalists();
+      return;
+    }
+    if (partiesLoadPromise && !force) return partiesLoadPromise;
+    partiesLoadPromise = (async () => {
+      try {
+        const ptRes = await fetch("/api/cashflow/parties");
+        if (ptRes.ok) {
+          const ptData = await ptRes.json();
+          state.parties = ptData.parties || [];
+          state.banks = ptData.banks || [];
+          populateDatalists();
+          syncSingleVoucherPreview();
+        }
+      } catch (err) {
+        console.error("ensurePartiesLoaded error:", err);
+      } finally {
+        partiesLoadPromise = null;
+      }
+    })();
+    return partiesLoadPromise;
   }
 
   /* --------------------------------------------------------------------------
@@ -225,12 +277,39 @@
     // Populate Single Voucher Bank select
     const svBank = el("cf-sv-bank");
     if (svBank) {
+      const curBank = svBank.value;
       svBank.innerHTML = `<option value="">-- Choose Bank --</option>`;
       for (const b of state.banks) {
         const opt = document.createElement("option");
         opt.value = String(b.id);
         opt.textContent = b.name;
         svBank.appendChild(opt);
+      }
+      if (curBank) svBank.value = curBank;
+    }
+
+    // Backfill batch row bankIds & empty bank selects once state.banks loads
+    if (state.banks.length > 0) {
+      const validBankIds = new Set(state.banks.map(b => Number(b.id)));
+      const defaultBankId = Number(state.banks[0].id);
+      state.batchRows.forEach((r) => {
+        if (r.accountType === "Bank" && !validBankIds.has(Number(r.bankId))) {
+          r.bankId = defaultBankId;
+        }
+      });
+      const tbody = el("cf-batch-tbody");
+      if (tbody) {
+        tbody.querySelectorAll('tr[data-row-idx]').forEach((tr) => {
+          const idx = Number(tr.dataset.rowIdx);
+          const sel = tr.querySelector('select[data-col="bankId"]');
+          const row = state.batchRows[idx];
+          if (sel && row && sel.options.length === 0) {
+            sel.innerHTML = state.banks.map(b =>
+              `<option value="${b.id}" ${Number(row.bankId) === Number(b.id) ? "selected" : ""}>${escapeHtml(b.name)}</option>`
+            ).join("");
+            if (validBankIds.has(Number(row.bankId))) sel.value = String(row.bankId);
+          }
+        });
       }
     }
   }
@@ -496,10 +575,17 @@
     let totalAmt = 0;
 
     state.batchRows.forEach((r, idx) => {
+      r.type = (r.type === "Receipt") ? "Receipt" : "Payment";
+      const allowedPts = allowedPartyTypesFor(r.type);
+      if (!allowedPts.includes(r.partyType)) {
+        r.partyType = allowedPts[0];
+        r.partyId = 0;
+      }
       const amtNum = parseFloat(r.amount) || 0;
       totalAmt += amtNum;
 
       const bankOptions = state.banks.map(b => `<option value="${b.id}" ${Number(r.bankId) === Number(b.id) ? "selected" : ""}>${escapeHtml(b.name)}</option>`).join("");
+      const partyTypeOptions = allowedPts.map(pt => `<option value="${escapeHtml(pt)}" ${r.partyType === pt ? "selected" : ""}>${escapeHtml(pt)}</option>`).join("");
 
       html += `
         <tr data-row-idx="${idx}">
@@ -509,7 +595,6 @@
             <select class="cf-grid-input" data-col="type">
               <option value="Payment" ${r.type === "Payment" ? "selected" : ""}>Payment (Out)</option>
               <option value="Receipt" ${r.type === "Receipt" ? "selected" : ""}>Receipt (In)</option>
-              <option value="Contra" ${r.type === "Contra" ? "selected" : ""}>Contra (Transfer)</option>
             </select>
           </td>
           <td>
@@ -525,10 +610,7 @@
           </td>
           <td>
             <select class="cf-grid-input" data-col="partyType">
-              <option value="Vendor" ${r.partyType === "Vendor" ? "selected" : ""}>Vendor</option>
-              <option value="Customer" ${r.partyType === "Customer" ? "selected" : ""}>Customer</option>
-              <option value="Sub-Contractor" ${r.partyType === "Sub-Contractor" ? "selected" : ""}>Sub-Contractor</option>
-              <option value="Expense" ${r.partyType === "Expense" ? "selected" : ""}>Expense</option>
+              ${partyTypeOptions}
             </select>
           </td>
           <td>
@@ -574,14 +656,67 @@
         const col = e.target.dataset.col;
         state.batchRows[idx][col] = e.target.value;
 
-        if (col === "partyName") {
-          // Auto-match party type and id from datalist
-          const matched = state.parties.find(p => p.name.toLowerCase() === e.target.value.toLowerCase().trim());
+        if (col === "type") {
+          const allowedPts = allowedPartyTypesFor(e.target.value);
+          if (!allowedPts.includes(state.batchRows[idx].partyType)) {
+            state.batchRows[idx].partyType = allowedPts[0];
+            state.batchRows[idx].partyId = 0;
+          }
+          const ptSelect = tr.querySelector('[data-col="partyType"]');
+          if (ptSelect) {
+            ptSelect.innerHTML = allowedPts.map(pt =>
+              `<option value="${escapeHtml(pt)}" ${state.batchRows[idx].partyType === pt ? "selected" : ""}>${escapeHtml(pt)}</option>`
+            ).join("");
+            ptSelect.value = state.batchRows[idx].partyType;
+          }
+          const trimmed = String(state.batchRows[idx].partyName || "").toLowerCase().trim();
+          const matched = trimmed
+            ? state.parties.find(p => p.name.toLowerCase() === trimmed && p.type === state.batchRows[idx].partyType && allowedPts.includes(p.type))
+            : null;
+          state.batchRows[idx].partyId = matched ? matched.id : 0;
+          if (state.batchRows[idx].allocations && state.batchRows[idx].allocations.length > 0) {
+            state.batchRows[idx].allocations = [];
+            state.batchRows[idx].autoAllocate = true;
+            const matchBtn = tr.querySelector(".btn-match-bills");
+            if (matchBtn) matchBtn.textContent = "Auto FIFO";
+          }
+        } else if (col === "partyName") {
+          // Auto-match party type and id from datalist (strictly within allowed party types for this voucher direction)
+          const trimmed = e.target.value.toLowerCase().trim();
+          const curType = state.batchRows[idx].partyType;
+          const allowedPts = allowedPartyTypesFor(state.batchRows[idx].type);
+          const matched = state.parties.find(p => p.name.toLowerCase() === trimmed && p.type === curType && allowedPts.includes(p.type))
+            || state.parties.find(p => p.name.toLowerCase() === trimmed && allowedPts.includes(p.type));
           if (matched) {
             state.batchRows[idx].partyType = matched.type;
             state.batchRows[idx].partyId = matched.id;
             const ptSelect = tr.querySelector('[data-col="partyType"]');
             if (ptSelect) ptSelect.value = matched.type;
+          } else {
+            state.batchRows[idx].partyId = 0;
+          }
+          if (state.batchRows[idx].allocations && state.batchRows[idx].allocations.length > 0) {
+            state.batchRows[idx].allocations = [];
+            state.batchRows[idx].autoAllocate = true;
+            const matchBtn = tr.querySelector(".btn-match-bills");
+            if (matchBtn) matchBtn.textContent = "Auto FIFO";
+          }
+        } else if (col === "partyType") {
+          const allowedPts = allowedPartyTypesFor(state.batchRows[idx].type);
+          if (!allowedPts.includes(e.target.value)) {
+            state.batchRows[idx].partyType = allowedPts[0];
+            e.target.value = allowedPts[0];
+          }
+          const trimmed = String(state.batchRows[idx].partyName || "").toLowerCase().trim();
+          const matched = trimmed
+            ? state.parties.find(p => p.name.toLowerCase() === trimmed && p.type === state.batchRows[idx].partyType)
+            : null;
+          state.batchRows[idx].partyId = matched ? matched.id : 0;
+          if (state.batchRows[idx].allocations && state.batchRows[idx].allocations.length > 0) {
+            state.batchRows[idx].allocations = [];
+            state.batchRows[idx].autoAllocate = true;
+            const matchBtn = tr.querySelector(".btn-match-bills");
+            if (matchBtn) matchBtn.textContent = "Auto FIFO";
           }
         } else if (col === "amount") {
           let totalAmt = 0;
@@ -642,23 +777,62 @@
   }
 
   async function saveBatch() {
-    const validRows = state.batchRows.filter(r => (parseFloat(r.amount) || 0) > 0 && r.partyName.trim());
-    if (validRows.length === 0) {
-      alert("Please enter at least one voucher row with a party name and valid amount.");
-      return;
-    }
-
-    if (!confirm(`Are you sure you want to save ${validRows.length} voucher(s) in batch?`)) return;
+    if (isBatchSaving) return;
+    const saveBtn = el("cf-btn-save-batch");
+    isBatchSaving = true;
+    if (saveBtn) saveBtn.disabled = true;
 
     try {
+      await ensurePartiesLoaded();
+      const validRows = state.batchRows
+        .filter(r => Number.isFinite(parseFloat(r.amount)) && parseFloat(r.amount) > 0 && r.partyName.trim())
+        .map(r => {
+          const allowedPts = allowedPartyTypesFor(r.type);
+          if (!Number(r.partyId) && r.partyName) {
+            const lower = r.partyName.trim().toLowerCase();
+            const matched = state.parties.find(
+              p => p.name.toLowerCase() === lower && p.type === r.partyType && allowedPts.includes(p.type)
+            ) || state.parties.find(p => p.name.toLowerCase() === lower && allowedPts.includes(p.type));
+            if (matched) r.partyId = Number(matched.id || 0);
+          }
+          return r;
+        });
+      if (validRows.length === 0) {
+        alert("Please enter at least one voucher row with a party name and valid amount.");
+        return;
+      }
+
+      for (let i = 0; i < validRows.length; i++) {
+        const r = validRows[i];
+        if (r.type !== "Payment" && r.type !== "Receipt") {
+          alert(`Row ${i + 1}: Voucher type must be Payment or Receipt.`);
+          return;
+        }
+        if (!allowedPartyTypesFor(r.type).includes(r.partyType)) {
+          alert(`Row ${i + 1}: Party type "${r.partyType}" is not valid for ${r.type}.`);
+          return;
+        }
+        if (r.accountType === "Bank" && (!Number.isInteger(Number(r.bankId)) || Number(r.bankId) <= 0)) {
+          alert(`Row ${i + 1}: Please select a valid bank account.`);
+          return;
+        }
+        const amtNum = parseFloat(r.amount);
+        if (!Number.isFinite(amtNum) || amtNum < 0.01) {
+          alert(`Row ${i + 1}: Amount must be at least 0.01.`);
+          return;
+        }
+      }
+
+      if (!confirm(`Are you sure you want to save ${validRows.length} voucher(s) in batch?`)) return;
+
       const res = await fetch("/api/cashflow/batch-save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ entries: validRows })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.error || "Failed to save batch vouchers.");
+        alert(data.error || `Failed to save batch vouchers (HTTP ${res.status}).`);
         return;
       }
 
@@ -670,12 +844,17 @@
     } catch (err) {
       console.error("saveBatch error:", err);
       alert("Network error saving batch.");
+    } finally {
+      isBatchSaving = false;
+      if (saveBtn) saveBtn.disabled = false;
     }
   }
 
   /* --------------------------------------------------------------------------
      Bill Matcher Drawer Overlay
      -------------------------------------------------------------------------- */
+  let drawerTrapCleanup = null;
+
   async function openBillMatcher(rowIdx) {
     state.activeDrawerRowIdx = rowIdx;
     const row = state.batchRows[rowIdx];
@@ -683,61 +862,152 @@
 
     const overlay = el("cf-bill-matcher-drawer");
     if (!overlay) return;
+    if (overlay.parentElement !== document.body) {
+      document.body.appendChild(overlay);
+    }
 
+    const triggerEl = document.activeElement;
     if (el("cf-drawer-party-name")) el("cf-drawer-party-name").textContent = row.partyName || "(No Party)";
     const amt = parseFloat(row.amount) || 0;
     if (el("cf-drawer-trans-amt")) el("cf-drawer-trans-amt").textContent = `₹${formatCurrency(amt)}`;
     if (el("cf-drawer-alloc-amt")) el("cf-drawer-alloc-amt").textContent = `₹${formatCurrency(amt)}`;
 
+    overlay.hidden = false;
     overlay.style.display = "flex";
+    if (typeof window.erpTrapFocus === "function") {
+      if (typeof drawerTrapCleanup === "function") drawerTrapCleanup();
+      const drawerPanel = overlay.querySelector(".cf-drawer") || overlay;
+      drawerTrapCleanup = window.erpTrapFocus(drawerPanel, triggerEl);
+    }
 
     // Fetch open bills
     const tbody = el("cf-drawer-tbody");
     if (!tbody) return;
+    const chkAll = el("cf-drawer-chk-all");
+    if (chkAll) {
+      chkAll.checked = false;
+      chkAll.indeterminate = false;
+      chkAll.disabled = true;
+    }
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:15px;">Loading open bills...</td></tr>`;
 
+    await ensurePartiesLoaded();
+    const allowedPts = allowedPartyTypesFor(row.type);
+    let partyId = Number(row.partyId || 0);
+    if (!partyId && row.partyName) {
+      const nameLower = row.partyName.trim().toLowerCase();
+      const matched = state.parties.find(
+        p => p.name.toLowerCase() === nameLower && p.type === row.partyType && allowedPts.includes(p.type)
+      ) || state.parties.find(p => p.name.toLowerCase() === nameLower && allowedPts.includes(p.type));
+      if (matched) {
+        partyId = Number(matched.id || 0);
+        row.partyId = partyId;
+      }
+    }
+
+    const billMatchingEligible =
+      (row.type === "Payment" && (row.partyType === "Vendor" || row.partyType === "Sub-Contractor")) ||
+      (row.type === "Receipt" && row.partyType === "Customer");
+
     let billsUrl = "";
-    if (row.partyType === "Vendor") billsUrl = `/api/payments/bills?vendorCode=${encodeURIComponent(row.partyId || row.partyName)}`;
-    else if (row.partyType === "Customer") billsUrl = `/api/receipts/bills?custId=${encodeURIComponent(row.partyId || row.partyName)}`;
+    if (partyId > 0 && billMatchingEligible) {
+      if (row.partyType === "Vendor") {
+        billsUrl = `/api/payments/bills?type=Purchase&payeeId=${encodeURIComponent(partyId)}`;
+      } else if (row.partyType === "Sub-Contractor") {
+        billsUrl = `/api/payments/bills?type=SubContract&payeeId=${encodeURIComponent(partyId)}`;
+      } else if (row.partyType === "Customer") {
+        billsUrl = `/api/receipts/bills?type=Sales&payerId=${encodeURIComponent(partyId)}`;
+      }
+    }
 
     try {
       let bills = [];
+      if (!billMatchingEligible) {
+        state.drawerBills = [];
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">Bill matching is only available for Vendor/Sub-Contractor Payments or Customer Receipts.</td></tr>`;
+        updateDrawerAllocationSummary();
+        return;
+      }
       if (billsUrl) {
         const res = await fetch(billsUrl);
-        if (res.ok) {
-          const data = await res.json();
-          bills = data.bills || [];
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
         }
+        const data = await res.json();
+        bills = data.bills || [];
       }
       state.drawerBills = bills;
 
       if (bills.length === 0) {
         tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">No open invoices found for this party. Transaction will be recorded as an Advance.</td></tr>`;
+        updateDrawerAllocationSummary();
         return;
       }
 
       let html = "";
       bills.forEach((b, bIdx) => {
+        const pendingVal = Number(b.pendingBalance ?? b.pending ?? 0);
         html += `
           <tr>
             <td><input type="checkbox" class="cf-drawer-bill-chk" data-bidx="${bIdx}" checked></td>
             <td><b>${escapeHtml(b.billNo || b.invNo)}</b></td>
             <td>${escapeHtml(b.billDate || b.invDate)}</td>
-            <td class="num">₹${formatCurrency(b.pendingBalance || b.pending)}</td>
-            <td><input type="number" step="0.01" class="cf-grid-input num cf-drawer-bill-alloc" data-bidx="${bIdx}" value="${b.pendingBalance || b.pending}"></td>
+            <td class="num">₹${formatCurrency(pendingVal)}</td>
+            <td><input type="number" step="0.01" min="0" max="${pendingVal}" class="cf-grid-input num cf-drawer-bill-alloc" data-bidx="${bIdx}" value="${pendingVal}"></td>
           </tr>
         `;
       });
       tbody.innerHTML = html;
+      updateDrawerAllocationSummary();
     } catch (err) {
       console.error("openBillMatcher error:", err);
+      state.drawerBills = [];
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--danger); padding:15px;">Failed to load open bills.</td></tr>`;
+      updateDrawerAllocationSummary();
+    }
+  }
+
+  function updateDrawerAllocationSummary() {
+    const tbody = el("cf-drawer-tbody");
+    const chkAll = el("cf-drawer-chk-all");
+    const allocEl = el("cf-drawer-alloc-amt");
+    if (!tbody) return;
+
+    const chks = [...tbody.querySelectorAll(".cf-drawer-bill-chk")];
+    let checkedCount = 0;
+    let totalAlloc = 0;
+
+    tbody.querySelectorAll("tr").forEach(tr => {
+      const chk = tr.querySelector(".cf-drawer-bill-chk");
+      const allocInput = tr.querySelector(".cf-drawer-bill-alloc");
+      if (!chk) return;
+      if (chk.checked) {
+        checkedCount++;
+        if (allocInput) {
+          const val = parseFloat(allocInput.value) || 0;
+          if (val > 0) totalAlloc += val;
+        }
+      }
+    });
+
+    if (allocEl) allocEl.textContent = `₹${formatCurrency(totalAlloc)}`;
+    if (chkAll) {
+      chkAll.disabled = chks.length === 0;
+      chkAll.checked = chks.length > 0 && checkedCount === chks.length;
+      chkAll.indeterminate = checkedCount > 0 && checkedCount < chks.length;
     }
   }
 
   function closeBillMatcher() {
     const overlay = el("cf-bill-matcher-drawer");
-    if (overlay) overlay.style.display = "none";
+    if (overlay) {
+      overlay.hidden = true;
+      overlay.style.display = "none";
+    }
+    if (typeof drawerTrapCleanup === "function") {
+      drawerTrapCleanup();
+      drawerTrapCleanup = null;
+    }
     state.activeDrawerRowIdx = -1;
   }
 
@@ -750,31 +1020,45 @@
     const allocations = [];
     let totalAlloc = 0;
 
-    tbody.querySelectorAll("tr").forEach(tr => {
+    for (const tr of tbody.querySelectorAll("tr")) {
       const chk = tr.querySelector(".cf-drawer-bill-chk");
       const allocInput = tr.querySelector(".cf-drawer-bill-alloc");
       if (chk && chk.checked && allocInput) {
-        const val = parseFloat(allocInput.value) || 0;
+        const rawVal = parseFloat(allocInput.value);
+        if (!Number.isFinite(rawVal) || rawVal < 0) {
+          alert("Please enter a valid non-negative allocation amount.");
+          allocInput.focus();
+          return;
+        }
+        const val = Math.round(rawVal * 100) / 100;
         if (val > 0) {
           const bIdx = Number(chk.dataset.bidx);
           const bill = state.drawerBills[bIdx];
           if (bill) {
+            const pending = Number(bill.pendingBalance ?? bill.pending ?? 0);
+            if (val > pending + 0.01) {
+              alert(`Allocation (₹${formatCurrency(val)}) exceeds pending balance (₹${formatCurrency(pending)}) for ${bill.billNo || bill.invNo || "bill"}.`);
+              allocInput.focus();
+              return;
+            }
             allocations.push({
-              billId: bill.billId || bill.invId,
+              billId: Number(bill.billId || bill.invId || 0),
               billNo: bill.billNo || bill.invNo,
               billDate: bill.billDate || bill.invDate,
               amount: val
             });
-            totalAlloc += val;
+            totalAlloc = Math.round((totalAlloc + val) * 100) / 100;
           }
         }
       }
-    });
+    }
 
     row.allocations = allocations;
     if (allocations.length > 0) {
       row.amount = totalAlloc.toFixed(2);
       row.autoAllocate = false;
+    } else {
+      row.autoAllocate = true;
     }
     closeBillMatcher();
     renderBatchGrid();
@@ -808,53 +1092,99 @@
     if (el("cf-pv-narration")) el("cf-pv-narration").textContent = narration;
   }
 
+  function syncSingleVoucherPartyTypes({ clearIncompatibleParty = false } = {}) {
+    const typeEl = el("cf-sv-type");
+    const ptEl = el("cf-sv-party-type");
+    if (!typeEl || !ptEl) return;
+    const type = typeEl.value === "Receipt" ? "Receipt" : "Payment";
+    const allowedPts = allowedPartyTypesFor(type);
+    const prevPt = ptEl.value;
+    ptEl.innerHTML = allowedPts.map(pt => `<option value="${escapeHtml(pt)}">${escapeHtml(pt)}</option>`).join("");
+    if (allowedPts.includes(prevPt)) {
+      ptEl.value = prevPt;
+    } else {
+      ptEl.value = allowedPts[0];
+      if (clearIncompatibleParty && el("cf-sv-party-name")) {
+        el("cf-sv-party-name").value = "";
+      }
+    }
+  }
+
   async function saveSingleVoucher() {
-    const type = el("cf-sv-type")?.value || "Payment";
-    const date = el("cf-sv-date")?.value || todayStr();
-    const accountType = el("cf-sv-account-type")?.value || "Cash";
-    const bankId = (accountType === "Bank") ? Number(el("cf-sv-bank")?.value || 0) : null;
-    const partyType = el("cf-sv-party-type")?.value || "Vendor";
-    const partyName = el("cf-sv-party-name")?.value.trim() || "";
-    const method = el("cf-sv-mode")?.value || "NEFT/RTGS";
-    const refNo = el("cf-sv-refno")?.value.trim() || "";
-    const amount = parseFloat(el("cf-sv-amount")?.value || 0) || 0;
-    const narration = el("cf-sv-narration")?.value.trim() || "";
-
-    if (!partyName) {
-      alert("Please select or type a party name.");
-      el("cf-sv-party-name")?.focus();
-      return;
-    }
-    if (amount <= 0) {
-      alert("Please enter a valid amount greater than zero.");
-      el("cf-sv-amount")?.focus();
-      return;
-    }
-
-    const matched = state.parties.find(p =>
-      p.name.toLowerCase() === partyName.toLowerCase() &&
-      (!p.type || p.type.toLowerCase() === partyType.toLowerCase())
-    ) || state.parties.find(p => p.name.toLowerCase() === partyName.toLowerCase());
-    const partyId = matched ? matched.id : 0;
-
-    const payload = {
-      entries: [{
-        date,
-        type,
-        accountType,
-        bankId,
-        partyType,
-        partyId,
-        partyName,
-        method,
-        refNo,
-        amount,
-        description: narration,
-        autoAllocate: true
-      }]
-    };
+    if (isSingleVoucherSaving) return;
+    const saveBtn = el("cf-sv-btn-save");
+    isSingleVoucherSaving = true;
+    if (saveBtn) saveBtn.disabled = true;
 
     try {
+      const type = el("cf-sv-type")?.value || "Payment";
+      const date = el("cf-sv-date")?.value || todayStr();
+      const accountType = el("cf-sv-account-type")?.value || "Cash";
+      const bankId = (accountType === "Bank") ? Number(el("cf-sv-bank")?.value || 0) : null;
+      const partyType = el("cf-sv-party-type")?.value || "Vendor";
+      const partyName = el("cf-sv-party-name")?.value.trim() || "";
+      const method = el("cf-sv-mode")?.value || "NEFT/RTGS";
+      const refNo = el("cf-sv-refno")?.value.trim() || "";
+      const amount = parseFloat(el("cf-sv-amount")?.value || 0) || 0;
+      const narration = el("cf-sv-narration")?.value.trim() || "";
+
+      if (!partyName) {
+        alert("Please select or type a party name.");
+        el("cf-sv-party-name")?.focus();
+        return;
+      }
+
+      await ensurePartiesLoaded();
+
+      if (!Number.isFinite(amount) || amount < 0.01) {
+        alert("Please enter a valid amount of at least 0.01.");
+        el("cf-sv-amount")?.focus();
+        return;
+      }
+
+      if (type !== "Payment" && type !== "Receipt") {
+        alert("Voucher type must be Payment or Receipt.");
+        return;
+      }
+      const allowedPts = allowedPartyTypesFor(type);
+      if (!allowedPts.includes(partyType)) {
+        alert(`Party type "${partyType}" is not valid for ${type} vouchers.`);
+        el("cf-sv-party-type")?.focus();
+        return;
+      }
+      if (accountType === "Bank" && (!Number.isInteger(bankId) || bankId <= 0)) {
+        alert("Please select a valid bank account.");
+        el("cf-sv-bank")?.focus();
+        return;
+      }
+
+      const matched = state.parties.find(p =>
+        p.name.toLowerCase() === partyName.toLowerCase() &&
+        p.type && p.type.toLowerCase() === partyType.toLowerCase() &&
+        allowedPts.includes(p.type)
+      ) || state.parties.find(p =>
+        p.name.toLowerCase() === partyName.toLowerCase() &&
+        allowedPts.includes(p.type)
+      );
+      const partyId = matched ? matched.id : 0;
+
+      const payload = {
+        entries: [{
+          date,
+          type,
+          accountType,
+          bankId,
+          partyType,
+          partyId,
+          partyName,
+          method,
+          refNo,
+          amount,
+          description: narration,
+          autoAllocate: true
+        }]
+      };
+
       const res = await fetch("/api/cashflow/batch-save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -883,6 +1213,9 @@
     } catch (err) {
       console.error("saveSingleVoucher error:", err);
       alert("Network error saving voucher.");
+    } finally {
+      isSingleVoucherSaving = false;
+      if (saveBtn) saveBtn.disabled = false;
     }
   }
 
@@ -950,8 +1283,36 @@
     el("cf-drawer-btn-close")?.addEventListener("click", closeBillMatcher);
     el("cf-drawer-btn-cancel")?.addEventListener("click", closeBillMatcher);
     el("cf-drawer-btn-apply")?.addEventListener("click", applyBillMatcher);
+    el("cf-drawer-chk-all")?.addEventListener("change", (e) => {
+      const checked = Boolean(e.target.checked);
+      const tbody = el("cf-drawer-tbody");
+      if (tbody) {
+        tbody.querySelectorAll(".cf-drawer-bill-chk").forEach(chk => {
+          chk.checked = checked;
+        });
+      }
+      updateDrawerAllocationSummary();
+    });
+    el("cf-drawer-tbody")?.addEventListener("change", (e) => {
+      if (e.target.classList.contains("cf-drawer-bill-chk") || e.target.classList.contains("cf-drawer-bill-alloc")) {
+        updateDrawerAllocationSummary();
+      }
+    });
+    el("cf-drawer-tbody")?.addEventListener("input", (e) => {
+      if (e.target.classList.contains("cf-drawer-bill-alloc")) {
+        updateDrawerAllocationSummary();
+      }
+    });
+    el("cf-bill-matcher-drawer")?.addEventListener("click", (e) => {
+      if (e.target === el("cf-bill-matcher-drawer")) closeBillMatcher();
+    });
 
     // Single Voucher Studio
+    syncSingleVoucherPartyTypes();
+    el("cf-sv-type")?.addEventListener("change", () => {
+      syncSingleVoucherPartyTypes({ clearIncompatibleParty: true });
+      syncSingleVoucherPreview();
+    });
     ["cf-sv-type", "cf-sv-date", "cf-sv-account-type", "cf-sv-bank", "cf-sv-party-type", "cf-sv-party-name", "cf-sv-mode", "cf-sv-refno", "cf-sv-amount", "cf-sv-narration"].forEach(id => {
       el(id)?.addEventListener("input", syncSingleVoucherPreview);
       el(id)?.addEventListener("change", syncSingleVoucherPreview);
@@ -966,56 +1327,315 @@
     el("cf-sv-btn-preview")?.addEventListener("click", () => printSingleVoucher());
 
     // Advance Adjustment Tab
-    el("cf-aa-btn-load")?.addEventListener("click", async () => {
-      const party = el("cf-aa-party-search")?.value.trim();
-      const isExpense = el("cf-aa-party-type")?.value === "Vendor";
-      if (!party) {
-        alert("Please enter a party name to load advance settlements.");
+    function setAdvAdjustStatus(message = "", tone = "info") {
+      const statusEl = el("cf-aa-status");
+      if (!statusEl) return;
+      if (!message) {
+        statusEl.hidden = true;
+        statusEl.textContent = "";
+        statusEl.className = "cf-aa-status";
         return;
       }
-      try {
-        const [advRes, billRes] = await Promise.all([
-          fetch(`/api/adv-adjust/advances?party=${encodeURIComponent(party)}&isExpense=${isExpense}`),
-          fetch(`/api/adv-adjust/bills?party=${encodeURIComponent(party)}&isExpense=${isExpense}`)
-        ]);
-        const advData = advRes.ok ? await advRes.json() : { advances: [] };
-        const billData = billRes.ok ? await billRes.json() : { bills: [] };
+      statusEl.hidden = false;
+      statusEl.textContent = message;
+      statusEl.className = `cf-aa-status cf-aa-status--${tone}`;
+      statusEl.setAttribute("role", tone === "error" ? "alert" : "status");
+    }
 
-        const advTbody = el("cf-aa-tbody-advances");
-        const billTbody = el("cf-aa-tbody-bills");
+    function updateAdvAdjustTotals() {
+      const availEl = el("cf-aa-avail-total");
+      const allocEl = el("cf-aa-alloc-total");
+      const billTbody = el("cf-aa-tbody-bills");
+      let totalAlloc = 0;
+      if (billTbody) {
+        billTbody.querySelectorAll(".cf-aa-bill-alloc").forEach(inp => {
+          const val = parseFloat(inp.value);
+          if (!isNaN(val) && val > 0) totalAlloc += val;
+        });
+      }
+      const avail = Number(state.advAdjust.totalAdvance || 0);
+      if (availEl) availEl.textContent = `₹${formatCurrency(avail)}`;
+      if (allocEl) {
+        allocEl.textContent = `₹${formatCurrency(totalAlloc)}`;
+        allocEl.style.color = totalAlloc > avail + 0.001 ? "var(--danger)" : "var(--text-main)";
+      }
+    }
+
+    async function loadAdvAdjustBalances({ preserveStatus = false } = {}) {
+      const party = el("cf-aa-party-search")?.value.trim() || "";
+      const partyType = el("cf-aa-party-type")?.value || "Customer";
+      const isExpense = partyType === "Vendor" || partyType === "Sub-Contractor";
+      const type = partyType === "Vendor" ? "Purchase" : (partyType === "Sub-Contractor" ? "SubContract" : "Sales");
+      const advTbody = el("cf-aa-tbody-advances");
+      const billTbody = el("cf-aa-tbody-bills");
+      const loadBtn = el("cf-aa-btn-load");
+
+      if (!party) {
+        setAdvAdjustStatus("Please enter a party name to load advance settlements.", "error");
+        el("cf-aa-party-search")?.focus();
+        return;
+      }
+
+      if (!preserveStatus) setAdvAdjustStatus("", "info");
+      if (loadBtn) {
+        loadBtn.disabled = true;
+        loadBtn.textContent = "Loading...";
+      }
+
+      try {
+        await ensurePartiesLoaded();
+        const lowerParty = party.toLowerCase();
+        const matched = state.parties.find(
+          p => String(p.name || "").trim().toLowerCase() === lowerParty && p.type === partyType
+        );
+        const partyId = matched ? Number(matched.id || 0) : 0;
+
+        const [advRes, billRes] = await Promise.all([
+          fetch(`/api/adv-adjust/advances?isExpense=${isExpense}&type=${encodeURIComponent(type)}&partyName=${encodeURIComponent(party)}&expIncId=${partyId}`),
+          fetch(`/api/adv-adjust/bills?isExpense=${isExpense}&type=${encodeURIComponent(type)}&partyId=${partyId}&partyName=${encodeURIComponent(party)}`)
+        ]);
+        const advData = await advRes.json().catch(() => ({}));
+        const billData = await billRes.json().catch(() => ({}));
+
+        const loadErrors = [];
+        if (!advRes.ok) {
+          const msg = advData.error || `Failed to load advances (HTTP ${advRes.status}).`;
+          loadErrors.push(msg);
+          if (advTbody) {
+            advTbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:15px; color:var(--danger);">${escapeHtml(msg)}</td></tr>`;
+          }
+        }
+        if (!billRes.ok) {
+          const msg = billData.error || `Failed to load open invoices (HTTP ${billRes.status}).`;
+          loadErrors.push(msg);
+          if (billTbody) {
+            billTbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:15px; color:var(--danger);">${escapeHtml(msg)}</td></tr>`;
+          }
+        }
+
+        if (!advRes.ok || !billRes.ok) {
+          state.advAdjust = {
+            loaded: false,
+            partyName: party,
+            partyType,
+            isExpense,
+            type,
+            partyId,
+            totalAdvance: 0,
+            advances: [],
+            bills: []
+          };
+          updateAdvAdjustTotals();
+          setAdvAdjustStatus(loadErrors.join(" "), "error");
+          return;
+        }
+
+        const advances = Array.isArray(advData.advances) ? advData.advances : [];
+        const bills = Array.isArray(billData.bills) ? billData.bills : [];
+        const totalAdvance = Number(
+          advData.totalAdvance ??
+          advData.totalAdvanceAvailable ??
+          advances.reduce((sum, a) => sum + Number(a.balance ?? a.advBalance ?? 0), 0)
+        );
+
+        state.advAdjust = {
+          loaded: true,
+          partyName: party,
+          partyType,
+          isExpense,
+          type,
+          partyId,
+          totalAdvance,
+          advances,
+          bills
+        };
 
         if (advTbody) {
-          if (advData.advances.length === 0) {
+          if (advances.length === 0) {
             advTbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:15px; color:var(--text-muted);">No unadjusted advances found for ${escapeHtml(party)}.</td></tr>`;
           } else {
-            advTbody.innerHTML = advData.advances.map(a => `
+            advTbody.innerHTML = advances.map(a => `
               <tr>
-                <td><b>#${escapeHtml(a.pra)}</b></td>
-                <td>${escapeHtml(a.date)}</td>
-                <td class="num">₹${formatCurrency(a.amount)}</td>
-                <td class="num" style="color:var(--primary); font-weight:bold;">₹${formatCurrency(a.balance)}</td>
+                <td><b>#${escapeHtml(a.transId || a.fundTransId || a.pra || "")}</b></td>
+                <td>${escapeHtml(a.date || a.transDate || "")}</td>
+                <td class="num">₹${formatCurrency(a.advAmount ?? a.amount ?? 0)}</td>
+                <td class="num" style="color:var(--primary); font-weight:bold;">₹${formatCurrency(a.balance ?? a.advBalance ?? 0)}</td>
               </tr>
             `).join("");
           }
         }
 
         if (billTbody) {
-          if (billData.bills.length === 0) {
+          if (bills.length === 0) {
             billTbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:15px; color:var(--text-muted);">No open unpaid invoices found for ${escapeHtml(party)}.</td></tr>`;
           } else {
-            billTbody.innerHTML = billData.bills.map(b => `
-              <tr>
-                <td><b>${escapeHtml(b.billNo)}</b></td>
-                <td>${escapeHtml(b.billDate)}</td>
-                <td class="num">₹${formatCurrency(b.pendingBalance)}</td>
-                <td><input type="number" step="0.01" class="cf-grid-input num" value="${b.pendingBalance}"></td>
-              </tr>
-            `).join("");
+            let remainingAdv = Math.max(0, totalAdvance);
+            billTbody.innerHTML = bills.map((b, idx) => {
+              const pending = Math.max(0, Number(b.pendingBalance ?? 0));
+              const suggested = remainingAdv > 0 ? Math.min(pending, remainingAdv) : 0;
+              remainingAdv = Math.max(0, remainingAdv - suggested);
+              return `
+                <tr>
+                  <td><b>${escapeHtml(b.billNo || "")}</b></td>
+                  <td>${escapeHtml(b.billDate || "")}</td>
+                  <td class="num">₹${formatCurrency(pending)}</td>
+                  <td><input type="number" step="0.01" min="0" max="${pending}" class="cf-grid-input num cf-aa-bill-alloc" data-bill-idx="${idx}" data-bill-id="${escapeHtml(b.billId)}" data-bill-no="${escapeHtml(b.billNo || "")}" data-pending="${pending}" value="${suggested.toFixed(2)}" aria-label="Adjust amount for invoice ${escapeHtml(b.billNo || "")}"></td>
+                </tr>
+              `;
+            }).join("");
           }
         }
+
+        updateAdvAdjustTotals();
       } catch (err) {
         console.error("load advance adjustment error:", err);
+        state.advAdjust.loaded = false;
+        state.advAdjust.totalAdvance = 0;
+        updateAdvAdjustTotals();
+        setAdvAdjustStatus("Network error loading advance balances. Please try again.", "error");
+      } finally {
+        if (loadBtn) {
+          loadBtn.disabled = false;
+          loadBtn.textContent = "Load Open Balances";
+        }
       }
+    }
+
+    async function commitAdvAdjustSettlement() {
+      const partyInput = el("cf-aa-party-search")?.value.trim() || "";
+      const partyTypeInput = el("cf-aa-party-type")?.value || "Customer";
+      const billTbody = el("cf-aa-tbody-bills");
+      const commitBtn = el("cf-aa-btn-commit");
+
+      if (
+        !state.advAdjust.loaded ||
+        state.advAdjust.partyName.toLowerCase() !== partyInput.toLowerCase() ||
+        state.advAdjust.partyType !== partyTypeInput
+      ) {
+        setAdvAdjustStatus("Please click 'Load Open Balances' for the selected party first.", "error");
+        return;
+      }
+
+      if (state.advAdjust.totalAdvance <= 0) {
+        setAdvAdjustStatus(`No unadjusted advance is available for ${state.advAdjust.partyName}.`, "error");
+        return;
+      }
+
+      if (!state.advAdjust.bills.length || !billTbody) {
+        setAdvAdjustStatus(`No open unpaid invoices available to settle for ${state.advAdjust.partyName}.`, "error");
+        return;
+      }
+
+      const selectedBills = [];
+      let totalAdjust = 0;
+      const inputs = [...billTbody.querySelectorAll(".cf-aa-bill-alloc")];
+
+      for (const inp of inputs) {
+        const raw = String(inp.value || "").trim();
+        const val = raw === "" ? 0 : Number(raw);
+        const billId = Number(inp.dataset.billId || 0);
+        const billNo = String(inp.dataset.billNo || "");
+        const pending = Number(inp.dataset.pending || 0);
+
+        if (isNaN(val) || val < 0) {
+          setAdvAdjustStatus(`Enter a valid non-negative adjustment amount for invoice ${billNo}.`, "error");
+          inp.focus();
+          return;
+        }
+        if (val > pending + 0.001) {
+          setAdvAdjustStatus(`Adjustment for ${billNo} (₹${formatCurrency(val)}) exceeds pending balance (₹${formatCurrency(pending)}).`, "error");
+          inp.focus();
+          return;
+        }
+        if (val > 0 && billId > 0) {
+          const rounded = Number(val.toFixed(2));
+          selectedBills.push({ billId, billNo, adjustAmount: rounded });
+          totalAdjust += rounded;
+        }
+      }
+
+      if (selectedBills.length === 0 || totalAdjust <= 0) {
+        setAdvAdjustStatus("Enter an adjustment amount greater than zero on at least one open invoice.", "error");
+        if (inputs[0]) inputs[0].focus();
+        return;
+      }
+
+      if (totalAdjust > state.advAdjust.totalAdvance + 0.001) {
+        setAdvAdjustStatus(`Total adjustment (₹${formatCurrency(totalAdjust)}) exceeds available advance (₹${formatCurrency(state.advAdjust.totalAdvance)}).`, "error");
+        return;
+      }
+
+      if (commitBtn) {
+        commitBtn.disabled = true;
+        commitBtn.textContent = "Settling...";
+      }
+
+      try {
+        const payload = {
+          adjNo: 0,
+          adjDate: todayStr(),
+          isExpense: state.advAdjust.isExpense,
+          type: state.advAdjust.type,
+          partyName: state.advAdjust.partyName,
+          expIncId: state.advAdjust.partyId,
+          amount: Number(totalAdjust.toFixed(2)),
+          method: "Manual Bill",
+          description: `Advance adjustment for ${state.advAdjust.partyName}`,
+          selectedBills
+        };
+
+        const res = await fetch("/api/adv-adjust/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok || data.error) {
+          setAdvAdjustStatus(data.error || `Failed to settle advance adjustment (HTTP ${res.status}).`, "error");
+          return;
+        }
+
+        const adjNo = data.record?.adjNo || "";
+        const adjRef = adjNo ? ` (#${adjNo})` : "";
+        setAdvAdjustStatus(
+          `Settlement saved${adjRef}: ₹${formatCurrency(totalAdjust)} adjusted across ${selectedBills.length} invoice(s).`,
+          "success"
+        );
+        await loadAdvAdjustBalances({ preserveStatus: true });
+        loadOverview();
+        loadBook();
+      } catch (err) {
+        console.error("commitAdvAdjustSettlement error:", err);
+        setAdvAdjustStatus("Network error settling advance adjustment.", "error");
+      } finally {
+        if (commitBtn) {
+          commitBtn.disabled = false;
+          commitBtn.textContent = "Settle Selected Adjustments";
+        }
+      }
+    }
+
+    el("cf-aa-btn-load")?.addEventListener("click", () => loadAdvAdjustBalances());
+    el("cf-aa-btn-commit")?.addEventListener("click", commitAdvAdjustSettlement);
+    el("cf-aa-tbody-bills")?.addEventListener("input", (e) => {
+      if (e.target.classList.contains("cf-aa-bill-alloc")) {
+        updateAdvAdjustTotals();
+      }
+    });
+    el("cf-aa-party-type")?.addEventListener("change", () => {
+      state.advAdjust.loaded = false;
+      state.advAdjust.totalAdvance = 0;
+      state.advAdjust.advances = [];
+      state.advAdjust.bills = [];
+      if (el("cf-aa-tbody-advances")) {
+        el("cf-aa-tbody-advances").innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 20px;">Select a party to load advances</td></tr>`;
+      }
+      if (el("cf-aa-tbody-bills")) {
+        el("cf-aa-tbody-bills").innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 20px;">Select a party to load invoices</td></tr>`;
+      }
+      updateAdvAdjustTotals();
+      setAdvAdjustStatus("", "info");
     });
   }
 
@@ -1029,40 +1649,48 @@
     hub.hidden = false;
     hub.classList.remove("erp-panel-parked");
     if (typeof window.erpActivatePanel === "function") {
-      window.erpActivatePanel("cashflow-hub");
+      window.erpActivatePanel(hub);
     }
     hub.focus();
 
     if (voucherType && el("cf-sv-type")) {
       el("cf-sv-type").value = voucherType;
     }
+    syncSingleVoucherPartyTypes();
 
     switchTab(targetTab);
 
     if (ctx && typeof ctx === "object") {
-      if (ctx.partyType && el("cf-sv-party-type")) {
-        el("cf-sv-party-type").value = ctx.partyType;
+      const partyType = ctx.partyType || (ctx.custId || ctx.custName ? "Customer" : (ctx.vendorCode || ctx.vendorName ? "Vendor" : ""));
+      const partyName = ctx.partyName || ctx.custName || ctx.vendorName || "";
+      const rawAmount = ctx.amount != null ? ctx.amount : ctx.totVal;
+      const refNo = ctx.refNo || ctx.invNo || "";
+      const narration = ctx.narration || (ctx.invNo ? `Receipt against Sales Invoice ${ctx.invNo}${partyName ? ` (${partyName})` : ""}` : "");
+
+      if (partyType && el("cf-sv-party-type")) {
+        el("cf-sv-party-type").value = partyType;
         el("cf-sv-party-type").dispatchEvent(new Event("change", { bubbles: true }));
       }
-      if (ctx.partyName && el("cf-sv-party-name")) {
-        el("cf-sv-party-name").value = ctx.partyName;
+      if (partyName && el("cf-sv-party-name")) {
+        el("cf-sv-party-name").value = partyName;
       }
-      if (ctx.amount != null && Number(ctx.amount) > 0 && el("cf-sv-amount")) {
-        el("cf-sv-amount").value = Number(ctx.amount).toFixed(2);
+      if (rawAmount != null && Number(rawAmount) > 0 && el("cf-sv-amount")) {
+        el("cf-sv-amount").value = Number(rawAmount).toFixed(2);
       }
-      if (ctx.refNo && el("cf-sv-refno")) {
-        el("cf-sv-refno").value = String(ctx.refNo);
+      if (refNo && el("cf-sv-refno")) {
+        el("cf-sv-refno").value = String(refNo);
       }
-      if (ctx.narration && el("cf-sv-narration")) {
-        el("cf-sv-narration").value = String(ctx.narration);
+      if (narration && el("cf-sv-narration")) {
+        el("cf-sv-narration").value = String(narration);
       }
-      if (typeof updatePreview === "function") {
-        try { updatePreview(); } catch {}
-      }
+      syncSingleVoucherPreview();
     }
+
+    return ensurePartiesLoaded();
   };
 
   window.closeCashflowHub = function closeCashflowHub() {
+    closeBillMatcher();
     const hub = el("cashflow-hub");
     if (hub) hub.hidden = true;
   };

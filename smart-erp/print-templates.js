@@ -539,6 +539,9 @@ function renderSubconScn(company, rec) {
 }
 
 function renderSubconInvoice(company, { inv, lines, totals, dcNumbers }) {
+  const effectiveGstRate = Number(totals.gstRate ?? inv.gstRate ?? 18);
+  const igstVal = Number(totals.igstVal ?? inv.igstAmt ?? 0);
+  const isIgst = igstVal > 0 && Number(inv.cgstAmt || 0) === 0 && Number(inv.sgstAmt || 0) === 0;
   const rowsHtml = lines.map((line, idx) => `
     <tr>
       <td class="doc-center">${idx + 1}</td>
@@ -592,11 +595,14 @@ function renderSubconInvoice(company, { inv, lines, totals, dcNumbers }) {
           <table class="doc-summary-table">
             <tr><td>Basic Total</td><td class="doc-num">${fmtRs(totals.basicAmount)}</td></tr>
             ${inv.packForwd > 0 ? `<tr><td>P &amp; F Charges</td><td class="doc-num">${fmtRs(inv.packForwd)}</td></tr>` : ""}
-            ${totals.totGst > 0 || (Number(inv.vat || 0) === 0 && Number(inv.servTax || 0) === 0) ? `
-              <tr><td>CGST (${(totals.gstRate || 18) / 2}%)</td><td class="doc-num">${fmtRs(totals.cgstVal || 0)}</td></tr>
-              <tr><td>SGST (${(totals.gstRate || 18) / 2}%)</td><td class="doc-num">${fmtRs(totals.sgstVal || 0)}</td></tr>
-              <tr><td><strong>Total GST</strong></td><td class="doc-num"><strong>${fmtRs(totals.totGst || 0)}</strong></td></tr>
+            ${totals.totGst > 0 || (Number(inv.vat || 0) === 0 && Number(inv.servTax || 0) === 0) ? (isIgst ? `
+              <tr><td>IGST (${effectiveGstRate}%)</td><td class="doc-num">${fmtRs(igstVal)}</td></tr>
+              <tr><td><strong>Total GST</strong></td><td class="doc-num"><strong>${fmtRs(totals.totGst ?? inv.totalGst ?? igstVal)}</strong></td></tr>
             ` : `
+              <tr><td>CGST (${effectiveGstRate / 2}%)</td><td class="doc-num">${fmtRs(totals.cgstVal ?? inv.cgstAmt ?? 0)}</td></tr>
+              <tr><td>SGST (${effectiveGstRate / 2}%)</td><td class="doc-num">${fmtRs(totals.sgstVal ?? inv.sgstAmt ?? 0)}</td></tr>
+              <tr><td><strong>Total GST</strong></td><td class="doc-num"><strong>${fmtRs(totals.totGst ?? inv.totalGst ?? 0)}</strong></td></tr>
+            `) : `
               ${inv.vat > 0 ? `<tr><td>VAT (${inv.vat}%)</td><td class="doc-num">${fmtRs(totals.vatVal)}</td></tr>` : ""}
               ${inv.servTax > 0 ? `<tr><td>Service Tax (${inv.servTax}%)</td><td class="doc-num">${fmtRs(totals.servTaxVal)}</td></tr>` : ""}
             `}
@@ -1607,7 +1613,7 @@ function renderScnPurch(company, { note, lines }) {
   return wrapStandaloneHtml({ title: `SCN Purchase - ${note.scnPurchId}`, bodyHtml, size: "A4", orientation: "portrait" });
 }
 
-function renderInvPurch(company, { note, vendor, lines }) {
+function renderInvPurch(company, { note, vendor = {}, lines = [] }) {
   const rowsHtml = lines.map((l, i) => `
     <tr>
       <td class="doc-center">${i + 1}</td>
@@ -1621,11 +1627,40 @@ function renderInvPurch(company, { note, vendor, lines }) {
     </tr>
   `).join("");
 
+  const totVal = Number(note.totVal || 0);
+  const taxableAmt = Number(note.taxableAmt || 0);
+  const cgstAmt = Number(note.cgstAmt || 0);
+  const sgstAmt = Number(note.sgstAmt || 0);
+  const igstAmt = Number(note.igstAmt || 0);
+  const totalGst = Number(note.totalGst ?? (cgstAmt + sgstAmt + igstAmt)) || 0;
+  const otherChrg = Number(note.anyOtherChrg || 0);
+  const roundOff = Number(note.roundOff || 0);
+  const showGst = note.taxRegime === "GST" || totalGst > 0;
+  const isIgst = igstAmt > 0 && cgstAmt === 0 && sgstAmt === 0;
+
+  const taxRows = [];
+  if (showGst) {
+    taxRows.push(`<tr><td colspan="7" class="doc-num">Taxable Amount</td><td class="doc-num">${fmtRs(taxableAmt)}</td></tr>`);
+    if (isIgst) {
+      taxRows.push(`<tr><td colspan="7" class="doc-num">IGST</td><td class="doc-num">${fmtRs(igstAmt)}</td></tr>`);
+    } else {
+      taxRows.push(`<tr><td colspan="7" class="doc-num">CGST</td><td class="doc-num">${fmtRs(cgstAmt)}</td></tr>`);
+      taxRows.push(`<tr><td colspan="7" class="doc-num">SGST</td><td class="doc-num">${fmtRs(sgstAmt)}</td></tr>`);
+    }
+    taxRows.push(`<tr><td colspan="7" class="doc-num"><strong>Total GST</strong></td><td class="doc-num"><strong>${fmtRs(totalGst)}</strong></td></tr>`);
+  }
+  if (otherChrg !== 0) {
+    taxRows.push(`<tr><td colspan="7" class="doc-num">Other Charges</td><td class="doc-num">${fmtRs(otherChrg)}</td></tr>`);
+  }
+  if (roundOff !== 0) {
+    taxRows.push(`<tr><td colspan="7" class="doc-num">Round Off</td><td class="doc-num">${fmtRs(roundOff)}</td></tr>`);
+  }
+
   const bodyHtml = `
     <div class="doc-sheet">
       ${renderMasthead(company, { kicker: "Inward GST Accounting", title: "PURCHASE INVOICE (INWARDS)", subtitle: note.invNo, copyLabel: "ACCOUNTS COPY" })}
       <div class="doc-meta-grid">
-        ${cardParty("Supplier / Consignor", { name: vendor.vendor_name || vendor.name || "-", gstin: vendor.gstin || "" })}
+        ${cardParty("Supplier / Consignor", { name: vendor.vendor_name || vendor.name || note.vendorName || "-", gstin: vendor.gstin || "" })}
         ${cardMeta("Invoice Metadata", [
           ["Invoice No.", note.invNo, true],
           ["Invoice Date", fmtDate(note.invDate)],
@@ -1647,9 +1682,10 @@ function renderInvPurch(company, { note, vendor, lines }) {
         </thead>
         <tbody>${rowsHtml || `<tr><td colspan="8" class="doc-center">No items</td></tr>`}</tbody>
         <tfoot>
+          ${taxRows.join("")}
           <tr>
-            <td colspan="7" class="doc-num">Total Invoice Value</td>
-            <td class="doc-num">${fmtRs(note.totVal || 0)}</td>
+            <td colspan="7" class="doc-num"><strong>Total Invoice Value</strong></td>
+            <td class="doc-num"><strong>${fmtRs(totVal)}</strong></td>
           </tr>
         </tfoot>
       </table>

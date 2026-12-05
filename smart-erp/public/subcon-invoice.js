@@ -50,7 +50,9 @@
 
     const packForwd = Number(el("subcon-inv-pf")?.value || 0);
     const otherCharges = Number(el("subcon-inv-other")?.value || 0);
-    const gstRate = Number(el("subcon-inv-gst-rate")?.value || 18);
+    const rawGstRate = el("subcon-inv-gst-rate")?.value;
+    const parsedGstRate = (rawGstRate !== undefined && rawGstRate !== null && rawGstRate !== "") ? parseFloat(rawGstRate) : NaN;
+    const gstRate = Number.isFinite(parsedGstRate) ? parsedGstRate : 18;
 
     const taxable = Math.round((basicAmount + packForwd) * 100) / 100;
     const cgstVal = Math.round(taxable * (gstRate / 2)) / 100;
@@ -242,7 +244,7 @@
       if (el("subcon-inv-recdate")) el("subcon-inv-recdate").value = r.recDate || "";
       if (el("subcon-inv-payterm")) el("subcon-inv-payterm").value = r.payTerm || "";
       if (el("subcon-inv-pf")) el("subcon-inv-pf").value = Number(r.packForwd || 0).toFixed(2);
-      if (el("subcon-inv-gst-rate")) el("subcon-inv-gst-rate").value = String(r.gstRate || 18);
+      if (el("subcon-inv-gst-rate")) el("subcon-inv-gst-rate").value = String(r.gstRate !== undefined && r.gstRate !== null ? r.gstRate : 18);
       if (el("subcon-inv-other")) el("subcon-inv-other").value = Number(r.otherCharges || 0).toFixed(2);
       if (el("subcon-inv-rem")) el("subcon-inv-rem").value = r.invRem || "";
       if (el("subcon-inv-totval")) el("subcon-inv-totval").value = formatCurrency(r.totVal);
@@ -418,6 +420,8 @@
       return;
     }
 
+    const rawSaveGstRate = el("subcon-inv-gst-rate")?.value;
+    const parsedSaveGstRate = (rawSaveGstRate !== undefined && rawSaveGstRate !== null && rawSaveGstRate !== "") ? parseFloat(rawSaveGstRate) : NaN;
     const payload = {
       mode: isModify ? "edit" : "new",
       isModify,
@@ -429,7 +433,7 @@
       payTerm: el("subcon-inv-payterm")?.value || "",
       packForwd: parseFloat(el("subcon-inv-pf")?.value) || 0,
       taxRegime: "GST",
-      gstRate: parseFloat(el("subcon-inv-gst-rate")?.value) || 18,
+      gstRate: Number.isFinite(parsedSaveGstRate) ? parsedSaveGstRate : 18,
       vat: 0,
       servTax: 0,
       cessOnServTax: 0,

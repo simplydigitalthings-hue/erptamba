@@ -2112,10 +2112,10 @@ async function handleDashboardSummary(req, res, url) {
   // 4. Sales Mfg Totals (with optional date filter)
   const salesMfgQuery = hasDates
     ? `SELECT COUNT(*) AS count, COALESCE(SUM(totval), 0) AS total, COALESCE(SUM(taxable_amt), 0) AS taxable
-       FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> ''
+       FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' AND COALESCE(totval, 0) > 0
        AND invdate >= $3::timestamp AND invdate <= $4::timestamp`
     : `SELECT COUNT(*) AS count, COALESCE(SUM(totval), 0) AS total, COALESCE(SUM(taxable_amt), 0) AS taxable
-       FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> ''`;
+       FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' AND COALESCE(totval, 0) > 0`;
   const salesMfgParams = hasDates ? [factoryId, yearLabel, fromDate + " 00:00:00", toDate + " 23:59:59"] : [factoryId, yearLabel];
   const salesMfgRes = await pool.query(salesMfgQuery, salesMfgParams);
   const salesMfg = salesMfgRes.rows[0] || {};
@@ -2123,10 +2123,10 @@ async function handleDashboardSummary(req, res, url) {
   // 5. Sales Labour Totals (with optional date filter)
   const salesLabQuery = hasDates
     ? `SELECT COUNT(*) AS count, COALESCE(SUM(totval), 0) AS total, COALESCE(SUM(taxable_amt), 0) AS taxable
-       FROM dcoutgoinginv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> ''
+       FROM dcoutgoinginv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' AND COALESCE(totval, 0) > 0
        AND invdate >= $3::timestamp AND invdate <= $4::timestamp`
     : `SELECT COUNT(*) AS count, COALESCE(SUM(totval), 0) AS total, COALESCE(SUM(taxable_amt), 0) AS taxable
-       FROM dcoutgoinginv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> ''`;
+       FROM dcoutgoinginv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' AND COALESCE(totval, 0) > 0`;
   const salesLabParams = hasDates ? [factoryId, yearLabel, fromDate + " 00:00:00", toDate + " 23:59:59"] : [factoryId, yearLabel];
   const salesLabRes = await pool.query(salesLabQuery, salesLabParams);
   const salesLab = salesLabRes.rows[0] || {};
@@ -2217,21 +2217,21 @@ async function handleDashboardSummary(req, res, url) {
   const recentInvQuery = hasDates
     ? `SELECT 'Mfg' AS type, d.invno, d.invdate, c.cust_name, d.totval, d.taxable_amt
        FROM dcinv d LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.cust_id = d.custid
-       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> ''
+       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil' AND COALESCE(d.totval, 0) > 0
        AND d.invdate >= $3::timestamp AND d.invdate <= $4::timestamp
        UNION ALL
        SELECT 'Labour' AS type, d.invno, d.invdate, c.cust_name, d.totval, d.taxable_amt
        FROM dcoutgoinginv d LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.cust_id = d.custid
-       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> ''
+       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil' AND COALESCE(d.totval, 0) > 0
        AND d.invdate >= $3::timestamp AND d.invdate <= $4::timestamp
        ORDER BY invdate DESC, invno DESC LIMIT 6`
     : `SELECT 'Mfg' AS type, d.invno, d.invdate, c.cust_name, d.totval, d.taxable_amt
        FROM dcinv d LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.cust_id = d.custid
-       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> ''
+       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil' AND COALESCE(d.totval, 0) > 0
        UNION ALL
        SELECT 'Labour' AS type, d.invno, d.invdate, c.cust_name, d.totval, d.taxable_amt
        FROM dcoutgoinginv d LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.cust_id = d.custid
-       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> ''
+       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil' AND COALESCE(d.totval, 0) > 0
        ORDER BY invdate DESC, invno DESC LIMIT 6`;
   const recentInvParams = hasDates ? [factoryId, yearLabel, fromDate + " 00:00:00", toDate + " 23:59:59"] : [factoryId, yearLabel];
   const recentInvRes = await pool.query(recentInvQuery, recentInvParams);
@@ -2260,12 +2260,12 @@ async function handleDashboardSummary(req, res, url) {
   const topCustQuery = hasDates
     ? `SELECT COALESCE(c.cust_name, 'Customer') AS name, COALESCE(SUM(d.totval), 0) AS total, COUNT(d.dcinvid) AS count
        FROM dcinv d LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.cust_id = d.custid
-       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> ''
+       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil' AND COALESCE(d.totval, 0) > 0
        AND d.invdate >= $3::timestamp AND d.invdate <= $4::timestamp
        GROUP BY c.cust_name ORDER BY total DESC LIMIT 5`
     : `SELECT COALESCE(c.cust_name, 'Customer') AS name, COALESCE(SUM(d.totval), 0) AS total, COUNT(d.dcinvid) AS count
        FROM dcinv d LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.cust_id = d.custid
-       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> ''
+       WHERE d.factory_id = $1 AND d.year_label = $2 AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil' AND COALESCE(d.totval, 0) > 0
        GROUP BY c.cust_name ORDER BY total DESC LIMIT 5`;
   const topCustRes = await pool.query(topCustQuery, salesMfgParams);
 
@@ -2285,7 +2285,7 @@ async function handleDashboardSummary(req, res, url) {
   // 15. Time-Series Revenue & Purchases for Graphs
   const trendSalesRes = await pool.query(
     `SELECT TO_CHAR(invdate, 'Mon YYYY') AS label, DATE_TRUNC('month', invdate) AS m_date, COALESCE(SUM(totval), 0) AS total
-     FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> ''
+     FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' AND COALESCE(totval, 0) > 0
      GROUP BY label, m_date ORDER BY m_date ASC LIMIT 12`,
     [factoryId, yearLabel]
   );
@@ -3814,7 +3814,7 @@ async function vendorDuplicate(session, name, id) {
 async function vendorUsed(session, id, name) {
   const checks = [
     ["purch_po", "vendor_code", "This record cannot be deleted, Since this Vendor Name is being used in 'Purchase Order' Screen !!!"],
-    ["purchase", "vendor_code", "This record cannot be deleted, Since this Vendor Name is being used in 'Purchase' Screen !!!"]
+    ["purchase", "vendorcode", "This record cannot be deleted, Since this Vendor Name is being used in 'Purchase' Screen !!!"]
   ];
   for (const [table, column, message] of checks) {
     if (await machineUsed(session, table, column, id)) return message;
@@ -10388,7 +10388,10 @@ const DOC_REGISTER_QUERIES = {
       SELECT e.enq_id AS id, e.year_label, COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS doc_no,
              COALESCE(NULLIF(TRIM(e.enq_no), ''), e.enq_id::text) AS lookup_val,
              e.enq_date AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
-             COALESCE(e.kind_attn, '') AS ref_no, COALESCE(e.tot_val, 0) AS total,
+             COALESCE(e.kind_attn, '') AS ref_no,
+             CASE WHEN REPLACE(TRIM(COALESCE(e.tot_val, '')), ',', '') ~ '^-?[0-9]+(\.[0-9]+)?$'
+                  THEN REPLACE(TRIM(COALESCE(e.tot_val, '')), ',', '')::numeric
+                  ELSE 0::numeric END AS total,
              CASE WHEN EXISTS (
                SELECT 1 FROM purch_po p
                WHERE p.factory_id = e.factory_id AND p.year_label = e.year_label
@@ -10416,7 +10419,7 @@ const DOC_REGISTER_QUERIES = {
              p.podate AS doc_date, COALESCE(v.vendor_name, '') AS party_name,
              COALESCE(p.ref_quote_no, '') AS ref_no, COALESCE(p.purch_val, 0) AS total,
              CASE WHEN p.cancl IS TRUE THEN 'Cancelled'
-                  WHEN p.potally IS TRUE THEN 'Received'
+                  WHEN p.potally IS TRUE THEN 'Fulfilled'
                   ELSE 'Open PO' END AS status,
              CASE WHEN p.cancl IS TRUE THEN 'neutral'
                   WHEN p.potally IS TRUE THEN 'success'
@@ -10725,6 +10728,7 @@ const DOC_REGISTER_QUERIES = {
       FROM fund_trans f
       WHERE f.factory_id = $1 AND ($2 = 'ALL' OR f.year_label = $2)
         AND f.is_expense = true
+        AND f.p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
         AND ($3 = '' OR f.p_r_a::text LIKE $4 OR LOWER(COALESCE(f.party_name, '')) LIKE $4 OR LOWER(COALESCE(f.track_bill, '')) LIKE $4)
       ORDER BY f.year_label DESC, f.p_r_a DESC LIMIT 200
     `
@@ -10741,6 +10745,7 @@ const DOC_REGISTER_QUERIES = {
       FROM fund_trans f
       WHERE f.factory_id = $1 AND ($2 = 'ALL' OR f.year_label = $2)
         AND f.is_expense = false
+        AND f.p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
         AND ($3 = '' OR f.p_r_a::text LIKE $4 OR LOWER(COALESCE(f.party_name, '')) LIKE $4 OR LOWER(COALESCE(f.track_bill, '')) LIKE $4)
       ORDER BY f.year_label DESC, f.p_r_a DESC LIMIT 200
     `
@@ -12756,8 +12761,8 @@ async function invpurchBundle(session, invNo, vendorCode) {
     factoryGstin: session.factory_gstin || "29AABCB1234F1Z5",
     factoryState: session.factory_state_code || "29",
     meta: {
-      uninvoicedVendors: uninvoicedVendorsQ.rows.map((r) => ({ code: Number(r.vendor_code), name: r.vendor_name, gstin: r.gstin, stateCode: r.state_code || "29" })),
-      allVendors: allVendorsQ.rows.map((r) => ({ code: Number(r.vendor_code), name: r.vendor_name, gstin: r.gstin, stateCode: r.state_code || "29" })),
+      uninvoicedVendors: uninvoicedVendorsQ.rows.map((r) => ({ code: Number(r.vendor_code), name: r.vendor_name, gstin: r.gstin, stateCode: r.state_code || "" })),
+      allVendors: allVendorsQ.rows.map((r) => ({ code: Number(r.vendor_code), name: r.vendor_name, gstin: r.gstin, stateCode: r.state_code || "" })),
       currencies: currenciesQ.rows.map((r) => ({ id: Number(r.curr_id), name: r.curr_name, rateToday: Number(r.rate_today) || 1 }))
     }
   };
@@ -15310,7 +15315,7 @@ async function handleLabourDcOutSave(req, res) {
       );
       if (chkQ.rowCount > 0) {
         const row = chkQ.rows[0];
-        if (row.invno) {
+        if (row.invno && String(row.invno).trim() !== "" && String(row.invno).trim().toLowerCase() !== "nil") {
           await client.query("ROLLBACK");
           return sendJson(res, 200, { error: "Modification not allowed with this DC, since it has already been invoiced!" });
         }
@@ -15500,7 +15505,7 @@ async function handleLabourDcOutSave(req, res) {
           validLines.length,
           totQty,
           totVal,
-          totVal
+          0
         ]
       );
     } else {
@@ -15538,7 +15543,7 @@ async function handleLabourDcOutSave(req, res) {
           validLines.length,
           totQty,
           totVal,
-          totVal
+          0
         ]
       );
     }
@@ -16036,7 +16041,7 @@ async function handleDcSave(req, res) {
            factory_id, year_label, dcinvid, custid, costcntrid, storeid,
            transport, vehicleno, origin, transto, dcno, dcdate, dcdate_t,
            pono, podate, podate_t, girno, dcsign, dcrem, totqty, totval, balance
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $14, $15, $16, $17, $18, $19, $19)`,
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $14, $15, $16, $17, $18, $19, 0)`,
         [
           session.factory_id,
           session.year_label,
@@ -16060,6 +16065,17 @@ async function handleDcSave(req, res) {
         ]
       );
     } else {
+      const invLockQ = await client.query(
+        "SELECT invno FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3 FOR UPDATE",
+        [session.factory_id, session.year_label, dcInvId]
+      );
+      if (invLockQ.rowCount > 0) {
+        const existingInv = String(invLockQ.rows[0].invno || "").trim();
+        if (existingInv && existingInv.toLowerCase() !== "nil") {
+          await client.query("ROLLBACK");
+          return sendJson(res, 200, { error: "Modification not allowed with this DC, since it has already been invoiced!" });
+        }
+      }
       const oldHead = await client.query(
         "SELECT storeid FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3",
         [session.factory_id, session.year_label, dcInvId]
@@ -16106,7 +16122,7 @@ async function handleDcSave(req, res) {
            dcno = $11, dcdate = $12, dcdate_t = $12,
            pono = $13, podate = $14, podate_t = $14,
            girno = $15, dcsign = $16, dcrem = $17,
-           totqty = $18, totval = $19, balance = $19
+           totqty = $18, totval = $19, balance = 0
          WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3`,
         [
           session.factory_id,
@@ -16255,10 +16271,21 @@ async function handleDcDelete(req, res) {
     await client.query("BEGIN");
 
     const headQ = await client.query(
-      "SELECT custid, pono, storeid FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3",
+      "SELECT custid, pono, storeid, invno, totval, balance FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3 FOR UPDATE",
       [session.factory_id, session.year_label, dcInvId]
     );
     if (headQ.rowCount) {
+      const existingInv = String(headQ.rows[0].invno || "").trim();
+      if (existingInv !== "" && existingInv.toLowerCase() !== "nil") {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Deletion not allowed with this DC, since it has already been invoiced!" });
+      }
+      const rowTotVal = Number(headQ.rows[0].totval || 0);
+      const rowBal = Number(headQ.rows[0].balance || 0);
+      if (rowBal > 0 && Math.abs(rowTotVal - rowBal) > 0.005) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Deletion not allowed with this DC, since some Cash Flow has been made in this regard!!!" });
+      }
       const custId = headQ.rows[0].custid;
       const poNo = headQ.rows[0].pono;
       const storeId = headQ.rows[0].storeid;
@@ -16515,8 +16542,8 @@ async function invoiceMfgBundle(session, targetInvNo) {
     factoryGstin: session.factory_gstin || "29AABCB1234F1Z5",
     factoryState: session.factory_state_code || "29",
     factoryStateName: session.factory_state_name || "Karnataka",
-    customers: unInvoicedCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name, gstin: r.gstin, stateCode: r.state_code || "29" })),
-    allCustomers: allCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name, gstin: r.gstin, stateCode: r.state_code || "29" })),
+    customers: unInvoicedCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name, gstin: r.gstin, stateCode: r.state_code || "" })),
+    allCustomers: allCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name, gstin: r.gstin, stateCode: r.state_code || "" })),
     currencies: currencies.rows.map(r => ({ id: r.curr_id, name: r.curr_name, rateToday: Number(r.rate_today) || 1 })),
     ids,
     nextNo,
@@ -16636,11 +16663,13 @@ async function handleInvoiceMfgSave(req, res) {
   const currId = Number(body.currId || 0);
   if (!currId) return sendJson(res, 200, { error: "Please Select an existing Currency Name...." });
 
-  const dcIds = Array.isArray(body.dcIds) ? body.dcIds.map(x => Number(x)).filter(x => x > 0) : [];
-  if (dcIds.length === 0) return sendJson(res, 200, { error: "Select atleast a DC..... " });
+  const dcIds = Array.isArray(body.dcIds) ? body.dcIds.map(x => Number(x)).filter(x => Number.isInteger(x) && x > 0) : [];
+  const sortedDcIds = [...new Set(dcIds)].sort((a, b) => a - b);
+  if (sortedDcIds.length === 0) return sendJson(res, 200, { error: "Select atleast a DC..... " });
+  const primaryDcId = sortedDcIds[0];
 
   const totVal = Number(body.totVal || 0);
-  if (!(totVal > 0)) return sendJson(res, 200, { error: "Enter a Valid  Invoice Value ....." });
+  if (!Number.isFinite(totVal) || !(totVal > 0)) return sendJson(res, 200, { error: "Enter a Valid  Invoice Value ....." });
 
   const isNew = body.isNew === true;
 
@@ -16656,8 +16685,8 @@ async function handleInvoiceMfgSave(req, res) {
         `SELECT dcinvid FROM dcinv
          WHERE factory_id = $1 AND year_label = $2
            AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
-           AND NOT (dcinvid = ANY($4::int[]))`,
-        [session.factory_id, session.year_label, invNo, dcIds]
+           AND custid <> $4`,
+        [session.factory_id, session.year_label, invNo, custId]
       );
   if (dupMfg.rowCount > 0) {
     return sendJson(res, 200, { error: " A Record with Same Invoice No. already exists !!!" });
@@ -16710,6 +16739,80 @@ async function handleInvoiceMfgSave(req, res) {
     const totalGst = Number(body.totalGst || 0);
     const roundOff = Number(body.roundOff || 0);
 
+    // Lock target DC rows FOR UPDATE and verify ownership/invoice/cashflow state
+    const targetDcsQ = await client.query(
+      `SELECT dcinvid, custid, invno, totval, balance
+       FROM dcinv
+       WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[])
+       ORDER BY dcinvid ASC FOR UPDATE`,
+      [session.factory_id, session.year_label, sortedDcIds]
+    );
+    if (targetDcsQ.rowCount !== sortedDcIds.length) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: "One or more selected Delivery Challans were not found." });
+    }
+    for (const dRow of targetDcsQ.rows) {
+      if (Number(dRow.custid || 0) !== custId) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Selected Delivery Challan does not belong to this customer." });
+      }
+      const existingInv = String(dRow.invno || "").trim();
+      const hasExistingInv = existingInv !== "" && existingInv.toLowerCase() !== "nil";
+      if (isNew && hasExistingInv) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Selected DC has already been invoiced!" });
+      }
+      if (!isNew && hasExistingInv && existingInv.toLowerCase() !== invNo.toLowerCase()) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Selected DC belongs to another invoice!" });
+      }
+      if (hasExistingInv && Math.abs(Number(dRow.totval || 0) - Number(dRow.balance || 0)) > 0.005) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Modification not allowed , since some Cash Flow has been made in this Regard!!!" });
+      }
+    }
+
+    if (!isNew) {
+      const existingInvQ = await client.query(
+        `SELECT dcinvid, totval, balance FROM dcinv
+         WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3)) AND custid = $4
+         FOR UPDATE`,
+        [session.factory_id, session.year_label, invNo, custId]
+      );
+      for (const eRow of existingInvQ.rows) {
+        if (Math.abs(Number(eRow.totval || 0) - Number(eRow.balance || 0)) > 0.005) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 200, { error: "Modification not allowed , since some Cash Flow has been made in this Regard!!!" });
+        }
+      }
+      const staleIds = existingInvQ.rows
+        .map(r => Number(r.dcinvid))
+        .filter(id => !sortedDcIds.includes(id));
+      if (staleIds.length > 0) {
+        await client.query(
+          `UPDATE dcinvsub SET rate = 0, discount = 0, amount = 0
+           WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[])`,
+          [session.factory_id, session.year_label, staleIds]
+        );
+        await client.query(
+          `UPDATE dcinv SET
+             invno = NULL, invdate = NULL, invdate_t = NULL, invoiceremovaldate = NOW(),
+             altcustid = NULL, packforwd = 0, packforwardinrs = 0, excise = 0, cessoned = 0,
+             highcessoned = 0, cst = 0, isformc = false, kst = 0, cessonkst = 0,
+             surcharge = 0, isform37 = false, vat = 0, isformh = false, payterm = NULL,
+             anyotherchrg = 0, currid = 1, todayval = 1.0, invrem = NULL,
+             totval = 0, balance = 0, debit = 0, tds = 0, debitamt = 0, debitrem = NULL,
+             tax_regime = 'GST', pos_state = '29', taxable_amt = 0,
+             cgst_rate = 0, cgst_amt = 0, sgst_rate = 0, sgst_amt = 0,
+             igst_rate = 0, igst_amt = 0, total_gst = 0, round_off = 0,
+             aretype = NULL, areno = NULL, aredate = NULL, areauthorisedsign = NULL,
+             d3salesno = NULL, d3salesdate = NULL, d3authorisedsign = NULL
+           WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[])`,
+          [session.factory_id, session.year_label, staleIds]
+        );
+      }
+    }
+
     // Business Logic / Price Tampering Defense:
     // Validate line item amounts using authoritative dcinvsub quantities to verify server-side invoice total integrity
     const lineSubRes = await client.query(
@@ -16717,7 +16820,7 @@ async function handleInvoiceMfgSave(req, res) {
               COALESCE(discount, 0) AS discount, COALESCE(amount, 0) AS amount
        FROM dcinvsub
        WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[]) AND COALESCE(dcrowrem, '') <> 'NV'`,
-      [session.factory_id, session.year_label, dcIds]
+      [session.factory_id, session.year_label, sortedDcIds]
     );
     const subRowsByKey = new Map();
     for (const r of lineSubRes.rows) {
@@ -16765,8 +16868,9 @@ async function handleInvoiceMfgSave(req, res) {
       }
     }
 
-    // Update each DC in dcinv
-    for (const dcId of dcIds) {
+    // Update each DC in dcinv (Primary DC carries full invoice financial/GST totals; secondary DCs carry 0)
+    for (const dcId of sortedDcIds) {
+      const isPrimary = (dcId === primaryDcId);
       await client.query(
         `UPDATE dcinv SET
            invno = $1,
@@ -16793,6 +16897,10 @@ async function handleInvoiceMfgSave(req, res) {
            invrem = $21,
            totval = $22,
            balance = $22,
+           debit = 0,
+           tds = 0,
+           debitamt = 0,
+           debitrem = NULL,
            tax_regime = $23,
            pos_state = $24,
            taxable_amt = $25,
@@ -16810,8 +16918,17 @@ async function handleInvoiceMfgSave(req, res) {
           packForwd, packForwardInRs, excise, cessOnED, highCessOnED,
           cst, isFormC, kst, cessOnKST, surcharge, isForm37,
           vat, isFormH, payTerm, anyOtherChrg, currId, todayVal,
-          invRem, totVal,
-          taxRegime, posState, taxableAmt, cgstRate, cgstAmt, sgstRate, sgstAmt, igstRate, igstAmt, totalGst, roundOff,
+          invRem, isPrimary ? totVal : 0,
+          taxRegime, posState,
+          isPrimary ? taxableAmt : 0,
+          isPrimary ? cgstRate : 0,
+          isPrimary ? cgstAmt : 0,
+          isPrimary ? sgstRate : 0,
+          isPrimary ? sgstAmt : 0,
+          isPrimary ? igstRate : 0,
+          isPrimary ? igstAmt : 0,
+          isPrimary ? totalGst : 0,
+          isPrimary ? roundOff : 0,
           session.factory_id, session.year_label, dcId
         ]
       );
@@ -16858,33 +16975,40 @@ async function handleInvoiceMfgDelete(req, res) {
   const invNo = String(body.invNo || "").trim();
   if (!invNo) return sendJson(res, 200, { error: "Invalid Invoice No." });
 
-  // Cash flow check: if totval <> balance, payments received
-  const cashFlowQ = await pool.query(
-    `SELECT 1 FROM dcinv
-     WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3)) AND totval <> balance
-     LIMIT 1`,
-    [session.factory_id, session.year_label, invNo]
-  );
-  if (cashFlowQ.rowCount > 0) {
-    return sendJson(res, 200, {
-      error: "Deletion not allowed , since some Cash Flow has been made in this Regard!!!"
-    });
-  }
-
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
+    // Lock invoice DC rows FOR UPDATE and verify no cash flow / debit note has settled or adjusted balance
+    const cashFlowQ = await client.query(
+      `SELECT dcinvid, totval, balance FROM dcinv
+       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
+       ORDER BY dcinvid ASC FOR UPDATE`,
+      [session.factory_id, session.year_label, invNo]
+    );
+    if (cashFlowQ.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 200, { error: "Invoice not found." });
+    }
+    const hasCashFlow = cashFlowQ.rows.some(
+      r => Math.abs(Number(r.totval || 0) - Number(r.balance || 0)) > 0.005
+    );
+    if (hasCashFlow) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 200, {
+        error: "Deletion not allowed , since some Cash Flow has been made in this Regard!!!"
+      });
+    }
+    const targetDcIds = cashFlowQ.rows.map(r => Number(r.dcinvid));
+
     // Reset dcinvsub
     await client.query(
       `UPDATE dcinvsub SET rate = 0, discount = 0, amount = 0
-       WHERE factory_id = $1 AND year_label = $2 AND dcinvid IN (
-         SELECT dcinvid FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
-       )`,
-      [session.factory_id, session.year_label, invNo]
+       WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[])`,
+      [session.factory_id, session.year_label, targetDcIds]
     );
 
-    // Reset dcinv (unlinks the DCs so they are available for re-invoicing)
+    // Reset dcinv (unlinks the DCs and zeroes financial/GST/EOU fields so they are clean for re-invoicing)
     await client.query(
       `UPDATE dcinv SET
          invno = NULL,
@@ -16907,9 +17031,35 @@ async function handleInvoiceMfgDelete(req, res) {
          isformh = false,
          payterm = NULL,
          anyotherchrg = 0,
-         invrem = NULL
-       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))`,
-      [session.factory_id, session.year_label, invNo]
+         currid = 1,
+         todayval = 1.0,
+         invrem = NULL,
+         totval = 0,
+         balance = 0,
+         debit = 0,
+         tds = 0,
+         debitamt = 0,
+         debitrem = NULL,
+         tax_regime = 'GST',
+         pos_state = '29',
+         taxable_amt = 0,
+         cgst_rate = 0,
+         cgst_amt = 0,
+         sgst_rate = 0,
+         sgst_amt = 0,
+         igst_rate = 0,
+         igst_amt = 0,
+         total_gst = 0,
+         round_off = 0,
+         aretype = NULL,
+         areno = NULL,
+         aredate = NULL,
+         areauthorisedsign = NULL,
+         d3salesno = NULL,
+         d3salesdate = NULL,
+         d3authorisedsign = NULL
+       WHERE factory_id = $1 AND year_label = $2 AND dcinvid = ANY($3::int[])`,
+      [session.factory_id, session.year_label, targetDcIds]
     );
 
     await client.query("COMMIT");
@@ -16975,15 +17125,19 @@ async function handleInvoiceMfgDebitNote(req, res) {
 
   const debit = Number(body.debit || 0);
   const tds = Number(body.tds || 0);
-  const debitAmt = debit;
+  if (!Number.isFinite(debit) || debit < 0 || !Number.isFinite(tds) || tds < 0) {
+    return sendJson(res, 400, { error: "Invalid Debit Note or TDS amount." });
+  }
+  const debitAmt = Math.round(debit * 100) / 100;
   const debitRem = String(body.debitRem || "").trim();
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const invQ = await client.query(
-      `SELECT totval, debitamt, balance FROM dcinv
-       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))`,
+      `SELECT dcinvid, totval, debitamt, balance FROM dcinv
+       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
+       ORDER BY dcinvid ASC FOR UPDATE`,
       [session.factory_id, session.year_label, invNo]
     );
     if (invQ.rowCount === 0) {
@@ -16994,7 +17148,12 @@ async function handleInvoiceMfgDebitNote(req, res) {
     const row = invQ.rows[0];
     const oldDebit = Number(row.debitamt || 0);
     const currentBal = Number(row.balance || 0);
-    const newBal = Number(((currentBal + oldDebit) - debitAmt).toFixed(2));
+    const maxAllowed = Math.round((currentBal + oldDebit) * 100) / 100;
+    if (debitAmt > maxAllowed + 0.01) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Debit Note amount (${debitAmt.toFixed(2)}) exceeds available invoice balance (${maxAllowed.toFixed(2)}).` });
+    }
+    const newBal = Math.max(0, Number(((currentBal + oldDebit) - debitAmt).toFixed(2)));
 
     await client.query(
       `UPDATE dcinv SET
@@ -17003,8 +17162,8 @@ async function handleInvoiceMfgDebitNote(req, res) {
          debitamt = $3,
          debitrem = $4,
          balance = $5
-       WHERE factory_id = $6 AND year_label = $7 AND LOWER(TRIM(invno)) = LOWER(TRIM($8))`,
-      [debit, tds, debitAmt, debitRem, newBal, session.factory_id, session.year_label, invNo]
+       WHERE factory_id = $6 AND year_label = $7 AND dcinvid = $8`,
+      [debit, tds, debitAmt, debitRem, newBal, session.factory_id, session.year_label, row.dcinvid]
     );
 
     await client.query("COMMIT");
@@ -17041,7 +17200,7 @@ async function labourInvoiceBundle(session, targetInvNo) {
 
   // Customers with uninvoiced outgoing DCs
   const unInvoicedCusts = await pool.query(
-    `SELECT DISTINCT c.cust_id, c.cust_name
+    `SELECT DISTINCT c.cust_id, c.cust_name, c.gstin, c.state_code
      FROM dcoutgoinginv d
      JOIN customer c ON c.cust_id = d.custid AND c.factory_id = d.factory_id AND c.year_label = d.year_label
      WHERE d.factory_id = $1 AND d.year_label = $2 AND (d.invno IS NULL OR TRIM(d.invno) = '' OR LOWER(TRIM(d.invno)) = 'nil')
@@ -17051,7 +17210,7 @@ async function labourInvoiceBundle(session, targetInvNo) {
 
   // All customers for AltCust dropdown
   const allCusts = await pool.query(
-    `SELECT cust_id, cust_name FROM customer
+    `SELECT cust_id, cust_name, gstin, state_code FROM customer
      WHERE factory_id = $1 AND year_label = $2
      ORDER BY cust_name`,
     [session.factory_id, session.year_label]
@@ -17097,6 +17256,7 @@ async function labourInvoiceBundle(session, targetInvNo) {
   if (target) {
     const headQ = await pool.query(
       `SELECT d.*, c.cust_name, c.cust_addr, c.contact, c.vend_code, c.vat_reg_no AS tin_no, c.cst_no,
+              c.gstin AS customer_gstin, c.state_code AS customer_state_code,
               alt.cust_name AS alt_cust_name, alt.cust_addr AS alt_cust_addr
        FROM dcoutgoinginv d
        LEFT JOIN customer c ON c.cust_id = d.custid AND c.factory_id = d.factory_id AND c.year_label = d.year_label
@@ -17130,6 +17290,7 @@ async function labourInvoiceBundle(session, targetInvNo) {
         vendCode: primaryRow.vend_code || "",
         custTin: primaryRow.tin_no || "",
         custCst: primaryRow.cst_no || "",
+        custGstin: primaryRow.customer_gstin || "",
         altCustId: primaryRow.altcustid || 0,
         altCustName: primaryRow.alt_cust_name || "",
         altCustAddr: primaryRow.alt_cust_addr || "",
@@ -17168,6 +17329,17 @@ async function labourInvoiceBundle(session, targetInvNo) {
         d3SalesNo: primaryRow.d3salesno || "",
         d3SalesDate: primaryRow.d3salesdate ? new Date(primaryRow.d3salesdate).toISOString().slice(0, 10) : "",
         d3AuthorisedSign: primaryRow.d3authorisedsign || "",
+        taxRegime: primaryRow.tax_regime || "GST",
+        posState: primaryRow.pos_state || primaryRow.customer_state_code || "29",
+        taxableAmt: Number(primaryRow.taxable_amt || 0),
+        cgstRate: Number(primaryRow.cgst_rate || 0),
+        cgstAmt: Number(primaryRow.cgst_amt || 0),
+        sgstRate: Number(primaryRow.sgst_rate || 0),
+        sgstAmt: Number(primaryRow.sgst_amt || 0),
+        igstRate: Number(primaryRow.igst_rate || 0),
+        igstAmt: Number(primaryRow.igst_amt || 0),
+        totalGst: Number(primaryRow.total_gst || 0),
+        roundOff: Number(primaryRow.round_off || 0),
         lines: linesQ.rows.map((r, idx) => ({
           slno: idx + 1,
           dcId: r.dcid,
@@ -17187,8 +17359,11 @@ async function labourInvoiceBundle(session, targetInvNo) {
   }
 
   return {
-    customers: unInvoicedCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name })),
-    allCustomers: allCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name })),
+    factoryGstin: session.factory_gstin || "29AABCB1234F1Z5",
+    factoryState: session.factory_state_code || "29",
+    factoryStateName: session.factory_state_name || "Karnataka",
+    customers: unInvoicedCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name, gstin: r.gstin, stateCode: r.state_code || "" })),
+    allCustomers: allCusts.rows.map(r => ({ id: r.cust_id, name: r.cust_name, gstin: r.gstin, stateCode: r.state_code || "" })),
     currencies: currencies.rows.map(r => ({ id: r.curr_id, name: r.curr_name, rate: Number(r.rate_today || 1.0) })),
     ids,
     nextNo,
@@ -17319,11 +17494,13 @@ async function handleLabourInvoiceSave(req, res) {
   const currId = Number(body.currId || 0);
   if (!currId) return sendJson(res, 200, { error: "Please Select an existing Currency Name...." });
 
-  const dcIds = Array.isArray(body.dcIds) ? body.dcIds.map(x => Number(x)).filter(x => x > 0) : [];
-  if (dcIds.length === 0) return sendJson(res, 200, { error: "Select atleast a DC..... " });
+  const dcIds = Array.isArray(body.dcIds) ? body.dcIds.map(x => Number(x)).filter(x => Number.isInteger(x) && x > 0) : [];
+  const sortedDcIds = [...new Set(dcIds)].sort((a, b) => a - b);
+  if (sortedDcIds.length === 0) return sendJson(res, 200, { error: "Select atleast a DC..... " });
+  const primaryDcId = sortedDcIds[0];
 
   const totVal = Number(body.totVal || 0);
-  if (!(totVal > 0)) return sendJson(res, 200, { error: "Enter a Valid  Invoice Value ....." });
+  if (!Number.isFinite(totVal) || !(totVal > 0)) return sendJson(res, 200, { error: "Enter a Valid  Invoice Value ....." });
 
   const isNew = body.isNew === true;
 
@@ -17339,8 +17516,8 @@ async function handleLabourInvoiceSave(req, res) {
         `SELECT id FROM dcoutgoinginv
          WHERE factory_id = $1 AND year_label = $2
            AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
-           AND NOT (dcid = ANY($4::int[]))`,
-        [session.factory_id, session.year_label, invNo, dcIds]
+           AND custid <> $4`,
+        [session.factory_id, session.year_label, invNo, custId]
       );
   if (dupLabour.rowCount > 0) {
     return sendJson(res, 200, { error: " A Record with Same Invoice No. already exists !!!" });
@@ -17382,8 +17559,130 @@ async function handleLabourInvoiceSave(req, res) {
     const todayVal = Number(body.todayVal || 1.0);
     const invRem = String(body.invRem || "").trim();
 
-    // Update each DC in dcoutgoinginv
-    for (const dcId of dcIds) {
+    // GST Fields (with clean fallback if legacy caller omits taxableAmt)
+    const taxRegime = String(body.taxRegime || "GST").trim().toUpperCase();
+    const factoryState = String(session.factory_state_code || "29").trim() || "29";
+    const posState = String(body.posState || factoryState).trim() || factoryState;
+    const isIntraState = (posState === factoryState);
+    const submittedLines = Array.isArray(body.lines) ? body.lines : [];
+    const linesBasicSum = submittedLines.reduce((sum, l) => {
+      if (l.amount !== undefined && l.amount !== null && l.amount !== "") {
+        return sum + Number(l.amount || 0);
+      }
+      const q = Number(l.qty || 0);
+      const r = Number(l.rate || 0);
+      const d = Number(l.discount || 0);
+      return sum + Math.round(q * r * (1 - d / 100) * 100) / 100;
+    }, 0);
+    const roundedBasicSum = Math.round(linesBasicSum * 100) / 100;
+    const pfAmt = packForwd > 0
+      ? Math.round(roundedBasicSum * (packForwd / 100) * 100) / 100
+      : packForwardInRs;
+    const fallbackTaxable = roundedBasicSum > 0
+      ? Math.round((roundedBasicSum + pfAmt) * 100) / 100
+      : (taxRegime === "GST" ? Math.round(((totVal - anyOtherChrg) / 1.18) * 100) / 100 : 0);
+    const hasExplicitTaxable = body.taxableAmt !== undefined && body.taxableAmt !== null && body.taxableAmt !== "";
+    const taxableAmt = taxRegime === "GST"
+      ? (hasExplicitTaxable ? Number(body.taxableAmt || 0) : fallbackTaxable)
+      : Number(body.taxableAmt || 0);
+    let cgstAmt = Number(body.cgstAmt || 0);
+    let sgstAmt = Number(body.sgstAmt || 0);
+    let igstAmt = Number(body.igstAmt || 0);
+    if (taxRegime === "GST" && !hasExplicitTaxable && cgstAmt === 0 && sgstAmt === 0 && igstAmt === 0 && taxableAmt > 0) {
+      if (isIntraState) {
+        cgstAmt = Math.round(taxableAmt * 9) / 100;
+        sgstAmt = Math.round(taxableAmt * 9) / 100;
+      } else {
+        igstAmt = Math.round(taxableAmt * 18) / 100;
+      }
+    }
+    const totalGst = (body.totalGst !== undefined && body.totalGst !== null && body.totalGst !== "")
+      ? Number(body.totalGst || 0)
+      : Math.round((cgstAmt + sgstAmt + igstAmt) * 100) / 100;
+    const cgstRate = (body.cgstRate !== undefined && body.cgstRate !== null && body.cgstRate !== "")
+      ? Number(body.cgstRate || 0)
+      : (taxableAmt > 0 && cgstAmt > 0 ? Math.round((cgstAmt / taxableAmt) * 10000) / 100 : 0);
+    const sgstRate = (body.sgstRate !== undefined && body.sgstRate !== null && body.sgstRate !== "")
+      ? Number(body.sgstRate || 0)
+      : (taxableAmt > 0 && sgstAmt > 0 ? Math.round((sgstAmt / taxableAmt) * 10000) / 100 : 0);
+    const igstRate = (body.igstRate !== undefined && body.igstRate !== null && body.igstRate !== "")
+      ? Number(body.igstRate || 0)
+      : (taxableAmt > 0 && igstAmt > 0 ? Math.round((igstAmt / taxableAmt) * 10000) / 100 : 0);
+    const roundOff = (body.roundOff !== undefined && body.roundOff !== null && body.roundOff !== "")
+      ? Number(body.roundOff || 0)
+      : (taxRegime === "GST" ? Math.round((totVal - (taxableAmt + totalGst + anyOtherChrg)) * 100) / 100 : 0);
+
+    const targetDcsQ = await client.query(
+      `SELECT dcid, custid, invno, totval, balance
+       FROM dcoutgoinginv
+       WHERE factory_id = $1 AND year_label = $2 AND dcid = ANY($3::int[])
+       ORDER BY dcid ASC FOR UPDATE`,
+      [session.factory_id, session.year_label, sortedDcIds]
+    );
+    if (targetDcsQ.rowCount !== sortedDcIds.length) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: "One or more selected Labour DCs were not found." });
+    }
+    for (const dRow of targetDcsQ.rows) {
+      if (Number(dRow.custid || 0) !== custId) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Selected Labour DC does not belong to this customer." });
+      }
+      const existingInv = String(dRow.invno || "").trim();
+      const hasExistingInv = existingInv !== "" && existingInv.toLowerCase() !== "nil";
+      if (isNew && hasExistingInv) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Selected DC has already been invoiced!" });
+      }
+      if (!isNew && hasExistingInv && existingInv.toLowerCase() !== invNo.toLowerCase()) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Selected DC belongs to another invoice!" });
+      }
+      if (hasExistingInv && Math.abs(Number(dRow.totval || 0) - Number(dRow.balance || 0)) > 0.005) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Modification not allowed , since some Cash Flow has been made in this Regard!!!" });
+      }
+    }
+
+    if (!isNew) {
+      const existingInvQ = await client.query(
+        `SELECT dcid, totval, balance FROM dcoutgoinginv
+         WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3)) AND custid = $4
+         FOR UPDATE`,
+        [session.factory_id, session.year_label, invNo, custId]
+      );
+      for (const eRow of existingInvQ.rows) {
+        if (Math.abs(Number(eRow.totval || 0) - Number(eRow.balance || 0)) > 0.005) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 200, { error: "Modification not allowed , since some Cash Flow has been made in this Regard!!!" });
+        }
+      }
+      const staleIds = existingInvQ.rows
+        .map(r => Number(r.dcid))
+        .filter(id => !sortedDcIds.includes(id));
+      if (staleIds.length > 0) {
+        await client.query(
+          `UPDATE dcoutgoinginv SET
+             invno = NULL, invdate = NULL, invdate_t = NULL, altcustid = NULL,
+             packforwd = 0, packforwardinrs = 0, servtax = 0, cessonservtax = 0,
+             highcessonservtax = 0, cst = 0, isformc = false, kst = 0, cessonkst = 0,
+             surcharge = 0, isform37 = false, vat = 0, isformh = false, payterm = NULL,
+             anyotherchrg = 0, currid = 1, todayval = 1.0, invrem = NULL,
+             totval = 0, balance = 0, debit = 0, tds = 0, debitamt = 0, debitrem = NULL,
+             tax_regime = 'GST', pos_state = '29', taxable_amt = 0,
+             cgst_rate = 0, cgst_amt = 0, sgst_rate = 0, sgst_amt = 0,
+             igst_rate = 0, igst_amt = 0, total_gst = 0, round_off = 0,
+             aretype = NULL, areno = NULL, aredate = NULL, areauthorisedsign = NULL,
+             d3salesno = NULL, d3salesdate = NULL, d3authorisedsign = NULL
+           WHERE factory_id = $1 AND year_label = $2 AND dcid = ANY($3::int[])`,
+          [session.factory_id, session.year_label, staleIds]
+        );
+      }
+    }
+
+    // Update each DC in dcoutgoinginv (Primary DC carries full invoice financial/GST totals; secondary DCs carry 0)
+    for (const dcId of sortedDcIds) {
+      const isPrimary = (dcId === primaryDcId);
       await client.query(
         `UPDATE dcoutgoinginv SET
            invno = $1,
@@ -17409,14 +17708,39 @@ async function handleLabourInvoiceSave(req, res) {
            todayval = $20,
            invrem = $21,
            totval = $22,
-           balance = $22
-         WHERE factory_id = $23 AND year_label = $24 AND dcid = $25`,
+           balance = $22,
+           debit = 0,
+           tds = 0,
+           debitamt = 0,
+           debitrem = NULL,
+           tax_regime = $23,
+           pos_state = $24,
+           taxable_amt = $25,
+           cgst_rate = $26,
+           cgst_amt = $27,
+           sgst_rate = $28,
+           sgst_amt = $29,
+           igst_rate = $30,
+           igst_amt = $31,
+           total_gst = $32,
+           round_off = $33
+         WHERE factory_id = $34 AND year_label = $35 AND dcid = $36`,
         [
           invNo, invDate, altCustId,
           packForwd, packForwardInRs, servtax, cessonservtax, highcessonservtax,
           cst, isFormC, kst, cessOnKST, surcharge, isForm37,
           vat, isFormH, payTerm, anyOtherChrg, currId, todayVal,
-          invRem, totVal,
+          invRem, isPrimary ? totVal : 0,
+          taxRegime, posState,
+          isPrimary ? taxableAmt : 0,
+          isPrimary ? cgstRate : 0,
+          isPrimary ? cgstAmt : 0,
+          isPrimary ? sgstRate : 0,
+          isPrimary ? sgstAmt : 0,
+          isPrimary ? igstRate : 0,
+          isPrimary ? igstAmt : 0,
+          isPrimary ? totalGst : 0,
+          isPrimary ? roundOff : 0,
           session.factory_id, session.year_label, dcId
         ]
       );
@@ -17463,24 +17787,31 @@ async function handleLabourInvoiceDelete(req, res) {
   const invNo = String(body.invNo || "").trim();
   if (!invNo) return sendJson(res, 200, { error: "Invalid Invoice Number." });
 
-  // Cash flow check: if totval <> balance, cannot delete invoice
-  const cashFlowQ = await pool.query(
-    `SELECT 1 FROM dcoutgoinginv
-     WHERE factory_id = $1 AND year_label = $2
-       AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
-       AND (totval <> balance)
-     LIMIT 1`,
-    [session.factory_id, session.year_label, invNo]
-  );
-  if (cashFlowQ.rowCount > 0) {
-    return sendJson(res, 200, {
-      error: "Deletion not allowed , since some Cash Flow has been made in this Regard!!!"
-    });
-  }
-
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+
+    const cashFlowQ = await client.query(
+      `SELECT dcid, totval, balance FROM dcoutgoinginv
+       WHERE factory_id = $1 AND year_label = $2
+         AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
+       ORDER BY dcid ASC FOR UPDATE`,
+      [session.factory_id, session.year_label, invNo]
+    );
+    if (cashFlowQ.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 200, { error: "Invoice not found." });
+    }
+    const hasCashFlow = cashFlowQ.rows.some(
+      r => Math.abs(Number(r.totval || 0) - Number(r.balance || 0)) > 0.005
+    );
+    if (hasCashFlow) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 200, {
+        error: "Deletion not allowed , since some Cash Flow has been made in this Regard!!!"
+      });
+    }
+    const targetDcIds = cashFlowQ.rows.map(r => Number(r.dcid));
 
     await client.query(
       `UPDATE dcoutgoinginv SET
@@ -17508,6 +17839,21 @@ async function handleLabourInvoiceDelete(req, res) {
          invrem = NULL,
          totval = 0,
          balance = 0,
+         debit = 0,
+         tds = 0,
+         debitamt = 0,
+         debitrem = NULL,
+         tax_regime = 'GST',
+         pos_state = '29',
+         taxable_amt = 0,
+         cgst_rate = 0,
+         cgst_amt = 0,
+         sgst_rate = 0,
+         sgst_amt = 0,
+         igst_rate = 0,
+         igst_amt = 0,
+         total_gst = 0,
+         round_off = 0,
          aretype = NULL,
          areno = NULL,
          aredate = NULL,
@@ -17515,8 +17861,8 @@ async function handleLabourInvoiceDelete(req, res) {
          d3salesno = NULL,
          d3salesdate = NULL,
          d3authorisedsign = NULL
-       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))`,
-      [session.factory_id, session.year_label, invNo]
+       WHERE factory_id = $1 AND year_label = $2 AND dcid = ANY($3::int[])`,
+      [session.factory_id, session.year_label, targetDcIds]
     );
 
     await client.query("COMMIT");
@@ -17582,15 +17928,19 @@ async function handleLabourInvoiceDebitNote(req, res) {
 
   const debit = Number(body.debit || 0);
   const tds = Number(body.tds || 0);
-  const debitAmt = debit;
+  if (!Number.isFinite(debit) || debit < 0 || !Number.isFinite(tds) || tds < 0) {
+    return sendJson(res, 400, { error: "Invalid Debit Note or TDS amount." });
+  }
+  const debitAmt = Math.round(debit * 100) / 100;
   const debitRem = String(body.debitRem || "").trim();
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const invQ = await client.query(
-      `SELECT totval, debitamt, balance FROM dcoutgoinginv
-       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))`,
+      `SELECT dcid, totval, debitamt, balance FROM dcoutgoinginv
+       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(invno)) = LOWER(TRIM($3))
+       ORDER BY dcid ASC FOR UPDATE`,
       [session.factory_id, session.year_label, invNo]
     );
     if (invQ.rowCount === 0) {
@@ -17601,7 +17951,12 @@ async function handleLabourInvoiceDebitNote(req, res) {
     const row = invQ.rows[0];
     const oldDebit = Number(row.debitamt || 0);
     const currentBal = Number(row.balance || 0);
-    const newBal = Number(((currentBal + oldDebit) - debitAmt).toFixed(2));
+    const maxAllowed = Math.round((currentBal + oldDebit) * 100) / 100;
+    if (debitAmt > maxAllowed + 0.01) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Debit Note amount (${debitAmt.toFixed(2)}) exceeds available invoice balance (${maxAllowed.toFixed(2)}).` });
+    }
+    const newBal = Math.max(0, Number(((currentBal + oldDebit) - debitAmt).toFixed(2)));
 
     await client.query(
       `UPDATE dcoutgoinginv SET
@@ -17610,8 +17965,8 @@ async function handleLabourInvoiceDebitNote(req, res) {
          debitamt = $3,
          debitrem = $4,
          balance = $5
-       WHERE factory_id = $6 AND year_label = $7 AND LOWER(TRIM(invno)) = LOWER(TRIM($8))`,
-      [debit, tds, debitAmt, debitRem, newBal, session.factory_id, session.year_label, invNo]
+       WHERE factory_id = $6 AND year_label = $7 AND dcid = $8`,
+      [debit, tds, debitAmt, debitRem, newBal, session.factory_id, session.year_label, row.dcid]
     );
 
     await client.query("COMMIT");
@@ -19173,6 +19528,9 @@ async function handleSubconDcInSave(req, res) {
       );
       if (blockQ.rowCount > 0) {
         const blk = blockQ.rows[0];
+        if (blk.invno && String(blk.invno).trim() !== "" && String(blk.invno).trim().toLowerCase() !== "nil") {
+          throw new Error("Modification not allowed , since Invoice already raised for this GRN!!!");
+        }
         if (Number(blk.scnsubconid || 0) > 0) {
           throw new Error("Modification not allowed , since Store Credit Note  already raised for this GRN!!!");
         }
@@ -19326,7 +19684,7 @@ async function handleSubconDcInSave(req, res) {
           suppId, storeId, storeId, storeAddId, costCntrId,
           poNo || null, poDate || null, poDate || null, refDcNo || null, refDcDate || null, refDcDate || null,
           dcSigned, transport, vehicleNo, transFrom, transTo,
-          dcRem, rejRem, lines.length, totalQty, totalVal, totalVal, totalVal
+          dcRem, rejRem, lines.length, totalQty, totalVal, 0, 0
         ]
       );
     } else {
@@ -19344,7 +19702,7 @@ async function handleSubconDcInSave(req, res) {
           suppId, storeId, storeId, storeAddId, costCntrId,
           poNo || null, poDate || null, poDate || null, refDcNo || null, refDcDate || null, refDcDate || null,
           dcSigned, transport, vehicleNo, transFrom, transTo,
-          dcRem, rejRem, lines.length, totalQty, totalVal, totalVal, totalVal
+          dcRem, rejRem, lines.length, totalQty, totalVal, 0, 0
         ]
       );
     }
@@ -20581,7 +20939,7 @@ async function subconInvoiceBundle(session, invNo, suppId) {
     `SELECT COUNT(DISTINCT invno) AS count
      FROM dcsubconincoming
      WHERE factory_id = $1 AND year_label = $2
-       AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'`,
+       AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'`,
     [session.factory_id, session.year_label]
   );
   const totalInvoices = Number(totalInvoicesQ.rows[0]?.count || 0);
@@ -20603,7 +20961,8 @@ async function subconInvoiceBundle(session, invNo, suppId) {
      FROM dcsubconincoming d
      JOIN supplier s ON s.factory_id = d.factory_id AND s.year_label = d.year_label AND s.supp_id = d.suppid
      WHERE d.factory_id = $1 AND d.year_label = $2
-       AND d.invno = $3 AND d.suppid = $4
+       AND LOWER(TRIM(d.invno)) = LOWER(TRIM($3)) AND d.suppid = $4
+       AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil'
      ORDER BY d.dcid ASC`,
     [session.factory_id, session.year_label, invNo, suppId]
   );
@@ -20643,7 +21002,7 @@ async function subconInvoiceBundle(session, invNo, suppId) {
      FROM dcsubconincoming d
      WHERE d.factory_id = $1 AND d.year_label = $2
        AND d.suppid = $3
-       AND ( (d.invno IS NULL OR d.invno = '') OR d.dcid = ANY($4::int[]) )
+       AND ( (d.invno IS NULL OR TRIM(d.invno) = '' OR LOWER(TRIM(d.invno)) = 'nil') OR d.dcid = ANY($4::int[]) )
        AND d.scnsubconid > 0
        AND d.dcid IN (SELECT dcid FROM dcsubconincomingsub WHERE accpqty > 0)
      ORDER BY d.dcno DESC`,
@@ -20658,6 +21017,12 @@ async function subconInvoiceBundle(session, invNo, suppId) {
   if (!suppliers.some(s => s.supp_id === primaryRec.suppid)) {
     suppliers.unshift({ supp_id: primaryRec.suppid, supp_name: primaryRec.supp_name });
   }
+
+  const subconTaxableAmt = Number(primaryRec.taxable_amt || 0);
+  const subconTotalGst = Number(primaryRec.total_gst || 0);
+  const derivedGstRate = (primaryRec.tax_regime === "GST" && subconTaxableAmt > 0)
+    ? Math.round((subconTotalGst / subconTaxableAmt) * 100)
+    : 18;
 
   const record = {
     dcInvId: primaryRec.dcid,
@@ -20676,6 +21041,15 @@ async function subconInvoiceBundle(session, invNo, suppId) {
     totVal: Number(primaryRec.totval || 0),
     balance: Number(primaryRec.balance || 0),
     invRem: primaryRec.invrem || "",
+    taxRegime: primaryRec.tax_regime || "GST",
+    posState: primaryRec.pos_state || "29",
+    taxableAmt: subconTaxableAmt,
+    cgstAmt: Number(primaryRec.cgst_amt || 0),
+    sgstAmt: Number(primaryRec.sgst_amt || 0),
+    igstAmt: Number(primaryRec.igst_amt || 0),
+    totalGst: subconTotalGst,
+    roundOff: Number(primaryRec.round_off || 0),
+    gstRate: derivedGstRate,
     selectedDcIds
   };
 
@@ -20730,17 +21104,21 @@ async function handleSubconInvoiceGet(req, res, url) {
   const next = url.searchParams.get("next") === "1";
   const last = url.searchParams.get("last") === "1";
   const currentDcId = Number(url.searchParams.get("currentDcId") || 0);
+  const suppIdParam = Number(url.searchParams.get("suppId") || 0);
   const wanted = String(url.searchParams.get("no") || url.searchParams.get("invNo") || url.searchParams.get("id") || "").trim();
 
   if (wanted) {
     const isNum = !isNaN(Number(wanted)) && Number(wanted) > 0;
+    const suppFilter = Number.isInteger(suppIdParam) && suppIdParam > 0 ? suppIdParam : 0;
     const found = await pool.query(
       `SELECT invno, suppid FROM dcsubconincoming
        WHERE factory_id = $1 AND year_label = $2
-         AND (invno = $3 OR ($4 = true AND dcid = $5))
-         AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
+         AND (LOWER(TRIM(invno)) = LOWER(TRIM($3)) OR ($4 = true AND dcid = $5))
+         AND ($6 = 0 OR suppid = $6)
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+       ORDER BY (CASE WHEN LOWER(TRIM(invno)) = LOWER(TRIM($3)) THEN 0 ELSE 1 END), dcid ASC
        LIMIT 1`,
-      [session.factory_id, session.year_label, wanted, isNum, isNum ? Number(wanted) : 0]
+      [session.factory_id, session.year_label, wanted, isNum, isNum ? Number(wanted) : 0, suppFilter]
     );
     if (!found.rowCount) return sendJson(res, 200, { message: "No Invoice exists with this Number." });
     return sendJson(res, 200, await subconInvoiceBundle(session, found.rows[0].invno, found.rows[0].suppid));
@@ -20751,7 +21129,7 @@ async function handleSubconInvoiceGet(req, res, url) {
       `SELECT invno, suppid, MIN(dcid) AS mindcid
        FROM dcsubconincoming
        WHERE factory_id = $1 AND year_label = $2
-         AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
        GROUP BY invno, suppid
        ORDER BY mindcid ASC LIMIT 1`,
       [session.factory_id, session.year_label]
@@ -20765,7 +21143,7 @@ async function handleSubconInvoiceGet(req, res, url) {
       `SELECT invno, suppid, MIN(dcid) AS mindcid
        FROM dcsubconincoming
        WHERE factory_id = $1 AND year_label = $2
-         AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
        GROUP BY invno, suppid
        HAVING MIN(dcid) < $3
        ORDER BY mindcid DESC LIMIT 1`,
@@ -20780,7 +21158,7 @@ async function handleSubconInvoiceGet(req, res, url) {
       `SELECT invno, suppid, MIN(dcid) AS mindcid
        FROM dcsubconincoming
        WHERE factory_id = $1 AND year_label = $2
-         AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
        GROUP BY invno, suppid
        HAVING MIN(dcid) > $3
        ORDER BY mindcid ASC LIMIT 1`,
@@ -20794,7 +21172,7 @@ async function handleSubconInvoiceGet(req, res, url) {
     `SELECT invno, suppid, MIN(dcid) AS mindcid
      FROM dcsubconincoming
      WHERE factory_id = $1 AND year_label = $2
-       AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
+       AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
      GROUP BY invno, suppid
      ORDER BY mindcid DESC LIMIT 1`,
     [session.factory_id, session.year_label]
@@ -20821,7 +21199,7 @@ async function handleSubconInvoiceSupplierDcs(req, res, url) {
      FROM dcsubconincoming d
      WHERE d.factory_id = $1 AND d.year_label = $2
        AND d.suppid = $3
-       AND ( (d.invno IS NULL OR d.invno = '') OR ($4 <> '' AND d.invno = $4) )
+       AND ( (d.invno IS NULL OR TRIM(d.invno) = '' OR LOWER(TRIM(d.invno)) = 'nil') OR ($4 <> '' AND LOWER(TRIM(d.invno)) = LOWER(TRIM($4))) )
        AND d.scnsubconid > 0
        AND d.dcid IN (SELECT dcid FROM dcsubconincomingsub WHERE accpqty > 0)
      ORDER BY d.dcno DESC`,
@@ -20833,7 +21211,7 @@ async function handleSubconInvoiceSupplierDcs(req, res, url) {
      FROM dcsubconincoming
      WHERE factory_id = $1 AND year_label = $2
        AND suppid = $3
-       AND invno IS NOT NULL AND invno <> ''
+       AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
      ORDER BY dcid DESC LIMIT 1`,
     [session.factory_id, session.year_label, suppId]
   );
@@ -20916,28 +21294,29 @@ async function handleSubconInvoiceSave(req, res) {
   const mode = String(body.mode || "new").toLowerCase();
   const suppId = Number(body.suppId || 0);
   const invNo = String(body.invNo || "").trim();
-  const dcIds = Array.isArray(body.dcIds) ? body.dcIds.map(Number).filter(n => n > 0) : [];
+  const dcIds = Array.isArray(body.dcIds) ? body.dcIds.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
+  const sortedDcIds = [...new Set(dcIds)].sort((a, b) => a - b);
   const lines = Array.isArray(body.lines) ? body.lines : [];
+  const isModify = mode === "edit" || body.caption === "&Modify" || Boolean(body.isModify);
 
-  if (mode === "edit" || body.caption === "&Modify" || body.isModify) {
-    if (dcIds.length > 0) {
-      const downChk = await pool.query(
-        `SELECT 1 FROM dcsubconincoming
-         WHERE factory_id = $1 AND year_label = $2
-           AND dcid = ANY($3::int[]) AND totval <> balance
-         LIMIT 1`,
-        [session.factory_id, session.year_label, dcIds]
-      );
-      if (downChk.rowCount > 0) {
-        return sendJson(res, 200, { error: "Modification not allowed  in this Context!!!" });
-      }
+  if (isModify && sortedDcIds.length > 0) {
+    const downChk = await pool.query(
+      `SELECT 1 FROM dcsubconincoming
+       WHERE factory_id = $1 AND year_label = $2
+         AND dcid = ANY($3::int[]) AND ABS(COALESCE(totval, 0) - COALESCE(balance, 0)) > 0.005
+       LIMIT 1`,
+      [session.factory_id, session.year_label, sortedDcIds]
+    );
+    if (downChk.rowCount > 0) {
+      return sendJson(res, 200, { error: "Modification not allowed  in this Context!!!" });
     }
   }
 
   if (!suppId) return sendJson(res, 200, { error: "Select a supplier Name....." });
   if (!invNo) return sendJson(res, 200, { error: "Enter the Invoice Number ....." });
-  if (!dcIds.length) return sendJson(res, 200, { error: "Select atleast a DC..... " });
+  if (!sortedDcIds.length) return sendJson(res, 200, { error: "Select atleast a DC..... " });
   if (!lines.length) return sendJson(res, 200, { error: "Select a DcNo to have the invoice particulars....." });
+  const primaryDcId = sortedDcIds[0];
 
   for (const line of lines) {
     const rate = Number(line.rate || 0);
@@ -20946,7 +21325,7 @@ async function handleSubconInvoiceSave(req, res) {
     }
   }
 
-  if (mode === "new" || !body.isModify) {
+  if (!isModify) {
     const dupChk = await pool.query(
       `SELECT 1 FROM dcsubconincoming
        WHERE factory_id = $1 AND year_label = $2
@@ -20998,33 +21377,85 @@ async function handleSubconInvoiceSave(req, res) {
     const payTerm = String(body.payTerm || "").trim();
     const invRem = String(body.invRem || "").trim();
 
-    await client.query(
-      `UPDATE dcsubconincoming
-       SET invno = NULL, invdate = NULL, invdatet = NULL, recdate = NULL,
-           packforwd = 0, anyotherchrg = 0, vat = 0, servtax = 0,
-           cessonservtax = 0, highcessonservtax = 0, payterm = NULL,
-           totval = 0, balance = 0, creditamt = 0, creditrem = NULL,
-           invrem = NULL, invsign = false
+    // GST fields derived consistently with calculateSubconInvoiceTotals
+    const taxRegime = isGst ? "GST" : "LEGACY";
+    const factoryState = String(session.factory_state_code || "29").trim() || "29";
+    const posState = String(body.posState || factoryState).trim() || factoryState;
+    const taxableAmt = isGst ? Number(totals.taxable ?? 0) : 0;
+    const totalGst = isGst ? Number(totals.totGst ?? 0) : 0;
+    const cgstAmt = isGst ? (posState === factoryState ? Number(totals.cgstVal ?? 0) : 0) : 0;
+    const sgstAmt = isGst ? (posState === factoryState ? Number(totals.sgstVal ?? 0) : 0) : 0;
+    const igstAmt = isGst ? (posState !== factoryState ? totalGst : 0) : 0;
+    const roundOff = isGst ? Math.round((totVal - (taxableAmt + totalGst + anyOtherChrg)) * 100) / 100 : 0;
+
+    const targetDcsQ = await client.query(
+      `SELECT dcid, suppid, invno, totval, balance
+       FROM dcsubconincoming
+       WHERE factory_id = $1 AND year_label = $2 AND dcid = ANY($3::int[])
+       ORDER BY dcid ASC FOR UPDATE`,
+      [session.factory_id, session.year_label, sortedDcIds]
+    );
+    if (targetDcsQ.rowCount !== sortedDcIds.length) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: "One or more selected Subcontract GRNs were not found." });
+    }
+    for (const dRow of targetDcsQ.rows) {
+      if (Number(dRow.suppid || 0) !== suppId) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Selected Subcontract GRN does not belong to this supplier." });
+      }
+      const existingInv = String(dRow.invno || "").trim();
+      const hasExistingInv = existingInv !== "" && existingInv.toLowerCase() !== "nil";
+      if (!isModify && hasExistingInv) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Selected GRN has already been invoiced!" });
+      }
+      if (isModify && hasExistingInv && existingInv.toLowerCase() !== invNo.toLowerCase()) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Selected GRN belongs to another invoice!" });
+      }
+      if (hasExistingInv && Math.abs(Number(dRow.totval || 0) - Number(dRow.balance || 0)) > 0.005) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 200, { error: "Modification not allowed  in this Context!!!" });
+      }
+    }
+
+    const staleQ = await client.query(
+      `SELECT dcid, totval, balance FROM dcsubconincoming
        WHERE factory_id = $1 AND year_label = $2
          AND suppid = $3 AND LOWER(TRIM(invno)) = LOWER(TRIM($4))
-         AND NOT (dcid = ANY($5::int[]))`,
-      [session.factory_id, session.year_label, suppId, invNo, dcIds]
+         AND NOT (dcid = ANY($5::int[]))
+       FOR UPDATE`,
+      [session.factory_id, session.year_label, suppId, invNo, sortedDcIds]
     );
+    if (staleQ.rows.some(r => Math.abs(Number(r.totval || 0) - Number(r.balance || 0)) > 0.005)) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 200, { error: "Modification not allowed  in this Context!!!" });
+    }
+    const staleDcIds = staleQ.rows.map(r => Number(r.dcid));
+    if (staleDcIds.length > 0) {
+      await client.query(
+        `UPDATE dcsubconincomingsub
+         SET rate = 0, discount = 0, amount = 0
+         WHERE factory_id = $1 AND year_label = $2 AND dcid = ANY($3::int[])`,
+        [session.factory_id, session.year_label, staleDcIds]
+      );
+      await client.query(
+        `UPDATE dcsubconincoming
+         SET invno = NULL, invdate = NULL, invdatet = NULL, recdate = NULL,
+             packforwd = 0, anyotherchrg = 0, vat = 0, servtax = 0,
+             cessonservtax = 0, highcessonservtax = 0, payterm = NULL,
+             totval = 0, balance = 0, creditamt = 0, creditrem = NULL,
+             invrem = NULL, invsign = false,
+             tax_regime = 'GST', pos_state = '29', taxable_amt = 0,
+             cgst_amt = 0, sgst_amt = 0, igst_amt = 0, total_gst = 0, round_off = 0
+         WHERE factory_id = $1 AND year_label = $2 AND dcid = ANY($3::int[])`,
+        [session.factory_id, session.year_label, staleDcIds]
+      );
+    }
 
-    await client.query(
-      `UPDATE dcsubconincomingsub
-       SET rate = 0, discount = 0, amount = 0
-       WHERE factory_id = $1 AND year_label = $2
-         AND dcid IN (
-           SELECT dcid FROM dcsubconincoming
-           WHERE factory_id = $1 AND year_label = $2
-             AND suppid = $3 AND LOWER(TRIM(invno)) = LOWER(TRIM($4))
-             AND NOT (dcid = ANY($5::int[]))
-         )`,
-      [session.factory_id, session.year_label, suppId, invNo, dcIds]
-    );
-
-    for (const dcId of dcIds) {
+    for (const dcId of sortedDcIds) {
+      const isPrimary = (dcId === primaryDcId);
       await client.query(
         `UPDATE dcsubconincoming
          SET invno = $1,
@@ -21043,11 +21474,26 @@ async function handleSubconInvoiceSave(req, res) {
              cessonservtax = $11,
              highcessonservtax = $12,
              invrem = $13,
-             invsign = true
-         WHERE factory_id = $14 AND year_label = $15 AND dcid = $16`,
+             invsign = true,
+             tax_regime = $14,
+             pos_state = $15,
+             taxable_amt = $16,
+             cgst_amt = $17,
+             sgst_amt = $18,
+             igst_amt = $19,
+             total_gst = $20,
+             round_off = $21
+         WHERE factory_id = $22 AND year_label = $23 AND dcid = $24`,
         [
           invNo, invDate, invDateT, recDate, packForwd, anyOtherChrg, payTerm,
-          vat, totVal, servTax, cessOnServTax, highCessOnServTax, invRem,
+          vat, isPrimary ? totVal : 0, servTax, cessOnServTax, highCessOnServTax, invRem,
+          taxRegime, posState,
+          isPrimary ? taxableAmt : 0,
+          isPrimary ? cgstAmt : 0,
+          isPrimary ? sgstAmt : 0,
+          isPrimary ? igstAmt : 0,
+          isPrimary ? totalGst : 0,
+          isPrimary ? roundOff : 0,
           session.factory_id, session.year_label, dcId
         ]
       );
@@ -21148,6 +21594,23 @@ async function handleSubconInvoiceDelete(req, res) {
   try {
     await client.query("BEGIN");
 
+    const targetQ = await client.query(
+      `SELECT dcid, totval, balance FROM dcsubconincoming
+       WHERE factory_id = $1 AND year_label = $2
+         AND suppid = $3 AND LOWER(TRIM(invno)) = LOWER(TRIM($4))
+       ORDER BY dcid ASC FOR UPDATE`,
+      [session.factory_id, session.year_label, targetSuppId, targetInvNo]
+    );
+    if (targetQ.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 200, { error: "Invoice details not found for deletion." });
+    }
+    if (targetQ.rows.some(r => Math.abs(Number(r.totval || 0) - Number(r.balance || 0)) > 0.005)) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 200, { error: "Deletion not allowed , since some Cash Flow has been made in this Regard!!!" });
+    }
+    const targetDcIds = targetQ.rows.map(r => Number(r.dcid));
+
     await client.query(
       `UPDATE dcsubconincoming
        SET invno = NULL,
@@ -21166,22 +21629,26 @@ async function handleSubconInvoiceDelete(req, res) {
            creditamt = 0,
            creditrem = NULL,
            invrem = NULL,
-           invsign = false
+           invsign = false,
+           tax_regime = 'GST',
+           pos_state = '29',
+           taxable_amt = 0,
+           cgst_amt = 0,
+           sgst_amt = 0,
+           igst_amt = 0,
+           total_gst = 0,
+           round_off = 0
        WHERE factory_id = $1 AND year_label = $2
-         AND suppid = $3 AND LOWER(TRIM(invno)) = LOWER(TRIM($4))`,
-      [session.factory_id, session.year_label, targetSuppId, targetInvNo]
+         AND dcid = ANY($3::int[])`,
+      [session.factory_id, session.year_label, targetDcIds]
     );
 
     await client.query(
       `UPDATE dcsubconincomingsub
        SET rate = 0, discount = 0, amount = 0
        WHERE factory_id = $1 AND year_label = $2
-         AND dcid IN (
-           SELECT dcid FROM dcsubconincoming
-           WHERE factory_id = $1 AND year_label = $2
-             AND suppid = $3
-         )`,
-      [session.factory_id, session.year_label, targetSuppId]
+         AND dcid = ANY($3::int[])`,
+      [session.factory_id, session.year_label, targetDcIds]
     );
 
     await client.query("COMMIT");
@@ -21275,7 +21742,8 @@ async function paymentsBundle(session, targetPRA = 0) {
   const totalQ = await pool.query(
     `SELECT COUNT(DISTINCT p_r_a) AS total
      FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true`,
+     WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true
+       AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
     [session.factory_id, session.year_label]
   );
   const totalPayments = Number(totalQ.rows[0]?.total || 0);
@@ -21283,7 +21751,8 @@ async function paymentsBundle(session, targetPRA = 0) {
   const nextQ = await pool.query(
     `SELECT COALESCE(MAX(p_r_a), 0) + 1 AS next_pra
      FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND is_expense = true`,
+     WHERE factory_id = $1 AND year_label = $2 AND is_expense = true
+       AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
     [session.factory_id, session.year_label]
   );
   const nextPaymentNo = Number(nextQ.rows[0]?.next_pra || 1);
@@ -21315,6 +21784,7 @@ async function paymentsBundle(session, targetPRA = 0) {
   const recQ = await pool.query(
     `SELECT * FROM fund_trans
      WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true AND status_c = true
+       AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
      ORDER BY id ASC LIMIT 1`,
     [session.factory_id, session.year_label, targetPRA]
   );
@@ -21359,8 +21829,8 @@ async function handlePaymentsGet(req, res, url) {
   const prev = url.searchParams.get("prev") === "1";
   const next = url.searchParams.get("next") === "1";
   const last = url.searchParams.get("last") === "1";
-  const currentNo = Number(url.searchParams.get("currentNo") || url.searchParams.get("currentPRA") || 0);
-  const wanted = Number(url.searchParams.get("no") || url.searchParams.get("id") || 0);
+  const currentNo = parseNonNegIntParam(url.searchParams.get("currentNo") || url.searchParams.get("currentPRA"));
+  const wanted = parseNonNegIntParam(url.searchParams.get("no") || url.searchParams.get("id"));
 
   if (wanted > 0) {
     const b = await paymentsBundle(session, wanted);
@@ -21370,7 +21840,7 @@ async function handlePaymentsGet(req, res, url) {
 
   if (first) {
     const fQ = await pool.query(
-      `SELECT MIN(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true`,
+      `SELECT MIN(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
       [session.factory_id, session.year_label]
     );
     const no = Number(fQ.rows[0]?.no || 0);
@@ -21380,7 +21850,7 @@ async function handlePaymentsGet(req, res, url) {
 
   if (prev) {
     const pQ = await pool.query(
-      `SELECT MAX(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true AND p_r_a < $3`,
+      `SELECT MAX(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill') AND p_r_a < $3`,
       [session.factory_id, session.year_label, currentNo]
     );
     const no = Number(pQ.rows[0]?.no || 0);
@@ -21390,7 +21860,7 @@ async function handlePaymentsGet(req, res, url) {
 
   if (next) {
     const nQ = await pool.query(
-      `SELECT MIN(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true AND p_r_a > $3`,
+      `SELECT MIN(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill') AND p_r_a > $3`,
       [session.factory_id, session.year_label, currentNo]
     );
     const no = Number(nQ.rows[0]?.no || 0);
@@ -21400,7 +21870,7 @@ async function handlePaymentsGet(req, res, url) {
 
   // Default: last or new
   const lQ = await pool.query(
-    `SELECT MAX(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true`,
+    `SELECT MAX(p_r_a) AS no FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = true AND status_c = true AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
     [session.factory_id, session.year_label]
   );
   const lastNo = Number(lQ.rows[0]?.no || 0);
@@ -21447,12 +21917,106 @@ async function handlePaymentsPayees(req, res, url) {
   return sendJson(res, 200, { payees });
 }
 
+const MAX_PG_INT4 = 2147483647;
+
+function parseNonNegIntParam(val) {
+  if (val === undefined || val === null) return 0;
+  const s = String(val).trim();
+  if (!/^\d+$/.test(s)) return 0;
+  const n = Number(s);
+  return Number.isSafeInteger(n) && n >= 0 && n <= MAX_PG_INT4 ? n : 0;
+}
+
+function normalizeStrictDateStr(val) {
+  if (val === undefined || val === null) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  let y, m, d;
+  let hasTime = false;
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
+  if (isoMatch) {
+    y = Number(isoMatch[1]);
+    m = Number(isoMatch[2]);
+    d = Number(isoMatch[3]);
+    hasTime = s.length > 10;
+  } else {
+    const dmyMatch = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    if (!dmyMatch) return null;
+    d = Number(dmyMatch[1]);
+    m = Number(dmyMatch[2]);
+    y = Number(dmyMatch[3]);
+  }
+  if (y < 1900 || y > 2999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  if (
+    utc.getUTCFullYear() !== y ||
+    utc.getUTCMonth() !== m - 1 ||
+    utc.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  if (hasTime && isNaN(new Date(s).getTime())) return null;
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+function isValidStrictDateStr(val) {
+  return normalizeStrictDateStr(val) !== null;
+}
+
+function resolveScopedBillPartyTable(isExpense, type) {
+  if (!isExpense || type === "Customer") {
+    if (type === "Income") return null;
+    return { table: "customer", idCol: "cust_id", nameCol: "cust_name" };
+  }
+  if (type === "Purchase" || type === "Vendor") {
+    return { table: "vendor", idCol: "vendor_code", nameCol: "vendor_name" };
+  }
+  if (type === "SubContract" || type === "Sub-Contractor") {
+    return { table: "supplier", idCol: "supp_id", nameCol: "supp_name" };
+  }
+  return null;
+}
+
+async function resolveScopedBillPartyId(client, { factoryId, yearLabel, isExpense, type, partyId, partyName }) {
+  const meta = resolveScopedBillPartyTable(isExpense, type);
+  if (!meta) return 0;
+
+  const normalizedName = String(partyName || "").trim().toLowerCase();
+  if (partyId > 0) {
+    const qById = await client.query(
+      `SELECT ${meta.idCol} AS id, ${meta.nameCol} AS name
+       FROM ${meta.table}
+       WHERE factory_id = $1 AND year_label = $2 AND ${meta.idCol} = $3`,
+      [factoryId, yearLabel, partyId]
+    );
+    if (qById.rowCount === 0) return 0;
+    const rowName = String(qById.rows[0].name || "").trim().toLowerCase();
+    if (normalizedName && rowName !== normalizedName) return -1;
+    return Number(qById.rows[0].id || 0);
+  }
+
+  if (normalizedName) {
+    const qByName = await client.query(
+      `SELECT ${meta.idCol} AS id
+       FROM ${meta.table}
+       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(${meta.nameCol})) = $3
+       ORDER BY ${meta.idCol} ASC
+       LIMIT 1`,
+      [factoryId, yearLabel, normalizedName]
+    );
+    if (qByName.rowCount === 0) return 0;
+    return Number(qByName.rows[0].id || 0);
+  }
+
+  return 0;
+}
+
 async function handlePaymentsBills(req, res, url) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const type = String(url.searchParams.get("type") || "Purchase").trim();
-  const payeeId = Number(url.searchParams.get("payeeId") || 0);
+  const payeeId = parseNonNegIntParam(url.searchParams.get("payeeId"));
   if (!payeeId) return sendJson(res, 200, { bills: [] });
 
   let bills = [];
@@ -21463,7 +22027,7 @@ async function handlePaymentsBills(req, res, url) {
               totval AS "billAmount", balance AS "pendingBalance"
        FROM purchase
        WHERE factory_id = $1 AND year_label = $2
-         AND vendor_code = $3 AND balance > 0
+         AND vendorcode = $3 AND balance > 0
          AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
        ORDER BY purchid ASC`,
       [session.factory_id, session.year_label, payeeId]
@@ -21487,12 +22051,71 @@ async function handlePaymentsBills(req, res, url) {
   return sendJson(res, 200, { bills });
 }
 
+function resolveLegacyVoucherPartyTable(isExpense, type) {
+  if (isExpense) {
+    if (type === "Purchase" || type === "Vendor") {
+      return { table: "vendor", idCol: "vendor_code", nameCol: "vendor_name", billBearing: true };
+    }
+    if (type === "SubContract" || type === "Sub-Contractor") {
+      return { table: "supplier", idCol: "supp_id", nameCol: "supp_name", billBearing: true };
+    }
+    if (type === "Salary" || type === "Staff") {
+      return { table: "staff", idCol: "staff_id", nameCol: "staff_name", billBearing: false };
+    }
+    if (type === "General Expense" || type === "Expense") {
+      return { table: "expense", idCol: "expense_code", nameCol: "expense_name", billBearing: false };
+    }
+    return null;
+  }
+  if (type === "Sales" || type === "Customer" || type === "Labour") {
+    return { table: "customer", idCol: "cust_id", nameCol: "cust_name", billBearing: true };
+  }
+  if (type === "Income") {
+    return { table: "income", idCol: "income_code", nameCol: "income_name", billBearing: false };
+  }
+  return null;
+}
+
+async function resolveLegacyVoucherPartyId(client, { factoryId, yearLabel, isExpense, type, partyId, partyName }) {
+  const meta = resolveLegacyVoucherPartyTable(isExpense, type);
+  if (!meta) return partyId > 0 ? -1 : 0;
+
+  const normalizedName = String(partyName || "").trim().toLowerCase();
+  if (partyId > 0) {
+    const qById = await client.query(
+      `SELECT ${meta.idCol} AS id, ${meta.nameCol} AS name
+       FROM ${meta.table}
+       WHERE factory_id = $1 AND year_label = $2 AND ${meta.idCol} = $3`,
+      [factoryId, yearLabel, partyId]
+    );
+    if (qById.rowCount === 0) return -1;
+    const rowName = String(qById.rows[0].name || "").trim().toLowerCase();
+    if (normalizedName && rowName !== normalizedName) return -1;
+    return Number(qById.rows[0].id || 0);
+  }
+
+  if (normalizedName) {
+    const qByName = await client.query(
+      `SELECT ${meta.idCol} AS id
+       FROM ${meta.table}
+       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(${meta.nameCol})) = $3
+       ORDER BY ${meta.idCol} ASC
+       LIMIT 1`,
+      [factoryId, yearLabel, normalizedName]
+    );
+    if (qByName.rowCount === 0) return 0;
+    return Number(qByName.rows[0].id || 0);
+  }
+
+  return 0;
+}
+
 async function handlePaymentsPartyBalance(req, res, url) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const type = String(url.searchParams.get("type") || "Purchase").trim();
-  const payeeId = Number(url.searchParams.get("payeeId") || 0);
+  const payeeId = parseNonNegIntParam(url.searchParams.get("payeeId"));
 
   const advQ = await pool.query(
     `SELECT COALESCE(SUM(amt_bal), 0) AS adv
@@ -21505,7 +22128,9 @@ async function handlePaymentsPartyBalance(req, res, url) {
   let pendingBalance = 0;
   if (type === "Purchase") {
     const bQ = await pool.query(
-      `SELECT COALESCE(SUM(balance), 0) AS bal FROM purchase WHERE factory_id = $1 AND year_label = $2 AND vendor_code = $3`,
+      `SELECT COALESCE(SUM(balance), 0) AS bal FROM purchase
+       WHERE factory_id = $1 AND year_label = $2 AND vendorcode = $3
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'`,
       [session.factory_id, session.year_label, payeeId]
     );
     const opQ = await pool.query(
@@ -21515,7 +22140,9 @@ async function handlePaymentsPartyBalance(req, res, url) {
     pendingBalance = Number(bQ.rows[0]?.bal || 0) + Number(opQ.rows[0]?.op || 0);
   } else if (type === "SubContract") {
     const bQ = await pool.query(
-      `SELECT COALESCE(SUM(balance), 0) AS bal FROM dcsubconincoming WHERE factory_id = $1 AND year_label = $2 AND suppid = $3`,
+      `SELECT COALESCE(SUM(balance), 0) AS bal FROM dcsubconincoming
+       WHERE factory_id = $1 AND year_label = $2 AND suppid = $3
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'`,
       [session.factory_id, session.year_label, payeeId]
     );
     const opQ = await pool.query(
@@ -21533,29 +22160,78 @@ async function restorePaymentBillBalances(client, session, r) {
   const tokens = String(r.track_bill).split(",").map(s => s.trim()).filter(Boolean);
   if (!tokens.length) return;
 
+  let partyRefId = Number(r.exp_inc_id || 0);
+  if (!Number.isInteger(partyRefId) || partyRefId <= 0) {
+    partyRefId = r.party_name
+      ? await resolveLegacyVoucherPartyId(client, {
+          factoryId: session.factory_id,
+          yearLabel: session.year_label,
+          isExpense: true,
+          type: r.code,
+          partyId: 0,
+          partyName: r.party_name
+        })
+      : 0;
+  }
+  if (!Number.isInteger(partyRefId) || partyRefId <= 0) return;
+
   for (const token of tokens) {
-    const parts = token.split(":");
-    const billNo = parts[0].trim();
+    const colonIdx = token.lastIndexOf(":");
+    const rawBillNo = colonIdx > 0 ? token.slice(0, colonIdx) : token;
+    const rawAlloc = colonIdx > 0 ? token.slice(colonIdx + 1) : "";
+    const billNo = rawBillNo.trim();
     if (!billNo) continue;
-    const hasAlloc = parts.length > 1 && !isNaN(Number(parts[1])) && Number(parts[1]) > 0;
+    const parsedAlloc = rawAlloc !== "" ? Number(rawAlloc) : NaN;
+    const hasAlloc = Number.isFinite(parsedAlloc) && parsedAlloc > 0;
     const alloc = hasAlloc
-      ? Number(parts[1])
+      ? parsedAlloc
       : (tokens.length === 1 ? Number(r.amount || 0) : Number(r.amount || 0) / tokens.length);
+    if (!Number.isFinite(alloc) || alloc <= 0) continue;
 
     if (r.code === "Purchase") {
-      await client.query(
-        `UPDATE purchase
-         SET balance = LEAST(totval, balance + $1)
-         WHERE factory_id = $2 AND year_label = $3 AND invno = $4`,
-        [alloc, session.factory_id, session.year_label, billNo]
+      const billRowsQ = await client.query(
+        `SELECT purchid AS bill_id, totval, balance
+         FROM purchase
+         WHERE factory_id = $1 AND year_label = $2 AND vendorcode = $3 AND (invno = $4 OR purchid::text = $4)
+         ORDER BY purchid ASC FOR UPDATE`,
+        [session.factory_id, session.year_label, partyRefId, billNo]
       );
+      let rem = alloc;
+      for (const br of billRowsQ.rows) {
+        if (rem <= 0.0001) break;
+        const headroom = Math.max(0, Number(br.totval || 0) - Number(br.balance || 0));
+        if (headroom <= 0) continue;
+        const addBack = Math.min(headroom, rem);
+        await client.query(
+          `UPDATE purchase
+           SET balance = LEAST(totval, balance + $1)
+           WHERE factory_id = $2 AND year_label = $3 AND vendorcode = $4 AND purchid = $5`,
+          [addBack, session.factory_id, session.year_label, partyRefId, br.bill_id]
+        );
+        rem -= addBack;
+      }
     } else if (r.code === "SubContract") {
-      await client.query(
-        `UPDATE dcsubconincoming
-         SET balance = LEAST(totval, balance + $1)
-         WHERE factory_id = $2 AND year_label = $3 AND invno = $4`,
-        [alloc, session.factory_id, session.year_label, billNo]
+      const billRowsQ = await client.query(
+        `SELECT dcid AS bill_id, totval, balance
+         FROM dcsubconincoming
+         WHERE factory_id = $1 AND year_label = $2 AND suppid = $3 AND (invno = $4 OR dcid::text = $4)
+         ORDER BY dcid ASC FOR UPDATE`,
+        [session.factory_id, session.year_label, partyRefId, billNo]
       );
+      let rem = alloc;
+      for (const br of billRowsQ.rows) {
+        if (rem <= 0.0001) break;
+        const headroom = Math.max(0, Number(br.totval || 0) - Number(br.balance || 0));
+        if (headroom <= 0) continue;
+        const addBack = Math.min(headroom, rem);
+        await client.query(
+          `UPDATE dcsubconincoming
+           SET balance = LEAST(totval, balance + $1)
+           WHERE factory_id = $2 AND year_label = $3 AND suppid = $4 AND dcid = $5`,
+          [addBack, session.factory_id, session.year_label, partyRefId, br.bill_id]
+        );
+        rem -= addBack;
+      }
     }
   }
 }
@@ -21565,29 +22241,78 @@ async function restoreReceiptBillBalances(client, session, r) {
   const tokens = String(r.track_bill).split(",").map(s => s.trim()).filter(Boolean);
   if (!tokens.length) return;
 
+  let partyRefId = Number(r.exp_inc_id || 0);
+  if (!Number.isInteger(partyRefId) || partyRefId <= 0) {
+    partyRefId = r.party_name
+      ? await resolveLegacyVoucherPartyId(client, {
+          factoryId: session.factory_id,
+          yearLabel: session.year_label,
+          isExpense: false,
+          type: r.code,
+          partyId: 0,
+          partyName: r.party_name
+        })
+      : 0;
+  }
+  if (!Number.isInteger(partyRefId) || partyRefId <= 0) return;
+
   for (const token of tokens) {
-    const parts = token.split(":");
-    const billNo = parts[0].trim();
+    const colonIdx = token.lastIndexOf(":");
+    const rawBillNo = colonIdx > 0 ? token.slice(0, colonIdx) : token;
+    const rawAlloc = colonIdx > 0 ? token.slice(colonIdx + 1) : "";
+    const billNo = rawBillNo.trim();
     if (!billNo) continue;
-    const hasAlloc = parts.length > 1 && !isNaN(Number(parts[1])) && Number(parts[1]) > 0;
+    const parsedAlloc = rawAlloc !== "" ? Number(rawAlloc) : NaN;
+    const hasAlloc = Number.isFinite(parsedAlloc) && parsedAlloc > 0;
     const alloc = hasAlloc
-      ? Number(parts[1])
+      ? parsedAlloc
       : (tokens.length === 1 ? Number(r.amount || 0) : Number(r.amount || 0) / tokens.length);
+    if (!Number.isFinite(alloc) || alloc <= 0) continue;
 
     if (r.code === "Sales") {
-      await client.query(
-        `UPDATE dcinv
-         SET balance = LEAST(totval, balance + $1)
-         WHERE factory_id = $2 AND year_label = $3 AND (dcno = $4 OR invno = $4)`,
-        [alloc, session.factory_id, session.year_label, billNo]
+      const billRowsQ = await client.query(
+        `SELECT $1::numeric AS requested_alloc, dcinvid AS bill_id, totval, balance
+         FROM dcinv
+         WHERE factory_id = $2 AND year_label = $3 AND (dcno = $4 OR invno = $4) AND custid = $5
+         ORDER BY dcinvid ASC FOR UPDATE`,
+        [alloc, session.factory_id, session.year_label, billNo, partyRefId]
       );
+      let rem = alloc;
+      for (const br of billRowsQ.rows) {
+        if (rem <= 0.0001) break;
+        const headroom = Math.max(0, Number(br.totval || 0) - Number(br.balance || 0));
+        if (headroom <= 0) continue;
+        const addBack = Math.min(headroom, rem);
+        await client.query(
+          `UPDATE dcinv
+           SET balance = LEAST(totval, balance + $1)
+           WHERE factory_id = $2 AND year_label = $3 AND custid = $4 AND dcinvid = $5`,
+          [addBack, session.factory_id, session.year_label, partyRefId, br.bill_id]
+        );
+        rem -= addBack;
+      }
     } else if (r.code === "Labour") {
-      await client.query(
-        `UPDATE dcoutgoinginv
-         SET balance = LEAST(totval, balance + $1)
-         WHERE factory_id = $2 AND year_label = $3 AND (dcno = $4 OR invno = $4)`,
-        [alloc, session.factory_id, session.year_label, billNo]
+      const billRowsQ = await client.query(
+        `SELECT $1::numeric AS requested_alloc, id AS bill_id, totval, balance
+         FROM dcoutgoinginv
+         WHERE factory_id = $2 AND year_label = $3 AND (dcno = $4 OR invno = $4) AND custid = $5
+         ORDER BY id ASC FOR UPDATE`,
+        [alloc, session.factory_id, session.year_label, billNo, partyRefId]
       );
+      let rem = alloc;
+      for (const br of billRowsQ.rows) {
+        if (rem <= 0.0001) break;
+        const headroom = Math.max(0, Number(br.totval || 0) - Number(br.balance || 0));
+        if (headroom <= 0) continue;
+        const addBack = Math.min(headroom, rem);
+        await client.query(
+          `UPDATE dcoutgoinginv
+           SET balance = LEAST(totval, balance + $1)
+           WHERE factory_id = $2 AND year_label = $3 AND custid = $4 AND id = $5`,
+          [addBack, session.factory_id, session.year_label, partyRefId, br.bill_id]
+        );
+        rem -= addBack;
+      }
     }
   }
 }
@@ -21597,87 +22322,141 @@ async function handlePaymentsSave(req, res) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const body = await readBody(req);
-  const p_r_a = Number(body.paymentNo || 0);
-  const paymentDate = String(body.paymentDate || "").trim() || new Date().toISOString().split("T")[0];
+  const rawPRA = (body.paymentNo === undefined || body.paymentNo === null || String(body.paymentNo).trim() === "") ? 0 : Number(body.paymentNo);
+  if (!Number.isInteger(rawPRA) || rawPRA < 0 || rawPRA > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid payment voucher number." });
+  }
+  const p_r_a = rawPRA;
+  const rawPaymentDate = (body.paymentDate === undefined || body.paymentDate === null || String(body.paymentDate).trim() === "")
+    ? new Date().toISOString().split("T")[0]
+    : body.paymentDate;
+  const paymentDate = normalizeStrictDateStr(rawPaymentDate);
+  if (!paymentDate) {
+    return sendJson(res, 400, { error: "Invalid payment date." });
+  }
   const isBank = Boolean(body.isBank);
-  const bankId = isBank ? Number(body.bankId || 0) : null;
+  const rawBankId = isBank
+    ? ((body.bankId === undefined || body.bankId === null || String(body.bankId).trim() === "") ? 0 : Number(body.bankId))
+    : 0;
+  if (isBank && (!Number.isInteger(rawBankId) || rawBankId < 0 || rawBankId > MAX_PG_INT4)) {
+    return sendJson(res, 400, { error: "Invalid bank ID." });
+  }
+  const bankId = isBank ? rawBankId : null;
   const bankName = String(body.bankName || "").trim();
   const chNo = isBank ? String(body.chNo || "").trim() : "";
-  const chDate = isBank ? (String(body.chDate || "").trim() || paymentDate) : null;
+  const rawChDate = isBank
+    ? ((body.chDate === undefined || body.chDate === null || String(body.chDate).trim() === "") ? paymentDate : body.chDate)
+    : null;
+  const chDate = isBank ? normalizeStrictDateStr(rawChDate) : null;
+  if (isBank && !chDate) {
+    return sendJson(res, 400, { error: "Invalid cheque date." });
+  }
   const expenseType = String(body.expenseType || "Purchase").trim();
   const payTo = String(body.payTo || "").trim();
-  let expIncId = Number(body.expIncId || 0);
+  const rawExpIncId = (body.expIncId === undefined || body.expIncId === null || String(body.expIncId).trim() === "") ? 0 : Number(body.expIncId);
+  if (!Number.isInteger(rawExpIncId) || rawExpIncId < 0 || rawExpIncId > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid payee ID." });
+  }
+  const expIncId = rawExpIncId;
   const paymentType = String(body.paymentType || "Against Bill").trim();
-  const amount = Number(body.amount || 0);
+  const amount = Number(body.amount);
   const description = String(body.description || "").trim();
   const bills = Array.isArray(body.bills) ? body.bills : [];
 
-  // If expIncId is not provided, try to resolve by payTo name
-  if (!expIncId && payTo) {
-    if (expenseType === "Purchase") {
-      const v = await pool.query(
-        `SELECT vendor_id FROM vendor WHERE factory_id = $1 AND year_label = $2 AND LOWER(name) = LOWER($3) LIMIT 1`,
-        [session.factory_id, session.year_label, payTo]
-      );
-      if (v.rowCount) expIncId = v.rows[0].vendor_id;
-    } else if (expenseType === "SubContract") {
-      const s = await pool.query(
-        `SELECT supp_id FROM supplier WHERE factory_id = $1 AND year_label = $2 AND LOWER(supp_name) = LOWER($3) LIMIT 1`,
-        [session.factory_id, session.year_label, payTo]
-      );
-      if (s.rowCount) expIncId = s.rows[0].supp_id;
-    } else if (expenseType === "Staff") {
-      const st = await pool.query(
-        `SELECT emp_id FROM staff WHERE factory_id = $1 AND year_label = $2 AND LOWER(emp_name) = LOWER($3) LIMIT 1`,
-        [session.factory_id, session.year_label, payTo]
-      );
-      if (st.rowCount) expIncId = st.rows[0].emp_id;
-    } else {
-      const a = await pool.query(
-        `SELECT acc_id FROM accounts WHERE factory_id = $1 AND year_label = $2 AND LOWER(acc_name) = LOWER($3) LIMIT 1`,
-        [session.factory_id, session.year_label, payTo]
-      );
-      if (a.rowCount) expIncId = a.rows[0].acc_id;
-    }
-    // If still 0, fallback to 1 so unlisted/custom payees don't get rejected if a name was entered
-    if (!expIncId && payTo) {
-      expIncId = 1;
-    }
+  if (!["Against Bill", "On Account", "Advance"].includes(paymentType)) {
+    return sendJson(res, 400, { error: "Invalid payment type." });
   }
-
-  if (!payTo || !expIncId) {
-    return sendJson(res, 200, { error: "Select a Payee Name....." });
+  const partyMeta = resolveLegacyVoucherPartyTable(true, expenseType);
+  if (!partyMeta) {
+    return sendJson(res, 400, { error: "Invalid expense type." });
   }
-  if (!amount || amount <= 0 || isNaN(amount)) {
-    return sendJson(res, 200, { error: "Enter the Valid Amount ....." });
+  if (!payTo) {
+    return sendJson(res, 400, { error: "Select a Payee Name....." });
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return sendJson(res, 400, { error: "Enter the Valid Amount ....." });
+  }
+  if (amount < 0.01) {
+    return sendJson(res, 400, { error: "Amount must be at least 0.01." });
   }
   if (isBank) {
-    if (!bankId) return sendJson(res, 200, { error: "Select Bank Account....." });
-    if (!chNo) return sendJson(res, 200, { error: "Enter Cheque Number....." });
+    if (!bankId) return sendJson(res, 400, { error: "Select Bank Account....." });
+    if (!chNo) return sendJson(res, 400, { error: "Enter Cheque Number....." });
+  }
+
+  if (paymentType === "Against Bill" && bills.length > 0) {
+    if (!partyMeta.billBearing) {
+      return sendJson(res, 400, { error: "Selected expense type does not support Against Bill payment." });
+    }
+    const seenBillIds = new Set();
+    let totalAllocated = 0;
+    for (const bill of bills) {
+      const billId = Number(bill && bill.billId);
+      const alloc = Number((bill && (bill.amountPaid ?? bill.allocAmt)) ?? 0);
+      if (!Number.isInteger(billId) || billId <= 0 || billId > MAX_PG_INT4) {
+        return sendJson(res, 400, { error: "Each selected bill must have a valid billId." });
+      }
+      if (!Number.isFinite(alloc) || alloc <= 0) {
+        return sendJson(res, 400, { error: "Each selected bill must have a valid positive allocation amount." });
+      }
+      if (alloc < 0.01) {
+        return sendJson(res, 400, { error: "Each selected bill allocation amount must be at least 0.01." });
+      }
+      if (seenBillIds.has(billId)) {
+        return sendJson(res, 400, { error: `Duplicate billId ${billId} in bills.` });
+      }
+      seenBillIds.add(billId);
+      totalAllocated += alloc;
+    }
+    if (totalAllocated > amount + 0.05) {
+      return sendJson(res, 400, { error: `Total allocated bills (${totalAllocated.toFixed(2)}) exceeds payment amount (${amount.toFixed(2)}).` });
+    }
   }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
+    const resolvedPartyId = await resolveLegacyVoucherPartyId(client, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      isExpense: true,
+      type: expenseType,
+      partyId: expIncId,
+      partyName: payTo
+    });
+    if (resolvedPartyId < 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Selected payee ID does not match ${payTo}.` });
+    }
+    if (paymentType === "Against Bill" && (!partyMeta.billBearing || resolvedPartyId <= 0)) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Selected payee "${payTo}" is invalid for Against Bill payment.` });
+    }
+
     let finalPRA = p_r_a;
     if (!finalPRA) {
       const maxPRAQ = await client.query(
         `SELECT COALESCE(MAX(p_r_a), 0) + 1 AS next_pra
          FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND is_expense = true`,
+         WHERE factory_id = $1 AND year_label = $2 AND is_expense = true
+           AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
         [session.factory_id, session.year_label]
       );
       finalPRA = Number(maxPRAQ.rows[0].next_pra);
     } else {
       // Revert existing bills if this voucher was already saved
       const oldBillsQ = await client.query(
-        `SELECT track_bill, amount, code, exp_inc_id, p_r_a_type
+        `SELECT fund_trans_id, track_bill, amount, code, exp_inc_id, party_name, p_r_a_type
          FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true
+           AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
+         FOR UPDATE`,
         [session.factory_id, session.year_label, finalPRA]
       );
+      const oldFtIds = [];
       for (const r of oldBillsQ.rows) {
+        if (r.fund_trans_id) oldFtIds.push(Number(r.fund_trans_id));
         if (r.p_r_a_type === "Against Bill" && r.track_bill) {
           await restorePaymentBillBalances(client, session, r);
         }
@@ -21685,38 +22464,80 @@ async function handlePaymentsSave(req, res) {
       // Delete old ledger entries for this voucher
       await client.query(
         `DELETE FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true
+           AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
         [session.factory_id, session.year_label, finalPRA]
       );
-      await client.query(
-        `DELETE FROM bank_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3`,
-        [session.factory_id, session.year_label, finalPRA]
-      );
+      if (oldFtIds.length > 0) {
+        await client.query(
+          `DELETE FROM bank_trans
+           WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND fund_trans_id = ANY($4::int[])
+             AND COALESCE(is_hidden_trans, 0) = 0`,
+          [session.factory_id, session.year_label, finalPRA, oldFtIds]
+        );
+      }
     }
 
     const billNos = [];
     if (paymentType === "Against Bill" && bills.length > 0) {
       for (const bill of bills) {
-        const billId = Number(bill.billId || 0);
-        const alloc = Number(bill.amountPaid || bill.allocAmt || 0);
-        if (alloc > 0 && billId > 0) {
-          billNos.push(alloc > 0 ? `${bill.billNo}:${alloc}` : bill.billNo);
-          if (expenseType === "Purchase") {
-            await client.query(
-              `UPDATE purchase
-               SET balance = GREATEST(0, balance - $1)
-               WHERE factory_id = $2 AND year_label = $3 AND purchid = $4`,
-              [alloc, session.factory_id, session.year_label, billId]
-            );
-          } else if (expenseType === "SubContract") {
-            await client.query(
-              `UPDATE dcsubconincoming
-               SET balance = GREATEST(0, balance - $1)
-               WHERE factory_id = $2 AND year_label = $3 AND dcid = $4`,
-              [alloc, session.factory_id, session.year_label, billId]
-            );
-          }
+        const billId = Number(bill.billId);
+        const alloc = Number(bill.amountPaid ?? bill.allocAmt ?? 0);
+        let billQ;
+        if (expenseType === "Purchase") {
+          billQ = await client.query(
+            `SELECT purchid AS bill_id, invno AS bill_no, balance, vendorcode AS party_ref
+             FROM purchase
+             WHERE factory_id = $1 AND year_label = $2 AND purchid = $3
+               AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+             FOR UPDATE`,
+            [session.factory_id, session.year_label, billId]
+          );
+        } else if (expenseType === "SubContract") {
+          billQ = await client.query(
+            `SELECT dcid AS bill_id, invno AS bill_no, balance, suppid AS party_ref
+             FROM dcsubconincoming
+             WHERE factory_id = $1 AND year_label = $2 AND dcid = $3
+               AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+             FOR UPDATE`,
+            [session.factory_id, session.year_label, billId]
+          );
+        }
+
+        if (!billQ || billQ.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected bill #${billId} was not found.` });
+        }
+        const billRow = billQ.rows[0];
+        if (resolvedPartyId <= 0 || Number(billRow.party_ref || 0) !== resolvedPartyId) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected bill #${billId} does not belong to ${payTo}.` });
+        }
+        const pendingBalance = Number(billRow.balance || 0);
+        if (!Number.isFinite(pendingBalance) || alloc > pendingBalance + 0.01) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, {
+            error: `Allocation (${alloc.toFixed(2)}) exceeds pending balance (${pendingBalance.toFixed(2)}) for bill ${billRow.bill_no || billId}.`
+          });
+        }
+
+        const authoritativeBillNo = String(billRow.bill_no || "").trim() || String(billId);
+        billNos.push(`${authoritativeBillNo}:${alloc}`);
+
+        if (expenseType === "Purchase") {
+          await client.query(
+            `UPDATE purchase
+             SET balance = GREATEST(0, balance - $1)
+             WHERE factory_id = $2 AND year_label = $3 AND purchid = $4`,
+            [alloc, session.factory_id, session.year_label, billId]
+          );
+        } else if (expenseType === "SubContract") {
+          await client.query(
+            `UPDATE dcsubconincoming
+             SET balance = GREATEST(0, balance - $1)
+             WHERE factory_id = $2 AND year_label = $3 AND dcid = $4`,
+            [alloc, session.factory_id, session.year_label, billId]
+          );
         }
       }
     }
@@ -21744,7 +22565,7 @@ async function handlePaymentsSave(req, res) {
       [
         session.factory_id, session.year_label, fundTransId, finalPRA,
         new Date(paymentDate), paymentDate,
-        expenseType, payTo, expIncId, paymentType, isBank ? "Bank" : "Cash",
+        expenseType, payTo, resolvedPartyId, paymentType, isBank ? "Bank" : "Cash",
         amount, amtBal,
         paymentType === "Advance" ? amount : 0, amtBal,
         bankId, bankName, chNo, chDate, description, trackBillStr
@@ -21796,21 +22617,34 @@ async function handlePaymentsDelete(req, res) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const body = await readBody(req);
-  const p_r_a = Number(body.paymentNo || body.p_r_a || 0);
-  if (!p_r_a) return sendJson(res, 200, { error: "Payment voucher number is required." });
-
-  const ftQ = await pool.query(
-    `SELECT * FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true AND status_c = true`,
-    [session.factory_id, session.year_label, p_r_a]
-  );
-  if (!ftQ.rowCount) return sendJson(res, 200, { error: "Payment voucher not found." });
+  const rawPRA = body.paymentNo ?? body.p_r_a;
+  if (rawPRA === undefined || rawPRA === null || String(rawPRA).trim() === "" || Number(rawPRA) === 0) {
+    return sendJson(res, 400, { error: "Payment voucher number is required." });
+  }
+  const p_r_a = Number(rawPRA);
+  if (!Number.isInteger(p_r_a) || p_r_a <= 0 || p_r_a > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid payment voucher number." });
+  }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
+    const ftQ = await client.query(
+      `SELECT * FROM fund_trans
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true AND status_c = true
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
+       FOR UPDATE`,
+      [session.factory_id, session.year_label, p_r_a]
+    );
+    if (!ftQ.rowCount) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 404, { error: "Payment voucher not found." });
+    }
+
+    const ftIds = [];
     for (const r of ftQ.rows) {
+      if (r.fund_trans_id) ftIds.push(Number(r.fund_trans_id));
       if (r.p_r_a_type === "Against Bill" && r.track_bill) {
         await restorePaymentBillBalances(client, session, r);
       }
@@ -21818,15 +22652,19 @@ async function handlePaymentsDelete(req, res) {
 
     await client.query(
       `DELETE FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = true
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
       [session.factory_id, session.year_label, p_r_a]
     );
 
-    await client.query(
-      `DELETE FROM bank_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3`,
-      [session.factory_id, session.year_label, p_r_a]
-    );
+    if (ftIds.length > 0) {
+      await client.query(
+        `DELETE FROM bank_trans
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND fund_trans_id = ANY($4::int[])
+           AND COALESCE(is_hidden_trans, 0) = 0`,
+        [session.factory_id, session.year_label, p_r_a, ftIds]
+      );
+    }
 
     await client.query("COMMIT");
     return sendJson(res, 200, { ok: true, message: "Record Deleted successfully." });
@@ -22025,7 +22863,8 @@ async function receiptsBundle(session, targetNo = 0) {
   const countQ = await pool.query(
     `SELECT COUNT(DISTINCT p_r_a) AS cnt
      FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true`,
+     WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true
+       AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
     [session.factory_id, session.year_label]
   );
   const totalReceipts = Number(countQ.rows[0]?.cnt || 0);
@@ -22033,7 +22872,8 @@ async function receiptsBundle(session, targetNo = 0) {
   const nextQ = await pool.query(
     `SELECT COALESCE(MAX(p_r_a), 0) + 1 AS next_pra
      FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND is_expense = false`,
+     WHERE factory_id = $1 AND year_label = $2 AND is_expense = false
+       AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
     [session.factory_id, session.year_label]
   );
   const nextReceiptNo = Number(nextQ.rows[0]?.next_pra || 1);
@@ -22053,6 +22893,7 @@ async function receiptsBundle(session, targetNo = 0) {
   const recQ = await pool.query(
     `SELECT * FROM fund_trans
      WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false AND status_c = true
+       AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
      ORDER BY fund_trans_id ASC`,
     [session.factory_id, session.year_label, targetNo]
   );
@@ -22075,10 +22916,11 @@ async function receiptsBundle(session, targetNo = 0) {
     }
     if (header.code === "Sales") {
       const bQ = await pool.query(
-        `SELECT dcinvid AS "billId", COALESCE(NULLIF(invno, ''), dcno) AS "billNo", to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS "billDate",
+        `SELECT dcinvid AS "billId", COALESCE(NULLIF(TRIM(invno), ''), dcno) AS "billNo", to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS "billDate",
                 totval AS "billAmount", balance AS "pendingBalance"
          FROM dcinv
          WHERE factory_id = $1 AND year_label = $2 AND custid = $3 AND (dcno = ANY($4::text[]) OR invno = ANY($4::text[]))
+           AND (totval > 0 OR balance > 0)
          ORDER BY dcinvid ASC`,
         [session.factory_id, session.year_label, header.exp_inc_id, invNos]
       );
@@ -22095,10 +22937,11 @@ async function receiptsBundle(session, targetNo = 0) {
       }
     } else if (header.code === "Labour") {
       const bQ = await pool.query(
-        `SELECT id AS "billId", COALESCE(NULLIF(invno, ''), dcno) AS "billNo", to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS "billDate",
+        `SELECT id AS "billId", COALESCE(NULLIF(TRIM(invno), ''), dcno) AS "billNo", to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS "billDate",
                 totval AS "billAmount", balance AS "pendingBalance"
          FROM dcoutgoinginv
          WHERE factory_id = $1 AND year_label = $2 AND custid = $3 AND (dcno = ANY($4::text[]) OR invno = ANY($4::text[]))
+           AND (totval > 0 OR balance > 0)
          ORDER BY id ASC`,
         [session.factory_id, session.year_label, header.exp_inc_id, invNos]
       );
@@ -22154,8 +22997,8 @@ async function handleReceiptsGet(req, res, url) {
   const prev = url.searchParams.get("prev") === "1";
   const next = url.searchParams.get("next") === "1";
   const last = url.searchParams.get("last") === "1";
-  const currentNo = Number(url.searchParams.get("currentNo") || url.searchParams.get("currentPRA") || 0);
-  const wanted = Number(url.searchParams.get("no") || url.searchParams.get("id") || 0);
+  const currentNo = parseNonNegIntParam(url.searchParams.get("currentNo") || url.searchParams.get("currentPRA"));
+  const wanted = parseNonNegIntParam(url.searchParams.get("no") || url.searchParams.get("id"));
 
   if (wanted > 0) {
     const b = await receiptsBundle(session, wanted);
@@ -22168,6 +23011,7 @@ async function handleReceiptsGet(req, res, url) {
     const q = await pool.query(
       `SELECT p_r_a FROM fund_trans
        WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
        ORDER BY p_r_a ASC LIMIT 1`,
       [session.factory_id, session.year_label]
     );
@@ -22176,6 +23020,7 @@ async function handleReceiptsGet(req, res, url) {
     const q = await pool.query(
       `SELECT p_r_a FROM fund_trans
        WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
        ORDER BY p_r_a DESC LIMIT 1`,
       [session.factory_id, session.year_label]
     );
@@ -22183,7 +23028,8 @@ async function handleReceiptsGet(req, res, url) {
   } else if (prev) {
     const q = await pool.query(
       `SELECT p_r_a FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true AND p_r_a < $3
+       WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill') AND p_r_a < $3
        ORDER BY p_r_a DESC LIMIT 1`,
       [session.factory_id, session.year_label, currentNo || 9999999]
     );
@@ -22191,7 +23037,8 @@ async function handleReceiptsGet(req, res, url) {
   } else if (next) {
     const q = await pool.query(
       `SELECT p_r_a FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true AND p_r_a > $3
+       WHERE factory_id = $1 AND year_label = $2 AND is_expense = false AND status_c = true
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill') AND p_r_a > $3
        ORDER BY p_r_a ASC LIMIT 1`,
       [session.factory_id, session.year_label, currentNo || 0]
     );
@@ -22241,32 +23088,32 @@ async function handleReceiptsBills(req, res, url) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const type = String(url.searchParams.get("type") || "Sales").trim();
-  const payerId = Number(url.searchParams.get("payerId") || 0);
+  const payerId = parseNonNegIntParam(url.searchParams.get("payerId") || url.searchParams.get("payeeId"));
   if (!payerId) return sendJson(res, 200, { bills: [] });
 
   let bills = [];
   if (type === "Sales") {
     const q = await pool.query(
-      `SELECT dcinvid AS "billId", dcno AS "billNo",
-              to_char(dcdate, 'YYYY-MM-DD') AS "billDate",
+      `SELECT dcinvid AS "billId", COALESCE(NULLIF(TRIM(invno), ''), dcno) AS "billNo",
+              to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS "billDate",
               totval AS "billAmount", balance AS "pendingBalance"
        FROM dcinv
        WHERE factory_id = $1 AND year_label = $2
          AND custid = $3 AND balance > 0
-         AND dcno IS NOT NULL AND dcno <> ''
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
        ORDER BY dcinvid ASC`,
       [session.factory_id, session.year_label, payerId]
     );
     bills = q.rows;
   } else if (type === "Labour") {
     const q = await pool.query(
-      `SELECT id AS "billId", dcno AS "billNo",
-              to_char(dcdate, 'YYYY-MM-DD') AS "billDate",
+      `SELECT id AS "billId", COALESCE(NULLIF(TRIM(invno), ''), dcno) AS "billNo",
+              to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS "billDate",
               totval AS "billAmount", balance AS "pendingBalance"
        FROM dcoutgoinginv
        WHERE factory_id = $1 AND year_label = $2
          AND custid = $3 AND balance > 0
-         AND dcno IS NOT NULL AND dcno <> ''
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
        ORDER BY id ASC`,
       [session.factory_id, session.year_label, payerId]
     );
@@ -22281,7 +23128,7 @@ async function handleReceiptsPartyBalance(req, res, url) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const type = String(url.searchParams.get("type") || "Sales").trim();
-  const payerId = Number(url.searchParams.get("payerId") || 0);
+  const payerId = parseNonNegIntParam(url.searchParams.get("payerId") || url.searchParams.get("payeeId"));
 
   const advQ = await pool.query(
     `SELECT COALESCE(SUM(amt_bal), 0) AS adv
@@ -22294,13 +23141,17 @@ async function handleReceiptsPartyBalance(req, res, url) {
   let pendingBalance = 0;
   if (type === "Sales") {
     const bQ = await pool.query(
-      `SELECT COALESCE(SUM(balance), 0) AS bal FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND custid = $3`,
+      `SELECT COALESCE(SUM(balance), 0) AS bal FROM dcinv
+       WHERE factory_id = $1 AND year_label = $2 AND custid = $3
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'`,
       [session.factory_id, session.year_label, payerId]
     );
     pendingBalance = Number(bQ.rows[0]?.bal || 0);
   } else if (type === "Labour") {
     const bQ = await pool.query(
-      `SELECT COALESCE(SUM(balance), 0) AS bal FROM dcoutgoinginv WHERE factory_id = $1 AND year_label = $2 AND custid = $3`,
+      `SELECT COALESCE(SUM(balance), 0) AS bal FROM dcoutgoinginv
+       WHERE factory_id = $1 AND year_label = $2 AND custid = $3
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'`,
       [session.factory_id, session.year_label, payerId]
     );
     pendingBalance = Number(bQ.rows[0]?.bal || 0);
@@ -22314,79 +23165,154 @@ async function handleReceiptsSave(req, res) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const body = await readBody(req);
-  const p_r_a = Number(body.receiptNo || 0);
-  const receiptDate = String(body.receiptDate || "").trim() || new Date().toISOString().split("T")[0];
+  const rawPRA = (body.receiptNo === undefined || body.receiptNo === null || String(body.receiptNo).trim() === "") ? 0 : Number(body.receiptNo);
+  if (!Number.isInteger(rawPRA) || rawPRA < 0 || rawPRA > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid receipt voucher number." });
+  }
+  const p_r_a = rawPRA;
+  const rawReceiptDate = (body.receiptDate === undefined || body.receiptDate === null || String(body.receiptDate).trim() === "")
+    ? new Date().toISOString().split("T")[0]
+    : body.receiptDate;
+  const receiptDate = normalizeStrictDateStr(rawReceiptDate);
+  if (!receiptDate) {
+    return sendJson(res, 400, { error: "Invalid receipt date." });
+  }
   const isBank = Boolean(body.isBank);
-  const bankId = isBank ? Number(body.bankId || 0) : null;
+  const rawBankId = isBank
+    ? ((body.bankId === undefined || body.bankId === null || String(body.bankId).trim() === "") ? 0 : Number(body.bankId))
+    : 0;
+  if (isBank && (!Number.isInteger(rawBankId) || rawBankId < 0 || rawBankId > MAX_PG_INT4)) {
+    return sendJson(res, 400, { error: "Invalid bank ID." });
+  }
+  const bankId = isBank ? rawBankId : null;
   const bankName = String(body.bankName || "").trim();
   const chNo = isBank ? String(body.chNo || "").trim() : "";
-  const chDate = isBank ? (String(body.chDate || "").trim() || receiptDate) : null;
+  const rawChDate = isBank
+    ? ((body.chDate === undefined || body.chDate === null || String(body.chDate).trim() === "") ? receiptDate : body.chDate)
+    : null;
+  const chDate = isBank ? normalizeStrictDateStr(rawChDate) : null;
+  if (isBank && !chDate) {
+    return sendJson(res, 400, { error: "Invalid cheque date." });
+  }
   const incomeType = String(body.incomeType || "Sales").trim();
   const receivedFrom = String(body.receivedFrom || "").trim();
-  let expIncId = Number(body.expIncId || 0);
+  const rawExpIncId = (body.expIncId === undefined || body.expIncId === null || String(body.expIncId).trim() === "") ? 0 : Number(body.expIncId);
+  if (!Number.isInteger(rawExpIncId) || rawExpIncId < 0 || rawExpIncId > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid payer ID." });
+  }
+  const expIncId = rawExpIncId;
   const receiptType = String(body.receiptType || "Against Bill").trim();
-  const amount = Number(body.amount || 0);
+  const amount = Number(body.amount);
   const description = String(body.description || "").trim();
   const bills = Array.isArray(body.bills) ? body.bills : [];
 
-  if (!expIncId && receivedFrom) {
-    if (incomeType === "Sales" || incomeType === "Labour") {
-      const cQ = await pool.query(
-        `SELECT cust_id FROM customer WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(cust_name)) = LOWER(TRIM($3)) LIMIT 1`,
-        [session.factory_id, session.year_label, receivedFrom]
-      );
-      if (cQ.rowCount > 0) expIncId = cQ.rows[0].cust_id;
-    } else if (incomeType === "Income") {
-      const iQ = await pool.query(
-        `SELECT income_code FROM income WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(income_name)) = LOWER(TRIM($3)) LIMIT 1`,
-        [session.factory_id, session.year_label, receivedFrom]
-      );
-      if (iQ.rowCount > 0) expIncId = iQ.rows[0].income_code;
-    }
+  if (!["Against Bill", "On Account", "Advance"].includes(receiptType)) {
+    return sendJson(res, 400, { error: "Invalid receipt type." });
   }
-
+  const partyMeta = resolveLegacyVoucherPartyTable(false, incomeType);
+  if (!partyMeta && incomeType !== "Other") {
+    return sendJson(res, 400, { error: "Invalid income type." });
+  }
   if (!receivedFrom) {
-    return sendJson(res, 200, { error: "Received From (Payer) is required." });
+    return sendJson(res, 400, { error: "Received From (Payer) is required." });
   }
-  if (!amount || amount <= 0) {
-    return sendJson(res, 200, { error: "Please enter a valid Amount greater than 0." });
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return sendJson(res, 400, { error: "Please enter a valid Amount greater than 0." });
+  }
+  if (amount < 0.01) {
+    return sendJson(res, 400, { error: "Amount must be at least 0.01." });
   }
   if (isBank) {
-    if (!bankId) return sendJson(res, 200, { error: "Please select an active Bank Account." });
-    if (!chNo) return sendJson(res, 200, { error: "Cheque / DD No. is required for Bank receipts." });
+    if (!bankId) return sendJson(res, 400, { error: "Please select an active Bank Account." });
+    if (!chNo) return sendJson(res, 400, { error: "Cheque / DD No. is required for Bank receipts." });
+  }
+
+  if (receiptType === "Against Bill" && bills.length > 0) {
+    if (!partyMeta || !partyMeta.billBearing) {
+      return sendJson(res, 400, { error: "Selected income type does not support Against Bill receipt." });
+    }
+    const seenBillIds = new Set();
+    let totalAllocated = 0;
+    for (const bill of bills) {
+      const billId = Number(bill && bill.billId);
+      const alloc = Number((bill && (bill.amountReceived ?? bill.allocAmt ?? bill.amountPaid)) ?? 0);
+      if (!Number.isInteger(billId) || billId <= 0 || billId > MAX_PG_INT4) {
+        return sendJson(res, 400, { error: "Each selected bill must have a valid billId." });
+      }
+      if (!Number.isFinite(alloc) || alloc <= 0) {
+        return sendJson(res, 400, { error: "Each selected bill must have a valid positive allocation amount." });
+      }
+      if (alloc < 0.01) {
+        return sendJson(res, 400, { error: "Each selected bill allocation amount must be at least 0.01." });
+      }
+      if (seenBillIds.has(billId)) {
+        return sendJson(res, 400, { error: `Duplicate billId ${billId} in bills.` });
+      }
+      seenBillIds.add(billId);
+      totalAllocated += alloc;
+    }
+    if (totalAllocated > amount + 0.05) {
+      return sendJson(res, 400, { error: `Total allocated bills (${totalAllocated.toFixed(2)}) exceeds receipt amount (${amount.toFixed(2)}).` });
+    }
   }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
+    const resolvedPartyId = await resolveLegacyVoucherPartyId(client, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      isExpense: false,
+      type: incomeType,
+      partyId: expIncId,
+      partyName: receivedFrom
+    });
+    if (resolvedPartyId < 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Selected payer ID does not match ${receivedFrom}.` });
+    }
+    if (receiptType === "Against Bill" && (!partyMeta?.billBearing || resolvedPartyId <= 0)) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Selected payer "${receivedFrom}" is invalid for Against Bill receipt.` });
+    }
+
     let finalPRA = p_r_a;
     if (finalPRA > 0) {
       const existingFt = await client.query(
         `SELECT * FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false AND status_c = true`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false AND status_c = true
+           AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
+         FOR UPDATE`,
         [session.factory_id, session.year_label, finalPRA]
       );
+      const oldFtIds = [];
       for (const r of existingFt.rows) {
+        if (r.fund_trans_id) oldFtIds.push(Number(r.fund_trans_id));
         if (r.p_r_a_type === "Against Bill" && r.track_bill) {
           await restoreReceiptBillBalances(client, session, r);
         }
       }
       await client.query(
         `DELETE FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false
+           AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
         [session.factory_id, session.year_label, finalPRA]
       );
-      await client.query(
-        `DELETE FROM bank_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3`,
-        [session.factory_id, session.year_label, finalPRA]
-      );
+      if (oldFtIds.length > 0) {
+        await client.query(
+          `DELETE FROM bank_trans
+           WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND fund_trans_id = ANY($4::int[])
+             AND COALESCE(is_hidden_trans, 0) = 0`,
+          [session.factory_id, session.year_label, finalPRA, oldFtIds]
+        );
+      }
     } else {
       const maxPRAQ = await client.query(
         `SELECT COALESCE(MAX(p_r_a), 0) + 1 AS next_pra
          FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND is_expense = false`,
+         WHERE factory_id = $1 AND year_label = $2 AND is_expense = false
+           AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
         [session.factory_id, session.year_label]
       );
       finalPRA = Number(maxPRAQ.rows[0].next_pra);
@@ -22395,25 +23321,63 @@ async function handleReceiptsSave(req, res) {
     const billNos = [];
     if (receiptType === "Against Bill" && bills.length > 0) {
       for (const bill of bills) {
-        const billId = Number(bill.billId || 0);
-        const alloc = Number(bill.amountReceived || bill.allocAmt || bill.amountPaid || 0);
-        if (alloc > 0 && billId > 0) {
-          billNos.push(alloc > 0 ? `${bill.billNo}:${alloc}` : bill.billNo);
-          if (incomeType === "Sales") {
-            await client.query(
-              `UPDATE dcinv
-               SET balance = GREATEST(0, balance - $1)
-               WHERE factory_id = $2 AND year_label = $3 AND dcinvid = $4`,
-              [alloc, session.factory_id, session.year_label, billId]
-            );
-          } else if (incomeType === "Labour") {
-            await client.query(
-              `UPDATE dcoutgoinginv
-               SET balance = GREATEST(0, balance - $1)
-               WHERE factory_id = $2 AND year_label = $3 AND id = $4`,
-              [alloc, session.factory_id, session.year_label, billId]
-            );
-          }
+        const billId = Number(bill.billId);
+        const alloc = Number(bill.amountReceived ?? bill.allocAmt ?? bill.amountPaid ?? 0);
+        let billQ;
+        if (incomeType === "Sales") {
+          billQ = await client.query(
+            `SELECT dcinvid AS bill_id, COALESCE(NULLIF(TRIM(invno), ''), dcno) AS bill_no, balance, custid AS party_ref
+             FROM dcinv
+             WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3
+               AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+             FOR UPDATE`,
+            [session.factory_id, session.year_label, billId]
+          );
+        } else if (incomeType === "Labour") {
+          billQ = await client.query(
+            `SELECT id AS bill_id, COALESCE(NULLIF(TRIM(invno), ''), dcno) AS bill_no, balance, custid AS party_ref
+             FROM dcoutgoinginv
+             WHERE factory_id = $1 AND year_label = $2 AND id = $3
+               AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+             FOR UPDATE`,
+            [session.factory_id, session.year_label, billId]
+          );
+        }
+
+        if (!billQ || billQ.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected bill #${billId} was not found.` });
+        }
+        const billRow = billQ.rows[0];
+        if (resolvedPartyId <= 0 || Number(billRow.party_ref || 0) !== resolvedPartyId) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected bill #${billId} does not belong to ${receivedFrom}.` });
+        }
+        const pendingBalance = Number(billRow.balance || 0);
+        if (!Number.isFinite(pendingBalance) || alloc > pendingBalance + 0.01) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, {
+            error: `Allocation (${alloc.toFixed(2)}) exceeds pending balance (${pendingBalance.toFixed(2)}) for bill ${billRow.bill_no || billId}.`
+          });
+        }
+
+        const authoritativeBillNo = String(billRow.bill_no || "").trim() || String(billId);
+        billNos.push(`${authoritativeBillNo}:${alloc}`);
+
+        if (incomeType === "Sales") {
+          await client.query(
+            `UPDATE dcinv
+             SET balance = GREATEST(0, balance - $1)
+             WHERE factory_id = $2 AND year_label = $3 AND dcinvid = $4`,
+            [alloc, session.factory_id, session.year_label, billId]
+          );
+        } else if (incomeType === "Labour") {
+          await client.query(
+            `UPDATE dcoutgoinginv
+             SET balance = GREATEST(0, balance - $1)
+             WHERE factory_id = $2 AND year_label = $3 AND id = $4`,
+            [alloc, session.factory_id, session.year_label, billId]
+          );
         }
       }
     }
@@ -22441,7 +23405,7 @@ async function handleReceiptsSave(req, res) {
       [
         session.factory_id, session.year_label, fundTransId, finalPRA,
         new Date(receiptDate), receiptDate,
-        incomeType, receivedFrom, expIncId, receiptType, isBank ? "Bank" : "Cash",
+        incomeType, receivedFrom, resolvedPartyId, receiptType, isBank ? "Bank" : "Cash",
         amount, amtBal,
         receiptType === "Advance" ? amount : 0, amtBal,
         bankId, bankName, chNo, chDate, description, trackBillStr
@@ -22493,21 +23457,34 @@ async function handleReceiptsDelete(req, res) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const body = await readBody(req);
-  const p_r_a = Number(body.receiptNo || body.p_r_a || 0);
-  if (!p_r_a) return sendJson(res, 200, { error: "Receipt voucher number is required." });
-
-  const ftQ = await pool.query(
-    `SELECT * FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false AND status_c = true`,
-    [session.factory_id, session.year_label, p_r_a]
-  );
-  if (!ftQ.rowCount) return sendJson(res, 200, { error: "Receipt voucher not found." });
+  const rawPRA = body.receiptNo ?? body.p_r_a;
+  if (rawPRA === undefined || rawPRA === null || String(rawPRA).trim() === "" || Number(rawPRA) === 0) {
+    return sendJson(res, 400, { error: "Receipt voucher number is required." });
+  }
+  const p_r_a = Number(rawPRA);
+  if (!Number.isInteger(p_r_a) || p_r_a <= 0 || p_r_a > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid receipt voucher number." });
+  }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
+    const ftQ = await client.query(
+      `SELECT * FROM fund_trans
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false AND status_c = true
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
+       FOR UPDATE`,
+      [session.factory_id, session.year_label, p_r_a]
+    );
+    if (!ftQ.rowCount) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 404, { error: "Receipt voucher not found." });
+    }
+
+    const ftIds = [];
     for (const r of ftQ.rows) {
+      if (r.fund_trans_id) ftIds.push(Number(r.fund_trans_id));
       if (r.p_r_a_type === "Against Bill" && r.track_bill) {
         await restoreReceiptBillBalances(client, session, r);
       }
@@ -22515,15 +23492,19 @@ async function handleReceiptsDelete(req, res) {
 
     await client.query(
       `DELETE FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND is_expense = false
+         AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
       [session.factory_id, session.year_label, p_r_a]
     );
 
-    await client.query(
-      `DELETE FROM bank_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3`,
-      [session.factory_id, session.year_label, p_r_a]
-    );
+    if (ftIds.length > 0) {
+      await client.query(
+        `DELETE FROM bank_trans
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = $3 AND fund_trans_id = ANY($4::int[])
+           AND COALESCE(is_hidden_trans, 0) = 0`,
+        [session.factory_id, session.year_label, p_r_a, ftIds]
+      );
+    }
 
     await client.query("COMMIT");
     return sendJson(res, 200, { ok: true, message: "Record Deleted successfully." });
@@ -22702,7 +23683,7 @@ async function bankTransBundle(session, transId = 0) {
   const maxQ = await pool.query(
     `SELECT COALESCE(MAX(trans_id), 0) + 1 AS next_id
      FROM bank_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3`,
+     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL`,
     [session.factory_id, session.year_label]
   );
   const nextTransId = Number(maxQ.rows[0]?.next_id || 1);
@@ -22711,7 +23692,7 @@ async function bankTransBundle(session, transId = 0) {
   const countQ = await pool.query(
     `SELECT COUNT(DISTINCT trans_id) AS cnt
      FROM bank_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3`,
+     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL`,
     [session.factory_id, session.year_label]
   );
   const totalCount = Number(countQ.rows[0]?.cnt || 0);
@@ -22724,7 +23705,7 @@ async function bankTransBundle(session, transId = 0) {
       `SELECT bt.*, b.bank_name
        FROM bank_trans bt
        LEFT JOIN bank b ON b.bank_id = bt.bank_id AND b.factory_id = bt.factory_id AND b.year_label = bt.year_label
-       WHERE bt.factory_id = $1 AND bt.year_label = $2 AND bt.p_r_a = 3 AND bt.trans_id = $3
+       WHERE bt.factory_id = $1 AND bt.year_label = $2 AND bt.p_r_a = 3 AND bt.fund_trans_id IS NULL AND bt.trans_id = $3
        ORDER BY bt.id ASC, bt.draw_amt DESC`,
       [session.factory_id, session.year_label, transId]
     );
@@ -22782,7 +23763,7 @@ async function handleBankTransGet(req, res, url) {
     return sendJson(res, 200, bundle);
   }
 
-  const idParam = Number(url.searchParams.get("id") || url.searchParams.get("transId") || 0);
+  const idParam = parseNonNegIntParam(url.searchParams.get("id") || url.searchParams.get("transId"));
   if (idParam > 0) {
     const bundle = await bankTransBundle(session, idParam);
     if (!bundle.record) {
@@ -22795,13 +23776,13 @@ async function handleBankTransGet(req, res, url) {
   const last = url.searchParams.get("last") === "1";
   const prev = url.searchParams.get("prev") === "1";
   const next = url.searchParams.get("next") === "1";
-  const currentTransId = Number(url.searchParams.get("currentTransId") || 0);
+  const currentTransId = parseNonNegIntParam(url.searchParams.get("currentTransId"));
 
   if (first) {
     const q = await pool.query(
       `SELECT MIN(trans_id) AS target_id
        FROM bank_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL`,
       [session.factory_id, session.year_label]
     );
     const targetId = Number(q.rows[0]?.target_id || 0);
@@ -22812,7 +23793,7 @@ async function handleBankTransGet(req, res, url) {
     const q = await pool.query(
       `SELECT MAX(trans_id) AS target_id
        FROM bank_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND trans_id < $3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL AND trans_id < $3`,
       [session.factory_id, session.year_label, currentTransId]
     );
     const targetId = Number(q.rows[0]?.target_id || 0);
@@ -22826,7 +23807,7 @@ async function handleBankTransGet(req, res, url) {
     const q = await pool.query(
       `SELECT MIN(trans_id) AS target_id
        FROM bank_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND trans_id > $3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL AND trans_id > $3`,
       [session.factory_id, session.year_label, currentTransId]
     );
     const targetId = Number(q.rows[0]?.target_id || 0);
@@ -22840,7 +23821,7 @@ async function handleBankTransGet(req, res, url) {
   const qLast = await pool.query(
     `SELECT MAX(trans_id) AS target_id
      FROM bank_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3`,
+     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL`,
     [session.factory_id, session.year_label]
   );
   const targetId = Number(qLast.rows[0]?.target_id || 0);
@@ -22853,24 +23834,49 @@ async function handleBankTransSave(req, res) {
 
   const body = await readBody(req);
   const type = String(body.type || "deposit").toLowerCase(); // deposit, withdraw, bank-transfer
-  const transDate = body.transDate || new Date().toISOString().slice(0, 10);
-  const amount = Number(body.amount || 0);
-  let transId = Number(body.transId || 0);
+  const rawTransDate = (body.transDate === undefined || body.transDate === null || String(body.transDate).trim() === "")
+    ? new Date().toISOString().slice(0, 10)
+    : body.transDate;
+  const transDate = normalizeStrictDateStr(rawTransDate);
+  if (!transDate) return sendJson(res, 400, { error: "Invalid transaction date." });
+  const amount = Number(body.amount);
+  const rawTransId = (body.transId === undefined || body.transId === null || String(body.transId).trim() === "") ? 0 : Number(body.transId);
+  if (!Number.isInteger(rawTransId) || rawTransId < 0 || rawTransId > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid transaction ID." });
+  }
+  let transId = rawTransId;
+  let bankId = 0;
+  let fromBankId = 0;
+  let toBankId = 0;
+  let chDate = null;
 
   // Exact VB6 Validations
   if (type === "deposit" || type === "withdraw") {
-    const bankId = Number(body.bankId || 0);
-    if (!bankId) return sendJson(res, 400, { error: "Please Select a Bank" });
-    if (amount <= 0) return sendJson(res, 400, { error: "Please Enter the Amount" });
+    bankId = Number(body.bankId || 0);
+    if (!Number.isInteger(bankId) || bankId <= 0 || bankId > MAX_PG_INT4) {
+      return sendJson(res, 400, { error: "Please Select a Bank" });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) return sendJson(res, 400, { error: "Please Enter the Amount" });
+    if (amount < 0.01) return sendJson(res, 400, { error: "Amount must be at least 0.01." });
   } else if (type === "bank-transfer") {
-    const fromBankId = Number(body.fromBankId || 0);
-    const toBankId = Number(body.toBankId || 0);
-    if (!fromBankId) return sendJson(res, 400, { error: 'Please Select a "From Bank" ' });
-    if (!toBankId) return sendJson(res, 400, { error: 'Please Select a "To Bank" ' });
+    fromBankId = Number(body.fromBankId || 0);
+    toBankId = Number(body.toBankId || 0);
+    if (!Number.isInteger(fromBankId) || fromBankId <= 0 || fromBankId > MAX_PG_INT4) {
+      return sendJson(res, 400, { error: 'Please Select a "From Bank" ' });
+    }
+    if (!Number.isInteger(toBankId) || toBankId <= 0 || toBankId > MAX_PG_INT4) {
+      return sendJson(res, 400, { error: 'Please Select a "To Bank" ' });
+    }
     if (fromBankId === toBankId) {
       return sendJson(res, 400, { error: "'From Bank' and 'To Bank' are Same...\r\nIt should  be different" });
     }
-    if (amount <= 0) return sendJson(res, 400, { error: "Please Enter the Amount" });
+    if (!Number.isFinite(amount) || amount <= 0) return sendJson(res, 400, { error: "Please Enter the Amount" });
+    if (amount < 0.01) return sendJson(res, 400, { error: "Amount must be at least 0.01." });
+    const rawChDate = (body.chDate !== undefined && body.chDate !== null && String(body.chDate).trim() !== "") ? body.chDate : null;
+    if (rawChDate) {
+      chDate = normalizeStrictDateStr(rawChDate);
+      if (!chDate) return sendJson(res, 400, { error: "Invalid cheque date." });
+    }
   } else {
     return sendJson(res, 400, { error: "Invalid transaction type." });
   }
@@ -22883,19 +23889,20 @@ async function handleBankTransSave(req, res) {
       const maxQ = await client.query(
         `SELECT COALESCE(MAX(trans_id), 0) + 1 AS next_id
          FROM bank_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL`,
         [session.factory_id, session.year_label]
       );
       transId = Number(maxQ.rows[0]?.next_id || 1);
     } else {
       await client.query(
         `DELETE FROM bank_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND trans_id = $3`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL AND trans_id = $3`,
         [session.factory_id, session.year_label, transId]
       );
       await client.query(
         `DELETE FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id = $3`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id = $3
+           AND code IN ('Deposit', 'WithDraw') AND (p_r_a_type IS NULL OR p_r_a_type = '')`,
         [session.factory_id, session.year_label, transId]
       );
     }
@@ -22903,7 +23910,6 @@ async function handleBankTransSave(req, res) {
     const descr = String(body.description || "").trim();
 
     if (type === "deposit") {
-      const bankId = Number(body.bankId);
       const bRes = await client.query(
         `SELECT bank_name FROM bank WHERE bank_id = $1 AND factory_id = $2 AND year_label = $3`,
         [bankId, session.factory_id, session.year_label]
@@ -22932,7 +23938,6 @@ async function handleBankTransSave(req, res) {
         [session.factory_id, session.year_label, transId, new Date(transDate), transDate, amount, bankId, bankName, descr]
       );
     } else if (type === "withdraw") {
-      const bankId = Number(body.bankId);
       const bRes = await client.query(
         `SELECT bank_name FROM bank WHERE bank_id = $1 AND factory_id = $2 AND year_label = $3`,
         [bankId, session.factory_id, session.year_label]
@@ -22961,10 +23966,7 @@ async function handleBankTransSave(req, res) {
         [session.factory_id, session.year_label, transId, new Date(transDate), transDate, amount, bankId, bankName, descr]
       );
     } else if (type === "bank-transfer") {
-      const fromBankId = Number(body.fromBankId);
-      const toBankId = Number(body.toBankId);
       const chNo = String(body.chNo || "").trim();
-      const chDate = body.chDate ? body.chDate : null;
 
       // 1. From Bank entry (DrawAmt)
       await client.query(
@@ -23012,19 +24014,22 @@ async function handleBankTransDelete(req, res) {
 
   const body = await readBody(req);
   const transId = Number(body.transId || 0);
-  if (!transId) return sendJson(res, 400, { error: "Transaction ID is required." });
+  if (!Number.isInteger(transId) || transId <= 0 || transId > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Transaction ID is required." });
+  }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query(
       `DELETE FROM bank_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND trans_id = $3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL AND trans_id = $3`,
       [session.factory_id, session.year_label, transId]
     );
     await client.query(
       `DELETE FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id = $3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id = $3
+         AND code IN ('Deposit', 'WithDraw') AND (p_r_a_type IS NULL OR p_r_a_type = '')`,
       [session.factory_id, session.year_label, transId]
     );
     await client.query("COMMIT");
@@ -23033,7 +24038,7 @@ async function handleBankTransDelete(req, res) {
     const lastRow = await pool.query(
       `SELECT trans_id
        FROM bank_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 3 AND fund_trans_id IS NULL
        ORDER BY trans_id DESC LIMIT 1`,
       [session.factory_id, session.year_label]
     );
@@ -23065,7 +24070,7 @@ async function advAdjustBundle(session, adjNo = 0) {
   const maxQ = await pool.query(
     `SELECT COALESCE(MAX(fund_trans_id), 0) + 1 AS next_id
      FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4`,
+     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment'`,
     [session.factory_id, session.year_label]
   );
   const nextAdjNo = Number(maxQ.rows[0]?.next_id || 1);
@@ -23074,7 +24079,7 @@ async function advAdjustBundle(session, adjNo = 0) {
   const countQ = await pool.query(
     `SELECT COUNT(DISTINCT fund_trans_id) AS cnt
      FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4`,
+     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment'`,
     [session.factory_id, session.year_label]
   );
   const totalCount = Number(countQ.rows[0]?.cnt || 0);
@@ -23085,7 +24090,7 @@ async function advAdjustBundle(session, adjNo = 0) {
   if (adjNo > 0) {
     const q = await pool.query(
       `SELECT * FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND fund_trans_id = $3
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment' AND fund_trans_id = $3
        ORDER BY id ASC LIMIT 1`,
       [session.factory_id, session.year_label, adjNo]
     );
@@ -23175,23 +24180,114 @@ async function handleAdvAdjustParties(req, res, url) {
   return sendJson(res, 200, { parties });
 }
 
+function advCodeAliases(type) {
+  const t = String(type || "").trim();
+  if (!t) return null;
+  if (t === "Purchase" || t === "Vendor") return ["Purchase", "Vendor"];
+  if (t === "SubContract" || t === "Sub-Contractor") return ["SubContract", "Sub-Contractor"];
+  if (t === "Sales" || t === "Customer") return ["Sales", "Customer"];
+  if (t === "Expense" || t === "General Expense") return ["Expense", "General Expense"];
+  return [t];
+}
+
+function resolveAdvAdjustNonBillPartyTable(isExpense, type) {
+  if (!isExpense && type === "Income") {
+    return { table: "income", idCol: "income_code", nameCol: "income_name" };
+  }
+  if (!isExpense) {
+    return { table: "customer", idCol: "cust_id", nameCol: "cust_name" };
+  }
+  if (type === "Purchase" || type === "Vendor") {
+    return { table: "vendor", idCol: "vendor_code", nameCol: "vendor_name" };
+  }
+  if (type === "SubContract" || type === "Sub-Contractor") {
+    return { table: "supplier", idCol: "supp_id", nameCol: "supp_name" };
+  }
+  return { table: "expense", idCol: "expense_code", nameCol: "expense_name" };
+}
+
+async function resolveAdvAdjustPartyId(client, { factoryId, yearLabel, isExpense, type, partyId, partyName, isBillBearingType }) {
+  if (isBillBearingType) {
+    return resolveScopedBillPartyId(client, { factoryId, yearLabel, isExpense, type, partyId, partyName });
+  }
+  const meta = resolveAdvAdjustNonBillPartyTable(isExpense, type);
+  if (!meta) return 0;
+
+  const normalizedName = String(partyName || "").trim().toLowerCase();
+  if (partyId > 0) {
+    const qById = await client.query(
+      `SELECT ${meta.idCol} AS id, ${meta.nameCol} AS name
+       FROM ${meta.table}
+       WHERE factory_id = $1 AND year_label = $2 AND ${meta.idCol} = $3`,
+      [factoryId, yearLabel, partyId]
+    );
+    if (qById.rowCount === 0) return 0;
+    const rowName = String(qById.rows[0].name || "").trim().toLowerCase();
+    if (normalizedName && rowName !== normalizedName) return -1;
+    return Number(qById.rows[0].id || 0);
+  }
+
+  if (normalizedName) {
+    const qByName = await client.query(
+      `SELECT ${meta.idCol} AS id
+       FROM ${meta.table}
+       WHERE factory_id = $1 AND year_label = $2 AND LOWER(TRIM(${meta.nameCol})) = $3
+       ORDER BY ${meta.idCol} ASC
+       LIMIT 1`,
+      [factoryId, yearLabel, normalizedName]
+    );
+    if (qByName.rowCount === 0) return 0;
+    return Number(qByName.rows[0].id || 0);
+  }
+
+  return 0;
+}
+
 async function handleAdvAdjustPartyAdvances(req, res, url) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
 
   const isExpense = url.searchParams.get("isExpense") === "true";
-  const partyName = String(url.searchParams.get("partyName") || "").trim();
-  const expIncId = Number(url.searchParams.get("expIncId") || 0);
+  const type = String(url.searchParams.get("type") || "").trim();
+  const codeAliases = advCodeAliases(type);
+  const partyName = String(url.searchParams.get("partyName") || url.searchParams.get("party") || "").trim();
+  const expIncId = parseNonNegIntParam(url.searchParams.get("expIncId"));
+
+  let verifiedPartyId = expIncId;
+  if (expIncId > 0 && partyName) {
+    const isBillBearingType =
+      (!isExpense && (type === "Sales" || type === "Customer")) ||
+      (isExpense && (type === "Purchase" || type === "SubContract"));
+    verifiedPartyId = await resolveAdvAdjustPartyId(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      isExpense,
+      type,
+      partyId: expIncId,
+      partyName,
+      isBillBearingType
+    });
+    if (verifiedPartyId < 0) {
+      return sendJson(res, 400, { error: `Selected party ID does not match ${partyName}.` });
+    }
+    if (verifiedPartyId <= 0) {
+      return sendJson(res, 400, { error: `Selected party ID #${expIncId} was not found for ${partyName}.` });
+    }
+  }
 
   const advQ = await pool.query(
     `SELECT fund_trans_id, datet, dates, code, p_r_a, amount, amt_bal, adv_amount, adv_balance, description
      FROM fund_trans
      WHERE factory_id = $1 AND year_label = $2 AND is_expense = $3
-       AND (party_name = $4 OR (exp_inc_id = $5 AND exp_inc_id > 0))
+       AND (
+         (LOWER(TRIM(party_name)) = LOWER(TRIM($4)) AND (exp_inc_id IS NULL OR exp_inc_id <= 0 OR $5 <= 0 OR exp_inc_id = $5))
+         OR ($5 > 0 AND exp_inc_id = $5)
+       )
+       AND ($6::text[] IS NULL OR code = ANY($6::text[]) OR code IS NULL OR code = '')
        AND (p_r_a_type = 'Advance' OR adv_balance > 0 OR amt_bal > 0)
        AND (amt_bal > 0 OR adv_balance > 0)
      ORDER BY dates ASC, fund_trans_id ASC`,
-    [session.factory_id, session.year_label, isExpense, partyName, expIncId]
+    [session.factory_id, session.year_label, isExpense, partyName, verifiedPartyId, codeAliases]
   );
 
   let totalAdvance = 0;
@@ -23222,46 +24318,77 @@ async function handleAdvAdjustBills(req, res, url) {
 
   const isExpense = url.searchParams.get("isExpense") === "true";
   const type = String(url.searchParams.get("type") || "").trim();
-  const partyId = Number(url.searchParams.get("partyId") || 0);
-  const partyName = String(url.searchParams.get("partyName") || "").trim();
+  const partyId = parseNonNegIntParam(url.searchParams.get("partyId"));
+  const partyName = String(url.searchParams.get("partyName") || url.searchParams.get("party") || "").trim();
+
+  if ((!isExpense && type && type !== "Sales" && type !== "Customer") ||
+      (isExpense && type !== "Purchase" && type !== "SubContract")) {
+    return sendJson(res, 200, { bills: [] });
+  }
+
+  let verifiedPartyId = partyId;
+  if (partyId > 0 && partyName) {
+    verifiedPartyId = await resolveScopedBillPartyId(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      isExpense,
+      type: type || (isExpense ? "Purchase" : "Sales"),
+      partyId,
+      partyName
+    });
+    if (verifiedPartyId < 0) {
+      return sendJson(res, 400, { error: `Selected party ID does not match ${partyName}.` });
+    }
+    if (verifiedPartyId <= 0) {
+      return sendJson(res, 400, { error: `Selected party ID #${partyId} was not found for ${partyName}.` });
+    }
+  }
+
   let bills = [];
 
   if (!isExpense) {
     const q = await pool.query(
-      `SELECT invid AS "billId", invno AS "billNo",
-              to_char(invdate, 'YYYY-MM-DD') AS "billDate",
-              totval AS "billAmount", balance AS "pendingBalance"
-       FROM dcinv
-       WHERE factory_id = $1 AND year_label = $2
-         AND (custid = $3 OR custname = $4) AND balance > 0
-       ORDER BY invid ASC`,
-      [session.factory_id, session.year_label, partyId, partyName]
+      `SELECT d.dcinvid AS "billId",
+              COALESCE(NULLIF(TRIM(d.invno), ''), d.dcno) AS "billNo",
+              to_char(COALESCE(d.invdate, d.dcdate), 'YYYY-MM-DD') AS "billDate",
+              d.totval AS "billAmount",
+              d.balance AS "pendingBalance"
+       FROM dcinv d
+       LEFT JOIN customer c ON c.factory_id = d.factory_id AND c.year_label = d.year_label AND c.cust_id = d.custid
+       WHERE d.factory_id = $1 AND d.year_label = $2
+         AND (($3 > 0 AND d.custid = $3) OR ($3 <= 0 AND LOWER(TRIM(c.cust_name)) = LOWER(TRIM($4)))) AND d.balance > 0
+         AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil'
+       ORDER BY d.dcinvid ASC`,
+      [session.factory_id, session.year_label, verifiedPartyId, partyName]
     );
     bills = q.rows;
   } else {
     if (type === "Purchase") {
       const q = await pool.query(
-        `SELECT purchid AS "billId", inv_no AS "billNo",
-                to_char(inv_date, 'YYYY-MM-DD') AS "billDate",
-                tot_val AS "billAmount", balance AS "pendingBalance"
-         FROM purchase
-         WHERE factory_id = $1 AND year_label = $2
-           AND (vendor_code = $3 OR vendor_name = $4) AND balance > 0
-         ORDER BY purchid ASC`,
-        [session.factory_id, session.year_label, partyId, partyName]
+        `SELECT p.purchid AS "billId", p.invno AS "billNo",
+                to_char(p.invdate, 'YYYY-MM-DD') AS "billDate",
+                p.totval AS "billAmount", p.balance AS "pendingBalance"
+         FROM purchase p
+         LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendorcode
+         WHERE p.factory_id = $1 AND p.year_label = $2
+           AND (($3 > 0 AND p.vendorcode = $3) OR ($3 <= 0 AND LOWER(TRIM(v.vendor_name)) = LOWER(TRIM($4)))) AND p.balance > 0
+           AND p.invno IS NOT NULL AND TRIM(p.invno) <> '' AND LOWER(TRIM(p.invno)) <> 'nil'
+         ORDER BY p.purchid ASC`,
+        [session.factory_id, session.year_label, verifiedPartyId, partyName]
       );
       bills = q.rows;
     } else if (type === "SubContract") {
       const q = await pool.query(
-        `SELECT dcid AS "billId", invno AS "billNo",
-                to_char(invdate, 'YYYY-MM-DD') AS "billDate",
-                totval AS "billAmount", balance AS "pendingBalance"
-         FROM dcsubconincoming
-         WHERE factory_id = $1 AND year_label = $2
-           AND (suppid = $3 OR suppname = $4) AND balance > 0
-           AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
-         ORDER BY dcid ASC`,
-        [session.factory_id, session.year_label, partyId, partyName]
+        `SELECT d.dcid AS "billId", d.invno AS "billNo",
+                to_char(d.invdate, 'YYYY-MM-DD') AS "billDate",
+                d.totval AS "billAmount", d.balance AS "pendingBalance"
+         FROM dcsubconincoming d
+         LEFT JOIN supplier s ON s.factory_id = d.factory_id AND s.year_label = d.year_label AND s.supp_id = d.suppid
+         WHERE d.factory_id = $1 AND d.year_label = $2
+           AND (($3 > 0 AND d.suppid = $3) OR ($3 <= 0 AND LOWER(TRIM(s.supp_name)) = LOWER(TRIM($4)))) AND d.balance > 0
+           AND d.invno IS NOT NULL AND TRIM(d.invno) <> '' AND LOWER(TRIM(d.invno)) <> 'nil'
+         ORDER BY d.dcid ASC`,
+        [session.factory_id, session.year_label, verifiedPartyId, partyName]
       );
       bills = q.rows;
     }
@@ -23280,7 +24407,7 @@ async function handleAdvAdjustGet(req, res, url) {
     return sendJson(res, 200, bundle);
   }
 
-  const noParam = Number(url.searchParams.get("no") || url.searchParams.get("adjNo") || 0);
+  const noParam = parseNonNegIntParam(url.searchParams.get("no") || url.searchParams.get("adjNo"));
   if (noParam > 0) {
     const bundle = await advAdjustBundle(session, noParam);
     if (!bundle.record) {
@@ -23293,13 +24420,13 @@ async function handleAdvAdjustGet(req, res, url) {
   const last = url.searchParams.get("last") === "1";
   const prev = url.searchParams.get("prev") === "1";
   const next = url.searchParams.get("next") === "1";
-  const currentAdjNo = Number(url.searchParams.get("currentAdjNo") || 0);
+  const currentAdjNo = parseNonNegIntParam(url.searchParams.get("currentAdjNo"));
 
   if (first) {
     const q = await pool.query(
       `SELECT MIN(fund_trans_id) AS target_id
        FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment'`,
       [session.factory_id, session.year_label]
     );
     const targetId = Number(q.rows[0]?.target_id || 0);
@@ -23310,7 +24437,7 @@ async function handleAdvAdjustGet(req, res, url) {
     const q = await pool.query(
       `SELECT MAX(fund_trans_id) AS target_id
        FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND fund_trans_id < $3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment' AND fund_trans_id < $3`,
       [session.factory_id, session.year_label, currentAdjNo]
     );
     const targetId = Number(q.rows[0]?.target_id || 0);
@@ -23324,7 +24451,7 @@ async function handleAdvAdjustGet(req, res, url) {
     const q = await pool.query(
       `SELECT MIN(fund_trans_id) AS target_id
        FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND fund_trans_id > $3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment' AND fund_trans_id > $3`,
       [session.factory_id, session.year_label, currentAdjNo]
     );
     const targetId = Number(q.rows[0]?.target_id || 0);
@@ -23337,26 +24464,31 @@ async function handleAdvAdjustGet(req, res, url) {
   const qLast = await pool.query(
     `SELECT MAX(fund_trans_id) AS target_id
      FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4`,
+     WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment'`,
     [session.factory_id, session.year_label]
   );
   const targetId = Number(qLast.rows[0]?.target_id || 0);
   return sendJson(res, 200, await advAdjustBundle(session, targetId));
 }
 
-async function restoreAdvanceBalances(client, { factoryId, yearLabel, isExpense, partyName, expIncId, amountToRestore }) {
+async function restoreAdvanceBalances(client, { factoryId, yearLabel, isExpense, partyName, expIncId, amountToRestore, type }) {
   let remToRestore = Number(amountToRestore || 0);
   if (remToRestore <= 0) return;
 
+  const codeAliases = advCodeAliases(String(type || "").trim());
   const advQ = await client.query(
     `SELECT id, amount, COALESCE(NULLIF(adv_amount, 0), amount) AS orig_adv,
             COALESCE(adv_balance, 0) AS cur_adv_bal, COALESCE(amt_bal, 0) AS cur_amt_bal
      FROM fund_trans
      WHERE factory_id = $1 AND year_label = $2 AND is_expense = $3
-       AND (party_name = $4 OR (exp_inc_id = $5 AND exp_inc_id > 0))
+       AND (
+         (LOWER(TRIM(party_name)) = LOWER(TRIM($4)) AND (exp_inc_id IS NULL OR exp_inc_id <= 0 OR $5 <= 0 OR exp_inc_id = $5))
+         OR ($5 > 0 AND exp_inc_id = $5)
+       )
+       AND ($6::text[] IS NULL OR code = ANY($6::text[]) OR code IS NULL OR code = '')
        AND p_r_a_type = 'Advance'
      ORDER BY dates DESC, fund_trans_id DESC FOR UPDATE`,
-    [factoryId, yearLabel, isExpense, partyName, expIncId || 0]
+    [factoryId, yearLabel, isExpense, partyName, expIncId || 0, codeAliases]
   );
 
   for (const adv of advQ.rows) {
@@ -23378,38 +24510,75 @@ async function restoreAdvanceBalances(client, { factoryId, yearLabel, isExpense,
   }
 }
 
-async function restoreAdvanceBillBalances(client, { factoryId, yearLabel, trackBill, isExpense, type }) {
+async function restoreAdvanceBillBalances(client, { factoryId, yearLabel, trackBill, isExpense, type, expIncId, partyName }) {
   if (!trackBill || typeof trackBill !== "string" || !trackBill.trim()) return;
+  let partyRefId = Number(expIncId || 0);
+  if (!Number.isInteger(partyRefId) || partyRefId <= 0) {
+    partyRefId = partyName
+      ? await resolveScopedBillPartyId(client, { factoryId, yearLabel, isExpense, type, partyId: 0, partyName })
+      : 0;
+  }
+  if (!Number.isInteger(partyRefId) || partyRefId <= 0) return;
+
   const tokens = trackBill.split(",").map(t => t.trim()).filter(Boolean);
   for (const tok of tokens) {
-    const parts = tok.split(":");
-    const billNo = parts[0].trim();
-    const alloc = parts[1] ? Number(parts[1]) : 0;
-    if (!billNo) continue;
+    const colonIdx = tok.lastIndexOf(":");
+    const billNo = (colonIdx > 0 ? tok.slice(0, colonIdx) : tok).trim();
+    const alloc = colonIdx > 0 ? Number(tok.slice(colonIdx + 1)) : 0;
+    if (!billNo || !Number.isFinite(alloc) || alloc <= 0) continue;
 
-    if (!isExpense) {
-      if (alloc > 0) {
+    let billRowsQ = null;
+    let updateTable = null;
+    let idCol = null;
+    if (!isExpense && (type === "Sales" || type === "Customer" || !type)) {
+      billRowsQ = await client.query(
+        `SELECT dcinvid AS bill_id, totval, balance
+         FROM dcinv
+         WHERE factory_id = $1 AND year_label = $2 AND custid = $3
+           AND (COALESCE(NULLIF(invno, ''), dcno) = $4 OR invno = $4 OR dcno = $4 OR dcinvid::text = $4)
+         ORDER BY dcinvid ASC FOR UPDATE`,
+        [factoryId, yearLabel, partyRefId, billNo]
+      );
+      updateTable = "dcinv";
+      idCol = "dcinvid";
+    } else if (isExpense && (type === "Purchase" || type === "Vendor")) {
+      billRowsQ = await client.query(
+        `SELECT purchid AS bill_id, totval, balance
+         FROM purchase
+         WHERE factory_id = $1 AND year_label = $2 AND vendorcode = $3
+           AND (invno = $4 OR dcno = $4 OR purchid::text = $4)
+         ORDER BY purchid ASC FOR UPDATE`,
+        [factoryId, yearLabel, partyRefId, billNo]
+      );
+      updateTable = "purchase";
+      idCol = "purchid";
+    } else if (isExpense && (type === "SubContract" || type === "Sub-Contractor")) {
+      billRowsQ = await client.query(
+        `SELECT dcid AS bill_id, totval, balance
+         FROM dcsubconincoming
+         WHERE factory_id = $1 AND year_label = $2 AND suppid = $3
+           AND (invno = $4 OR dcno = $4 OR dcid::text = $4)
+         ORDER BY dcid ASC FOR UPDATE`,
+        [factoryId, yearLabel, partyRefId, billNo]
+      );
+      updateTable = "dcsubconincoming";
+      idCol = "dcid";
+    }
+
+    if (billRowsQ && updateTable && idCol) {
+      let rem = alloc;
+      for (const br of billRowsQ.rows) {
+        if (rem <= 0.0001) break;
+        const headroom = Math.max(0, Number(br.totval || 0) - Number(br.balance || 0));
+        if (headroom <= 0) continue;
+        const addBack = Math.min(headroom, rem);
         await client.query(
-          `UPDATE dcinv SET balance = LEAST(totval, balance + $1)
-           WHERE factory_id = $2 AND year_label = $3 AND (invno = $4 OR dcno = $4)`,
-          [alloc, factoryId, yearLabel, billNo]
+          `UPDATE ${updateTable}
+           SET balance = LEAST(totval, balance + $1)
+           WHERE factory_id = $2 AND year_label = $3 AND ${idCol} = $4`,
+          [addBack, factoryId, yearLabel, br.bill_id]
         );
-      }
-    } else if (type === "Purchase") {
-      if (alloc > 0) {
-        await client.query(
-          `UPDATE purchase SET balance = LEAST(totval, balance + $1)
-           WHERE factory_id = $2 AND year_label = $3 AND (invno = $4 OR dcno = $4)`,
-          [alloc, factoryId, yearLabel, billNo]
-        );
-      }
-    } else if (type === "SubContract") {
-      if (alloc > 0) {
-        await client.query(
-          `UPDATE dcsubconincoming SET balance = LEAST(totval, balance + $1)
-           WHERE factory_id = $2 AND year_label = $3 AND (dcno = $4 OR invno = $4)`,
-          [alloc, factoryId, yearLabel, billNo]
-        );
+        rem -= addBack;
       }
     }
   }
@@ -23423,21 +24592,49 @@ async function handleAdvAdjustSave(req, res) {
   const isExpense = Boolean(body.isExpense);
   const type = body.type !== undefined ? String(body.type).trim() : (isExpense ? "Purchase" : "Sales");
   const partyName = String(body.partyName || "").trim();
-  const expIncId = Number(body.expIncId || 0);
+  const rawExpIncId = (body.expIncId === undefined || body.expIncId === null || String(body.expIncId).trim() === "") ? 0 : Number(body.expIncId);
+  if (!Number.isInteger(rawExpIncId) || rawExpIncId < 0 || rawExpIncId > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid party ID." });
+  }
+  const expIncId = rawExpIncId;
   const method = String(body.method || "Cash").trim();
-  const adjDate = body.adjDate || new Date().toISOString().slice(0, 10);
-  const amount = Number(body.amount || 0);
-  let adjNo = Number(body.adjNo || 0);
-  const bankId = Number(body.bankId || 0);
+  if (!["Cash", "Bank", "Auto Bill", "Manual Bill"].includes(method)) {
+    return sendJson(res, 400, { error: "Invalid adjustment method." });
+  }
+  const rawAdjDate = (body.adjDate === undefined || body.adjDate === null || String(body.adjDate).trim() === "")
+    ? new Date().toISOString().slice(0, 10)
+    : body.adjDate;
+  const adjDate = normalizeStrictDateStr(rawAdjDate);
+  if (!adjDate || !isValidStrictDateStr(adjDate)) {
+    return sendJson(res, 400, { error: "Invalid adjustment date." });
+  }
+  const amount = Number(body.amount);
+  const rawAdjNo = (body.adjNo === undefined || body.adjNo === null || String(body.adjNo).trim() === "") ? 0 : Number(body.adjNo);
+  if (!Number.isInteger(rawAdjNo) || rawAdjNo < 0 || rawAdjNo > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid adjustment number." });
+  }
+  let adjNo = rawAdjNo;
+  const rawBankId = (body.bankId === undefined || body.bankId === null || String(body.bankId).trim() === "") ? 0 : Number(body.bankId);
+  if (!Number.isInteger(rawBankId) || rawBankId < 0 || rawBankId > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Invalid bank ID." });
+  }
+  const bankId = rawBankId;
   const chNo = String(body.chNo || body.chqNo || "").trim();
-  const chDate = (body.chDate || body.chqDate) ? (body.chDate || body.chqDate) : null;
+  const rawChDate = (body.chDate || body.chqDate) ? (body.chDate || body.chqDate) : null;
+  let chDate = null;
   const description = String(body.description || "").trim();
+  const hasSelectedBillsField = body.selectedBills !== undefined && body.selectedBills !== null;
   const selectedBills = Array.isArray(body.selectedBills) ? body.selectedBills : [];
 
   if (method === "Bank") {
     if (!bankId) return sendJson(res, 400, { error: "Please Select a bank..." });
     if (!chNo) return sendJson(res, 400, { error: "Please enter the cheque number..." });
-    if (!chDate) return sendJson(res, 400, { error: "Please enter the cheque Date..." });
+    if (!rawChDate) return sendJson(res, 400, { error: "Please enter the cheque Date..." });
+    chDate = normalizeStrictDateStr(rawChDate);
+    if (!chDate) return sendJson(res, 400, { error: "Invalid cheque date." });
+  } else if (rawChDate !== null && String(rawChDate).trim() !== "") {
+    chDate = normalizeStrictDateStr(rawChDate);
+    if (!chDate) return sendJson(res, 400, { error: "Invalid cheque date." });
   }
 
   if (!type) {
@@ -23450,38 +24647,97 @@ async function handleAdvAdjustSave(req, res) {
     return sendJson(res, 400, { error: "Please Enter the Adjust A/c Name..." });
   }
 
-  if (amount <= 0) {
-    return sendJson(res, 400, { error: "Please Enter the Amount..." });
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return sendJson(res, 400, { error: "Please Enter a valid Amount greater than zero..." });
+  }
+  if (amount < 0.01) {
+    return sendJson(res, 400, { error: "Adjustment amount must be at least 0.01." });
   }
 
-  const advQ = await pool.query(
-    `SELECT COALESCE(SUM(COALESCE(adv_balance, amt_bal)), 0) AS total_adv
-     FROM fund_trans
-     WHERE factory_id = $1 AND year_label = $2 AND is_expense = $3
-       AND (party_name = $4 OR (exp_inc_id = $5 AND exp_inc_id > 0))
-       AND (amt_bal > 0 OR adv_balance > 0)`,
-    [session.factory_id, session.year_label, isExpense, partyName, expIncId]
-  );
-  const availableAdvance = Number(advQ.rows[0]?.total_adv || 0);
+  const isBillBearingType =
+    (!isExpense && (type === "Sales" || type === "Customer")) ||
+    (isExpense && (type === "Purchase" || type === "SubContract"));
+  const isBillMethod = method === "Auto Bill" || method === "Manual Bill";
 
-  if (adjNo === 0 && amount > availableAdvance) {
-    return sendJson(res, 400, {
-      error: "Enter the Amount Lesser than \\ Equal to the Advance Amount"
-    });
+  if ((method === "Cash" || method === "Bank") && hasSelectedBillsField && selectedBills.length > 0) {
+    return sendJson(res, 400, { error: "Selected bills cannot be provided for Cash or Bank adjustments." });
+  }
+  if (isBillMethod && !isBillBearingType) {
+    return sendJson(res, 400, { error: "Selected party type does not support bill adjustment." });
   }
 
-  if (method === "Manual Bill" && selectedBills.length === 0) {
-    return sendJson(res, 400, { error: "No Bills Selected.Please Select a Bill" });
+  if (method === "Manual Bill") {
+    if (!Array.isArray(body.selectedBills) || selectedBills.length === 0) {
+      return sendJson(res, 400, { error: "No Bills Selected.Please Select a Bill" });
+    }
+    const seenBillIds = new Set();
+    let sumAdjust = 0;
+    for (const sb of selectedBills) {
+      const bId = Number(sb && sb.billId);
+      const bAlloc = Number(sb && sb.adjustAmount);
+      if (!Number.isInteger(bId) || bId <= 0 || bId > MAX_PG_INT4) {
+        return sendJson(res, 400, { error: "Each selected bill must have a valid billId." });
+      }
+      if (!Number.isFinite(bAlloc) || bAlloc <= 0) {
+        return sendJson(res, 400, { error: "Each selected bill must have a valid positive adjustAmount." });
+      }
+      if (bAlloc < 0.01) {
+        return sendJson(res, 400, { error: "Each selected bill adjustAmount must be at least 0.01." });
+      }
+      if (seenBillIds.has(bId)) {
+        return sendJson(res, 400, { error: `Duplicate billId ${bId} in selectedBills.` });
+      }
+      seenBillIds.add(bId);
+      sumAdjust += bAlloc;
+    }
+    if (Math.abs(sumAdjust - amount) > 0.01) {
+      return sendJson(res, 400, {
+        error: `Selected bill adjustments (${sumAdjust.toFixed(2)}) must equal adjustment amount (${amount.toFixed(2)}).`
+      });
+    }
   }
 
+  const codeAliases = advCodeAliases(type);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
+    const resolvedPartyId = isBillBearingType
+      ? await resolveScopedBillPartyId(client, {
+          factoryId: session.factory_id,
+          yearLabel: session.year_label,
+          isExpense,
+          type,
+          partyId: expIncId,
+          partyName
+        })
+      : await resolveAdvAdjustPartyId(client, {
+          factoryId: session.factory_id,
+          yearLabel: session.year_label,
+          isExpense,
+          type,
+          partyId: expIncId,
+          partyName,
+          isBillBearingType: false
+        });
+    if (resolvedPartyId < 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Selected party ID does not match ${partyName}.` });
+    }
+    if (expIncId > 0 && resolvedPartyId <= 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Selected party ID #${expIncId} was not found for ${partyName}.` });
+    }
+    if (isBillMethod && resolvedPartyId <= 0) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, { error: `Selected party "${partyName}" was not found for bill adjustment.` });
+    }
+
     if (adjNo > 0) {
       const oldRec = await client.query(
         `SELECT * FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND fund_trans_id = $3`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment' AND fund_trans_id = $3
+         FOR UPDATE`,
         [session.factory_id, session.year_label, adjNo]
       );
       if (oldRec.rowCount > 0) {
@@ -23498,7 +24754,8 @@ async function handleAdvAdjustSave(req, res) {
           isExpense: oldIsExp,
           partyName: oldParty,
           expIncId: oldExpIncId,
-          amountToRestore: oldAmt
+          amountToRestore: oldAmt,
+          type: oldCode
         });
 
         await restoreAdvanceBillBalances(client, {
@@ -23506,15 +24763,33 @@ async function handleAdvAdjustSave(req, res) {
           yearLabel: session.year_label,
           trackBill: oldTrackBill,
           isExpense: oldIsExp,
-          type: oldCode
+          type: oldCode,
+          expIncId: oldExpIncId,
+          partyName: oldParty
         });
 
         await client.query(
-          `DELETE FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND fund_trans_id = $3`,
+          `DELETE FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment' AND fund_trans_id = $3`,
           [session.factory_id, session.year_label, adjNo]
         );
         await client.query(
-          `DELETE FROM bank_trans WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND trans_id = $3`,
+          `DELETE FROM bank_trans
+           WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND trans_id = $3
+             AND (fund_trans_id = $3 OR fund_trans_id IS NULL)
+             AND (
+               COALESCE(is_hidden_trans, 0) = 4
+               OR (
+                 COALESCE(is_hidden_trans, 0) = 0
+                 AND NOT EXISTS (
+                   SELECT 1 FROM fund_trans ft
+                   WHERE ft.factory_id = bank_trans.factory_id
+                     AND ft.year_label = bank_trans.year_label
+                     AND ft.p_r_a = 4
+                     AND ft.fund_trans_id = bank_trans.fund_trans_id
+                     AND ft.p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
+                 )
+               )
+             )`,
           [session.factory_id, session.year_label, adjNo]
         );
       }
@@ -23522,7 +24797,7 @@ async function handleAdvAdjustSave(req, res) {
       const maxQ = await client.query(
         `SELECT COALESCE(MAX(fund_trans_id), 0) + 1 AS next_id
          FROM fund_trans
-         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4`,
+         WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment'`,
         [session.factory_id, session.year_label]
       );
       adjNo = Number(maxQ.rows[0]?.next_id || 1);
@@ -23533,14 +24808,18 @@ async function handleAdvAdjustSave(req, res) {
       `SELECT id, amt_bal, adv_balance
        FROM fund_trans
        WHERE factory_id = $1 AND year_label = $2 AND is_expense = $3
-         AND (party_name = $4 OR (exp_inc_id = $5 AND exp_inc_id > 0))
+         AND (
+           (LOWER(TRIM(party_name)) = LOWER(TRIM($4)) AND (exp_inc_id IS NULL OR exp_inc_id <= 0 OR $5 <= 0 OR exp_inc_id = $5))
+           OR ($5 > 0 AND exp_inc_id = $5)
+         )
+         AND ($6::text[] IS NULL OR code = ANY($6::text[]) OR code IS NULL OR code = '')
          AND (amt_bal > 0 OR adv_balance > 0)
        ORDER BY dates ASC, fund_trans_id ASC FOR UPDATE`,
-      [session.factory_id, session.year_label, isExpense, partyName, expIncId]
+      [session.factory_id, session.year_label, isExpense, partyName, resolvedPartyId, codeAliases]
     );
 
     for (const adv of openAdvances.rows) {
-      if (remToDeduct <= 0) break;
+      if (remToDeduct <= 0.0001) break;
       const curBal = Number(adv.adv_balance || adv.amt_bal || 0);
       const deduct = Math.min(curBal, remToDeduct);
       await client.query(
@@ -23553,44 +24832,82 @@ async function handleAdvAdjustSave(req, res) {
       remToDeduct -= deduct;
     }
 
+    if (remToDeduct > 0.0001) {
+      await client.query("ROLLBACK");
+      return sendJson(res, 400, {
+        error: "Enter the Amount Lesser than \\ Equal to the Advance Amount"
+      });
+    }
+
     let trackBillStr = "";
     if (method === "Auto Bill") {
       let remBillAlloc = amount;
-      if (!isExpense) {
+      if (!isExpense && (type === "Sales" || type === "Customer")) {
         const openSales = await client.query(
-          `SELECT invid, invno, balance FROM dcinv
-           WHERE factory_id = $1 AND year_label = $2 AND (custid = $3 OR custname = $4) AND balance > 0
-           ORDER BY invid ASC FOR UPDATE`,
-          [session.factory_id, session.year_label, expIncId, partyName]
+          `SELECT dcinvid, COALESCE(NULLIF(TRIM(invno), ''), dcno) AS bill_no, balance FROM dcinv
+           WHERE factory_id = $1 AND year_label = $2
+             AND custid = $3
+             AND balance > 0
+             AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+           ORDER BY dcinvid ASC FOR UPDATE`,
+          [session.factory_id, session.year_label, resolvedPartyId]
         );
         const settledNos = [];
         for (const bill of openSales.rows) {
-          if (remBillAlloc <= 0) break;
+          if (remBillAlloc <= 0.0001) break;
           const alloc = Math.min(Number(bill.balance), remBillAlloc);
           await client.query(
-            `UPDATE dcinv SET balance = GREATEST(0, balance - $1) WHERE invid = $2`,
-            [alloc, bill.invid]
+            `UPDATE dcinv SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcinvid = $4`,
+            [alloc, session.factory_id, session.year_label, bill.dcinvid]
           );
-          settledNos.push(bill.invno + ":" + alloc);
+          const authoritativeBillNo = String(bill.bill_no || "").trim() || String(bill.dcinvid);
+          settledNos.push(`${authoritativeBillNo}:${alloc}`);
           remBillAlloc -= alloc;
         }
         trackBillStr = settledNos.join(", ");
       } else if (type === "Purchase") {
         const openPurch = await client.query(
-          `SELECT purchid, inv_no, balance FROM purchase
-           WHERE factory_id = $1 AND year_label = $2 AND (vendor_code = $3 OR vendor_name = $4) AND balance > 0
+          `SELECT purchid, invno, balance FROM purchase
+           WHERE factory_id = $1 AND year_label = $2
+             AND vendorcode = $3
+             AND balance > 0
+             AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
            ORDER BY purchid ASC FOR UPDATE`,
-          [session.factory_id, session.year_label, expIncId, partyName]
+          [session.factory_id, session.year_label, resolvedPartyId]
         );
         const settledNos = [];
         for (const bill of openPurch.rows) {
-          if (remBillAlloc <= 0) break;
+          if (remBillAlloc <= 0.0001) break;
           const alloc = Math.min(Number(bill.balance), remBillAlloc);
           await client.query(
-            `UPDATE purchase SET balance = GREATEST(0, balance - $1) WHERE purchid = $2`,
-            [alloc, bill.purchid]
+            `UPDATE purchase SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND purchid = $4`,
+            [alloc, session.factory_id, session.year_label, bill.purchid]
           );
-          settledNos.push(bill.inv_no + ":" + alloc);
+          const authoritativeBillNo = String(bill.invno || "").trim() || String(bill.purchid);
+          settledNos.push(`${authoritativeBillNo}:${alloc}`);
+          remBillAlloc -= alloc;
+        }
+        trackBillStr = settledNos.join(", ");
+      } else if (type === "SubContract") {
+        const openSub = await client.query(
+          `SELECT dcid, invno, balance FROM dcsubconincoming
+           WHERE factory_id = $1 AND year_label = $2
+             AND suppid = $3
+             AND balance > 0
+             AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+           ORDER BY dcid ASC FOR UPDATE`,
+          [session.factory_id, session.year_label, resolvedPartyId]
+        );
+        const settledNos = [];
+        for (const bill of openSub.rows) {
+          if (remBillAlloc <= 0.0001) break;
+          const alloc = Math.min(Number(bill.balance), remBillAlloc);
+          await client.query(
+            `UPDATE dcsubconincoming SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcid = $4`,
+            [alloc, session.factory_id, session.year_label, bill.dcid]
+          );
+          const authoritativeBillNo = String(bill.invno || "").trim() || String(bill.dcid);
+          settledNos.push(`${authoritativeBillNo}:${alloc}`);
           remBillAlloc -= alloc;
         }
         trackBillStr = settledNos.join(", ");
@@ -23599,26 +24916,75 @@ async function handleAdvAdjustSave(req, res) {
       const settledNos = [];
       for (const sb of selectedBills) {
         const bId = Number(sb.billId);
-        const bAlloc = Number(sb.adjustAmount || 0);
-        if (bAlloc > 0) {
-          if (!isExpense) {
-            await client.query(
-              `UPDATE dcinv SET balance = GREATEST(0, balance - $1) WHERE invid = $2`,
-              [bAlloc, bId]
-            );
-          } else if (type === "Purchase") {
-            await client.query(
-              `UPDATE purchase SET balance = GREATEST(0, balance - $1) WHERE purchid = $2`,
-              [bAlloc, bId]
-            );
-          } else if (type === "SubContract") {
-            await client.query(
-              `UPDATE dcsubconincoming SET balance = GREATEST(0, balance - $1) WHERE dcid = $2`,
-              [bAlloc, bId]
-            );
-          }
-          settledNos.push(sb.billNo + ":" + bAlloc);
+        const bAlloc = Number(sb.adjustAmount);
+        let billQ;
+        if (!isExpense && (type === "Sales" || type === "Customer")) {
+          billQ = await client.query(
+            `SELECT dcinvid AS bill_id, COALESCE(NULLIF(TRIM(invno), ''), dcno) AS bill_no, balance, custid AS party_ref
+             FROM dcinv
+             WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3
+               AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+             FOR UPDATE`,
+            [session.factory_id, session.year_label, bId]
+          );
+        } else if (type === "Purchase") {
+          billQ = await client.query(
+            `SELECT purchid AS bill_id, invno AS bill_no, balance, vendorcode AS party_ref
+             FROM purchase
+             WHERE factory_id = $1 AND year_label = $2 AND purchid = $3
+               AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+             FOR UPDATE`,
+            [session.factory_id, session.year_label, bId]
+          );
+        } else if (type === "SubContract") {
+          billQ = await client.query(
+            `SELECT dcid AS bill_id, invno AS bill_no, balance, suppid AS party_ref
+             FROM dcsubconincoming
+             WHERE factory_id = $1 AND year_label = $2 AND dcid = $3
+               AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+             FOR UPDATE`,
+            [session.factory_id, session.year_label, bId]
+          );
         }
+
+        if (!billQ || billQ.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected bill #${bId} was not found.` });
+        }
+
+        const billRow = billQ.rows[0];
+        if (resolvedPartyId <= 0 || Number(billRow.party_ref || 0) !== resolvedPartyId) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected bill #${bId} does not belong to ${partyName}.` });
+        }
+
+        const pendingBalance = Number(billRow.balance || 0);
+        if (!Number.isFinite(pendingBalance) || bAlloc > pendingBalance + 0.01) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, {
+            error: `Adjustment (${bAlloc.toFixed(2)}) exceeds pending balance (${pendingBalance.toFixed(2)}) for bill ${billRow.bill_no || bId}.`
+          });
+        }
+
+        if (!isExpense && (type === "Sales" || type === "Customer")) {
+          await client.query(
+            `UPDATE dcinv SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcinvid = $4`,
+            [bAlloc, session.factory_id, session.year_label, bId]
+          );
+        } else if (type === "Purchase") {
+          await client.query(
+            `UPDATE purchase SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND purchid = $4`,
+            [bAlloc, session.factory_id, session.year_label, bId]
+          );
+        } else if (type === "SubContract") {
+          await client.query(
+            `UPDATE dcsubconincoming SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcid = $4`,
+            [bAlloc, session.factory_id, session.year_label, bId]
+          );
+        }
+
+        const authoritativeBillNo = String(billRow.bill_no || "").trim() || String(bId);
+        settledNos.push(`${authoritativeBillNo}:${bAlloc}`);
       }
       trackBillStr = settledNos.join(", ");
     }
@@ -23637,10 +25003,10 @@ async function handleAdvAdjustSave(req, res) {
       await client.query(
         `INSERT INTO bank_trans
            (factory_id, year_label, trans_id, dates, datet, bank_id, dept_amt, draw_amt,
-            ch_no, ch_date, descr, fund_trans_id, p_r_a, status_c)
+            ch_no, ch_date, descr, fund_trans_id, p_r_a, is_hidden_trans, status_c)
          VALUES
            ($1, $2, $3, $4, $5, $6, $7, $8,
-            $9, $10, $11, $12, 4, true)`,
+            $9, $10, $11, $12, 4, 4, true)`,
         [session.factory_id, session.year_label, adjNo, new Date(adjDate), adjDate, bankId, deptAmt, drawAmt,
          chNo, chDate, description || `Advance Adjustment for ${partyName}`, adjNo]
       );
@@ -23658,7 +25024,7 @@ async function handleAdvAdjustSave(req, res) {
           $7, $8, $9, 'Advance Adjustment', $10, $11, 0,
           0, 0, $12, $13, $14, $15, $16, $17, true)`,
       [session.factory_id, session.year_label, adjNo, new Date(adjDate), adjDate, isExpense,
-       type, partyName, expIncId, srcDstCode, amount,
+       type, partyName, resolvedPartyId, srcDstCode, amount,
        bankId || null, bankName, chNo, chDate, description, trackBillStr]
     );
 
@@ -23696,7 +25062,9 @@ async function handleAdvAdjustDelete(req, res) {
 
   const body = await readBody(req);
   const adjNo = Number(body.adjNo || 0);
-  if (!adjNo) return sendJson(res, 400, { error: "Adjustment number is required." });
+  if (!Number.isInteger(adjNo) || adjNo <= 0 || adjNo > MAX_PG_INT4) {
+    return sendJson(res, 400, { error: "Adjustment number is required." });
+  }
 
   const client = await pool.connect();
   try {
@@ -23704,7 +25072,8 @@ async function handleAdvAdjustDelete(req, res) {
 
     const recQ = await client.query(
       `SELECT * FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND fund_trans_id = $3`,
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment' AND fund_trans_id = $3
+       FOR UPDATE`,
       [session.factory_id, session.year_label, adjNo]
     );
 
@@ -23722,7 +25091,8 @@ async function handleAdvAdjustDelete(req, res) {
       isExpense: row.is_expense,
       partyName: row.party_name,
       expIncId: row.exp_inc_id,
-      amountToRestore: amount
+      amountToRestore: amount,
+      type: row.code
     });
 
     await restoreAdvanceBillBalances(client, {
@@ -23730,15 +25100,33 @@ async function handleAdvAdjustDelete(req, res) {
       yearLabel: session.year_label,
       trackBill: row.track_bill,
       isExpense: row.is_expense,
-      type: row.code
+      type: row.code,
+      expIncId: row.exp_inc_id,
+      partyName: row.party_name
     });
 
     await client.query(
-      `DELETE FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND fund_trans_id = $3`,
+      `DELETE FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment' AND fund_trans_id = $3`,
       [session.factory_id, session.year_label, adjNo]
     );
     await client.query(
-      `DELETE FROM bank_trans WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND trans_id = $3`,
+      `DELETE FROM bank_trans
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND trans_id = $3
+         AND (fund_trans_id = $3 OR fund_trans_id IS NULL)
+         AND (
+           COALESCE(is_hidden_trans, 0) = 4
+           OR (
+             COALESCE(is_hidden_trans, 0) = 0
+             AND NOT EXISTS (
+               SELECT 1 FROM fund_trans ft
+               WHERE ft.factory_id = bank_trans.factory_id
+                 AND ft.year_label = bank_trans.year_label
+                 AND ft.p_r_a = 4
+                 AND ft.fund_trans_id = bank_trans.fund_trans_id
+                 AND ft.p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')
+             )
+           )
+         )`,
       [session.factory_id, session.year_label, adjNo]
     );
 
@@ -23747,7 +25135,7 @@ async function handleAdvAdjustDelete(req, res) {
     const lastQ = await pool.query(
       `SELECT fund_trans_id
        FROM fund_trans
-       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4
+       WHERE factory_id = $1 AND year_label = $2 AND p_r_a = 4 AND p_r_a_type = 'Advance Adjustment'
        ORDER BY fund_trans_id DESC LIMIT 1`,
       [session.factory_id, session.year_label]
     );
@@ -23871,9 +25259,25 @@ async function handleCashflowBook(req, res, url) {
 
   const now = new Date();
   const defaultFrom = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0];
-  const fromDate = url.searchParams.get("from") || defaultFrom;
-  const toDate = url.searchParams.get("to") || now.toISOString().split("T")[0];
-  const account = url.searchParams.get("account") || "all";
+  const rawFrom = url.searchParams.get("from");
+  const rawTo = url.searchParams.get("to");
+  const fromDate = rawFrom ? normalizeStrictDateStr(rawFrom) : defaultFrom;
+  const toDate = rawTo ? normalizeStrictDateStr(rawTo) : now.toISOString().split("T")[0];
+  if (!fromDate) return sendJson(res, 400, { error: "Invalid 'from' date." });
+  if (!toDate) return sendJson(res, 400, { error: "Invalid 'to' date." });
+  const rawAccount = String(url.searchParams.get("account") || "all").trim();
+  const accountLower = rawAccount.toLowerCase();
+  let account = "all";
+  let bankAccountId = 0;
+  if (accountLower === "all" || accountLower === "cash") {
+    account = accountLower;
+  } else {
+    bankAccountId = parseNonNegIntParam(rawAccount);
+    if (bankAccountId <= 0) {
+      return sendJson(res, 400, { error: "Invalid 'account' parameter." });
+    }
+    account = String(bankAccountId);
+  }
 
   let openingBalance = 0;
   if (account === "all" || account === "cash") {
@@ -23896,15 +25300,15 @@ async function handleCashflowBook(req, res, url) {
     let bankFilter = "";
     const params = [session.factory_id, session.year_label, fromDate];
     if (account !== "all") {
-      params.push(Number(account));
-      bankFilter = "AND b.bank_id = $4";
+      params.push(bankAccountId);
+      bankFilter = "AND b.bank_id = $3";
     }
 
     const bankOpQ = await pool.query(
       `SELECT COALESCE(SUM(b.bank_op_bal), 0) as op_bal
        FROM bank b
        WHERE b.factory_id = $1 AND b.year_label = $2 ${bankFilter}`,
-      account === "all" ? [session.factory_id, session.year_label] : [session.factory_id, session.year_label, Number(account)]
+      account === "all" ? [session.factory_id, session.year_label] : [session.factory_id, session.year_label, bankAccountId]
     );
     let bOp = Number(bankOpQ.rows[0]?.op_bal || 0);
 
@@ -23944,7 +25348,7 @@ async function handleCashflowBook(req, res, url) {
       WHERE factory_id = $1 AND year_label = $2 AND status_c = true AND bank_id = $3
         AND datet >= $4 AND datet <= $5
       ORDER BY datet ASC, trans_id ASC`;
-    queryParams = [session.factory_id, session.year_label, Number(account), fromDate, toDate];
+    queryParams = [session.factory_id, session.year_label, bankAccountId, fromDate, toDate];
   } else {
     queryText = `
       SELECT fund_trans_id AS id, p_r_a AS voucher_no, datet AS date, is_expense,
@@ -24027,17 +25431,19 @@ async function handleCashflowForecast(req, res, url) {
   const startingLiquid = Number(balances.cashBalance || 0) + totalBankBal;
 
   const recQ = await pool.query(
-    `SELECT dcinvid AS id, dcno AS inv_no, to_char(dcdate, 'YYYY-MM-DD') AS inv_date, custid AS party_id, balance AS pending
+    `SELECT dcinvid AS id, COALESCE(NULLIF(TRIM(invno), ''), dcno) AS inv_no, to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS inv_date, custid AS party_id, balance AS pending
      FROM dcinv
-     WHERE factory_id = $1 AND year_label = $2 AND balance > 0 AND dcno IS NOT NULL AND dcno <> ''
+     WHERE factory_id = $1 AND year_label = $2 AND balance > 0
+       AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
      ORDER BY dcinvid ASC`,
     [session.factory_id, session.year_label]
   );
 
   const payPurchQ = await pool.query(
-    `SELECT purchid AS id, invno AS inv_no, to_char(invdate, 'YYYY-MM-DD') AS inv_date, vendor_code AS party_id, balance AS pending
+    `SELECT purchid AS id, invno AS inv_no, to_char(invdate, 'YYYY-MM-DD') AS inv_date, vendorcode AS party_id, balance AS pending
      FROM purchase
-     WHERE factory_id = $1 AND year_label = $2 AND balance > 0 AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
+     WHERE factory_id = $1 AND year_label = $2 AND balance > 0
+       AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
      ORDER BY purchid ASC`,
     [session.factory_id, session.year_label]
   );
@@ -24045,7 +25451,8 @@ async function handleCashflowForecast(req, res, url) {
   const paySubQ = await pool.query(
     `SELECT dcid AS id, invno AS inv_no, to_char(invdate, 'YYYY-MM-DD') AS inv_date, suppid AS party_id, balance AS pending
      FROM dcsubconincoming
-     WHERE factory_id = $1 AND year_label = $2 AND balance > 0 AND invno IS NOT NULL AND invno <> '' AND invno <> 'Nil'
+     WHERE factory_id = $1 AND year_label = $2 AND balance > 0
+       AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
      ORDER BY dcid ASC`,
     [session.factory_id, session.year_label]
   );
@@ -24138,28 +25545,84 @@ async function handleCashflowBatchSave(req, res) {
     const savedVouchers = [];
 
     for (const e of entries) {
-      const type = String(e.type || "Payment");
-      const date = String(e.date || new Date().toISOString().split("T")[0]);
-      const amount = Number(e.amount || 0);
-      if (amount <= 0) continue;
+      const type = (e.type === undefined || e.type === null) ? "Payment" : String(e.type).trim();
+      if (type !== "Payment" && type !== "Receipt") {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: `Invalid voucher type "${type}". Only Payment and Receipt are supported.` });
+      }
+      const rawDate = (e.date === undefined || e.date === null || String(e.date).trim() === "")
+        ? new Date().toISOString().split("T")[0]
+        : e.date;
+      const date = normalizeStrictDateStr(rawDate);
+      if (!date || !isValidStrictDateStr(date)) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Invalid date in batch entry." });
+      }
+      const rawAmount = Number(e.amount);
+      if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Each batch entry must have a valid amount greater than zero." });
+      }
+      if (rawAmount < 0.01) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Each batch entry must have an amount of at least 0.01." });
+      }
+      const amount = Math.round(rawAmount * 100) / 100;
 
-      const isBank = e.accountType === "Bank";
-      const bankId = isBank ? Number(e.bankId || 0) : null;
+      const accountType = (e.accountType === undefined || e.accountType === null || String(e.accountType).trim() === "")
+        ? "Cash"
+        : String(e.accountType).trim();
+      if (accountType !== "Bank" && accountType !== "Cash") {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: `Invalid accountType "${accountType}" in batch entry.` });
+      }
+      const isBank = accountType === "Bank";
+      const rawBankId = isBank
+        ? ((e.bankId === undefined || e.bankId === null || String(e.bankId).trim() === "") ? 0 : Number(e.bankId))
+        : null;
+      if (isBank && (!Number.isInteger(rawBankId) || rawBankId <= 0 || rawBankId > MAX_PG_INT4)) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Please select a valid bank account for Bank entries." });
+      }
+      const bankId = rawBankId;
       let bankName = "";
-      if (isBank && bankId) {
-        const bQ = await client.query("SELECT bank_name FROM bank WHERE factory_id = $1 AND year_label = $2 AND bank_id = $3", [session.factory_id, session.year_label, bankId]);
-        bankName = bQ.rows[0]?.bank_name || "";
+      if (isBank) {
+        const bQ = await client.query(
+          "SELECT bank_name FROM bank WHERE factory_id = $1 AND year_label = $2 AND bank_id = $3",
+          [session.factory_id, session.year_label, bankId]
+        );
+        if (bQ.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected bank account #${bankId} was not found.` });
+        }
+        bankName = bQ.rows[0].bank_name || "";
       }
 
-      const partyType = String(e.partyType || "Vendor");
-      const partyId = Number(e.partyId || 0);
+      const partyType = (e.partyType === undefined || e.partyType === null) ? "Vendor" : String(e.partyType).trim();
+      const allowedPartyTypes = type === "Payment"
+        ? new Set(["Vendor", "Sub-Contractor", "Expense"])
+        : new Set(["Customer"]);
+      if (!allowedPartyTypes.has(partyType)) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: `Party type "${partyType}" is not valid for ${type} vouchers.` });
+      }
+      const rawPartyId = (e.partyId === undefined || e.partyId === null || String(e.partyId).trim() === "") ? 0 : Number(e.partyId);
+      if (!Number.isInteger(rawPartyId) || rawPartyId < 0 || rawPartyId > MAX_PG_INT4) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Invalid party ID in batch entry." });
+      }
+      const partyId = rawPartyId;
       const partyName = String(e.partyName || "").trim();
+      if (!partyName) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: "Each batch entry must include a party name." });
+      }
       const chNo = String(e.refNo || "").trim();
       const descr = String(e.description || "").trim();
       const isExpense = type === "Payment";
 
       const nextQ = await client.query(
-        `SELECT COALESCE(MAX(p_r_a), 0) + 1 AS next_pra FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = $3`,
+        `SELECT COALESCE(MAX(p_r_a), 0) + 1 AS next_pra FROM fund_trans WHERE factory_id = $1 AND year_label = $2 AND is_expense = $3 AND p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')`,
         [session.factory_id, session.year_label, isExpense]
       );
       const p_r_a = Number(nextQ.rows[0].next_pra);
@@ -24172,27 +25635,46 @@ async function handleCashflowBatchSave(req, res) {
 
       let trackBills = [];
       let amtBal = amount;
+      let resolvedPartyId = partyId;
 
       if (e.autoAllocate && (partyType === "Vendor" || partyType === "Sub-Contractor" || partyType === "Customer")) {
-        let openBillsQuery = "";
-        if (partyType === "Vendor") {
-          openBillsQuery = `SELECT purchid AS bill_id, invno AS bill_no, to_char(invdate, 'YYYY-MM-DD') AS bill_date, balance AS pending FROM purchase WHERE factory_id = $1 AND year_label = $2 AND vendor_code = $3 AND balance > 0 ORDER BY purchid ASC FOR UPDATE`;
-        } else if (partyType === "Sub-Contractor") {
-          openBillsQuery = `SELECT dcid AS bill_id, invno AS bill_no, to_char(invdate, 'YYYY-MM-DD') AS bill_date, balance AS pending FROM dcsubconincoming WHERE factory_id = $1 AND year_label = $2 AND suppid = $3 AND balance > 0 ORDER BY dcid ASC FOR UPDATE`;
-        } else if (partyType === "Customer") {
-          openBillsQuery = `SELECT dcinvid AS bill_id, dcno AS bill_no, to_char(dcdate, 'YYYY-MM-DD') AS bill_date, balance AS pending FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND custid = $3 AND balance > 0 ORDER BY dcinvid ASC FOR UPDATE`;
+        resolvedPartyId = await resolveScopedBillPartyId(client, {
+          factoryId: session.factory_id,
+          yearLabel: session.year_label,
+          isExpense: partyType !== "Customer",
+          type: partyType,
+          partyId,
+          partyName
+        });
+        if (resolvedPartyId < 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected party ID does not match ${partyName}.` });
+        }
+        if (partyId > 0 && resolvedPartyId <= 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected party "${partyName}" was not found.` });
         }
 
-        if (openBillsQuery && partyId) {
-          const billsQ = await client.query(openBillsQuery, [session.factory_id, session.year_label, partyId]);
+        let openBillsQuery = "";
+        if (partyType === "Vendor") {
+          openBillsQuery = `SELECT purchid AS bill_id, invno AS bill_no, to_char(invdate, 'YYYY-MM-DD') AS bill_date, balance AS pending FROM purchase WHERE factory_id = $1 AND year_label = $2 AND vendorcode = $3 AND balance > 0 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' ORDER BY purchid ASC FOR UPDATE`;
+        } else if (partyType === "Sub-Contractor") {
+          openBillsQuery = `SELECT dcid AS bill_id, invno AS bill_no, to_char(invdate, 'YYYY-MM-DD') AS bill_date, balance AS pending FROM dcsubconincoming WHERE factory_id = $1 AND year_label = $2 AND suppid = $3 AND balance > 0 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' ORDER BY dcid ASC FOR UPDATE`;
+        } else if (partyType === "Customer") {
+          openBillsQuery = `SELECT dcinvid AS bill_id, COALESCE(NULLIF(TRIM(invno), ''), dcno) AS bill_no, to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS bill_date, balance AS pending FROM dcinv WHERE factory_id = $1 AND year_label = $2 AND custid = $3 AND balance > 0 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil' ORDER BY dcinvid ASC FOR UPDATE`;
+        }
+
+        if (openBillsQuery && resolvedPartyId > 0) {
+          const billsQ = await client.query(openBillsQuery, [session.factory_id, session.year_label, resolvedPartyId]);
           let remainingToAllocate = amount;
           for (const b of billsQ.rows) {
-            if (remainingToAllocate <= 0) break;
+            if (remainingToAllocate <= 0.0001) break;
             const pend = Number(b.pending || 0);
             if (pend <= 0) continue;
-            const alloc = Math.min(remainingToAllocate, pend);
-            remainingToAllocate -= alloc;
-            amtBal -= alloc;
+            const alloc = Math.round(Math.min(remainingToAllocate, pend) * 100) / 100;
+            if (alloc <= 0) continue;
+            remainingToAllocate = Math.max(0, Math.round((remainingToAllocate - alloc) * 100) / 100);
+            amtBal = Math.max(0, Math.round((amtBal - alloc) * 100) / 100);
             trackBills.push({
               bill_id: b.bill_id,
               bill_no: b.bill_no,
@@ -24202,26 +25684,167 @@ async function handleCashflowBatchSave(req, res) {
 
             if (partyType === "Vendor") {
               await client.query(
-                `UPDATE purchase SET balance = balance - $1 WHERE factory_id = $2 AND year_label = $3 AND purchid = $4`,
+                `UPDATE purchase SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND purchid = $4`,
                 [alloc, session.factory_id, session.year_label, b.bill_id]
               );
             } else if (partyType === "Sub-Contractor") {
               await client.query(
-                `UPDATE dcsubconincoming SET balance = balance - $1 WHERE factory_id = $2 AND year_label = $3 AND dcid = $4`,
+                `UPDATE dcsubconincoming SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcid = $4`,
                 [alloc, session.factory_id, session.year_label, b.bill_id]
               );
             } else if (partyType === "Customer") {
               await client.query(
-                `UPDATE dcinv SET balance = balance - $1 WHERE factory_id = $2 AND year_label = $3 AND dcinvid = $4`,
+                `UPDATE dcinv SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcinvid = $4`,
                 [alloc, session.factory_id, session.year_label, b.bill_id]
               );
             }
           }
         }
+      } else if (!e.autoAllocate && Array.isArray(e.allocations) && e.allocations.length > 0) {
+        if (partyType !== "Vendor" && partyType !== "Sub-Contractor" && partyType !== "Customer") {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: "Bill allocations are only supported for Vendor, Sub-Contractor, or Customer entries." });
+        }
+
+        resolvedPartyId = await resolveScopedBillPartyId(client, {
+          factoryId: session.factory_id,
+          yearLabel: session.year_label,
+          isExpense: partyType !== "Customer",
+          type: partyType,
+          partyId,
+          partyName
+        });
+        if (resolvedPartyId < 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: `Selected party ID does not match ${partyName}.` });
+        }
+        if (resolvedPartyId <= 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: "Matched bill does not belong to selected party." });
+        }
+
+        const seenAllocBillIds = new Set();
+        const normalizedAllocs = [];
+        let totalAllocated = 0;
+
+        for (const a of e.allocations) {
+          const billId = Number(a && (a.billId ?? a.bill_id));
+          const allocRaw = Number(a && (a.allocAmount ?? a.amount));
+          if (!Number.isInteger(billId) || billId <= 0 || billId > MAX_PG_INT4) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: "Each bill allocation must have a valid positive integer billId." });
+          }
+          if (!Number.isFinite(allocRaw) || allocRaw <= 0) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: "Each bill allocation must have a valid positive amount." });
+          }
+          if (allocRaw < 0.01) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: "Each bill allocation amount must be at least 0.01." });
+          }
+          if (seenAllocBillIds.has(billId)) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: `Duplicate billId ${billId} in allocations.` });
+          }
+          seenAllocBillIds.add(billId);
+          const allocAmt = Math.round(allocRaw * 100) / 100;
+          totalAllocated = Math.round((totalAllocated + allocAmt) * 100) / 100;
+          normalizedAllocs.push({
+            billId,
+            billNo: String((a && (a.billNo ?? a.bill_no)) || "").trim(),
+            billDate: String((a && (a.billDate ?? a.bill_date)) || "").trim(),
+            allocAmt
+          });
+        }
+
+        if (totalAllocated > amount + 0.01) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, {
+            error: `Total bill allocations (${totalAllocated.toFixed(2)}) exceed voucher amount (${amount.toFixed(2)}).`
+          });
+        }
+
+        for (const item of normalizedAllocs) {
+          let billQ;
+          if (partyType === "Vendor") {
+            billQ = await client.query(
+              `SELECT purchid AS bill_id, invno AS bill_no, to_char(invdate, 'YYYY-MM-DD') AS bill_date, balance AS pending, vendorcode AS party_ref
+               FROM purchase
+               WHERE factory_id = $1 AND year_label = $2 AND purchid = $3
+                 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+               FOR UPDATE`,
+              [session.factory_id, session.year_label, item.billId]
+            );
+          } else if (partyType === "Sub-Contractor") {
+            billQ = await client.query(
+              `SELECT dcid AS bill_id, invno AS bill_no, to_char(invdate, 'YYYY-MM-DD') AS bill_date, balance AS pending, suppid AS party_ref
+               FROM dcsubconincoming
+               WHERE factory_id = $1 AND year_label = $2 AND dcid = $3
+                 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+               FOR UPDATE`,
+              [session.factory_id, session.year_label, item.billId]
+            );
+          } else if (partyType === "Customer") {
+            billQ = await client.query(
+              `SELECT dcinvid AS bill_id, COALESCE(NULLIF(TRIM(invno), ''), dcno) AS bill_no, to_char(COALESCE(invdate, dcdate), 'YYYY-MM-DD') AS bill_date, balance AS pending, custid AS party_ref
+               FROM dcinv
+               WHERE factory_id = $1 AND year_label = $2 AND dcinvid = $3
+                 AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+               FOR UPDATE`,
+              [session.factory_id, session.year_label, item.billId]
+            );
+          }
+
+          if (!billQ || billQ.rowCount === 0) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: `Matched bill #${item.billId} was not found.` });
+          }
+
+          const row = billQ.rows[0];
+          if (resolvedPartyId <= 0 || Number(row.party_ref || 0) !== resolvedPartyId) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: "Matched bill does not belong to selected party." });
+          }
+
+          const pending = Number(row.pending || 0);
+          if (!Number.isFinite(pending) || pending <= 0 || item.allocAmt > pending + 0.01) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, {
+              error: `Allocation (${item.allocAmt.toFixed(2)}) exceeds pending balance (${pending.toFixed(2)}) for bill ${row.bill_no || item.billId}.`
+            });
+          }
+
+          const deducted = Math.round(Math.min(item.allocAmt, pending) * 100) / 100;
+          if (partyType === "Vendor") {
+            await client.query(
+              `UPDATE purchase SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND purchid = $4`,
+              [deducted, session.factory_id, session.year_label, row.bill_id]
+            );
+          } else if (partyType === "Sub-Contractor") {
+            await client.query(
+              `UPDATE dcsubconincoming SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcid = $4`,
+              [deducted, session.factory_id, session.year_label, row.bill_id]
+            );
+          } else if (partyType === "Customer") {
+            await client.query(
+              `UPDATE dcinv SET balance = GREATEST(0, balance - $1) WHERE factory_id = $2 AND year_label = $3 AND dcinvid = $4`,
+              [deducted, session.factory_id, session.year_label, row.bill_id]
+            );
+          }
+
+          amtBal = Math.max(0, Math.round((amtBal - deducted) * 100) / 100);
+          trackBills.push({
+            bill_id: row.bill_id,
+            bill_no: item.billNo || row.bill_no,
+            bill_date: item.billDate || row.bill_date,
+            amount: deducted
+          });
+        }
       }
 
       const p_r_a_type = trackBills.length > 0 ? "Bill" : "Advance";
       const trackBillStr = trackBills.length > 0 ? JSON.stringify(trackBills) : null;
+      const advAmountVal = p_r_a_type === "Advance" ? amount : amtBal;
 
       await client.query(
         `INSERT INTO fund_trans
@@ -24235,9 +25858,9 @@ async function handleCashflowBatchSave(req, res) {
         [
           session.factory_id, session.year_label, fundTransId, p_r_a,
           new Date(date), date, isExpense,
-          partyType, partyName, partyId, p_r_a_type, isBank ? "Bank" : "Cash",
+          partyType, partyName, resolvedPartyId > 0 ? resolvedPartyId : partyId, p_r_a_type, isBank ? "Bank" : "Cash",
           amount, amtBal,
-          p_r_a_type === "Advance" ? amount : 0, amtBal,
+          advAmountVal, amtBal,
           bankId, bankName, chNo, descr, trackBillStr
         ]
       );
@@ -26180,26 +27803,34 @@ async function handlePrintRoute(req, res, url) {
   if (type === "subcon-invoice" || type === "inv-subcon") {
     const invNoParam = String(url.searchParams.get("invNo") || url.searchParams.get("no") || (id ? String(id) : "")).trim();
     const suppIdParam = Number(url.searchParams.get("suppId") || 0);
-    let foundInvNo = invNoParam;
-    let foundSuppId = suppIdParam;
-    if (!foundInvNo || !foundSuppId) {
-      const q = await pool.query(
-        `SELECT invno, suppid FROM dcsubconincoming
-         WHERE factory_id = $1 AND year_label = $2 AND (invno = $3 OR dcid = $4) AND invno IS NOT NULL AND invno <> '' LIMIT 1`,
-        [session.factory_id, session.year_label, invNoParam, id]
-      );
-      if (q.rowCount) {
-        foundInvNo = q.rows[0].invno;
-        foundSuppId = q.rows[0].suppid;
-      }
+    if (!invNoParam && !id) return replyHtml("<h3>Invoice Number or ID is required.</h3>", 400);
+    let foundInvNo = "";
+    let foundSuppId = 0;
+    const suppFilter = Number.isInteger(suppIdParam) && suppIdParam > 0 ? suppIdParam : 0;
+    const numericId = id > 0 ? id : (!isNaN(Number(invNoParam)) && Number(invNoParam) > 0 ? Number(invNoParam) : 0);
+    const q = await pool.query(
+      `SELECT invno, suppid FROM dcsubconincoming
+       WHERE factory_id = $1 AND year_label = $2
+         AND (LOWER(TRIM(invno)) = LOWER(TRIM($3)) OR ($4 > 0 AND dcid = $4))
+         AND ($5 = 0 OR suppid = $5)
+         AND invno IS NOT NULL AND TRIM(invno) <> '' AND LOWER(TRIM(invno)) <> 'nil'
+       ORDER BY (CASE WHEN LOWER(TRIM(invno)) = LOWER(TRIM($3)) THEN 0 ELSE 1 END), dcid ASC
+       LIMIT 1`,
+      [session.factory_id, session.year_label, invNoParam, numericId, suppFilter]
+    );
+    if (q.rowCount) {
+      foundInvNo = q.rows[0].invno;
+      foundSuppId = q.rows[0].suppid;
     }
-    if (!foundInvNo) return replyHtml("<h3>Invoice Number or ID is required.</h3>", 400);
+    if (!foundInvNo) return replyHtml(`<h3>Sub Contract Invoice #${escapeHtml(invNoParam || String(id))} not found.</h3>`, 404);
     const bundle = await subconInvoiceBundle(session, foundInvNo, foundSuppId);
     if (!bundle || !bundle.record) return replyHtml(`<h3>Sub Contract Invoice #${escapeHtml(foundInvNo)} not found.</h3>`, 404);
     const inv = bundle.record;
     const lines = bundle.lines || [];
     const dcNumbers = (bundle.dcs || []).filter(d => d.selected).map(d => d.dcno).join(", ");
     const totals = calculateSubconInvoiceTotals(lines, {
+      taxRegime: inv.taxRegime,
+      gstRate: inv.gstRate,
       packForwd: inv.packForwd,
       vat: inv.vat,
       servTax: inv.servTax,
@@ -26212,7 +27843,7 @@ async function handlePrintRoute(req, res, url) {
   }
 
   if (type === "payment-voucher" || type === "payments") {
-    const no = Number(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
+    const no = parseNonNegIntParam(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
     if (!no) return replyHtml("<h3>Payment Voucher Number is required.</h3>", 400);
     const bundle = await paymentsBundle(session, no);
     if (!bundle) return replyHtml(`<h3>Payment Voucher #${no} not found.</h3>`, 404);
@@ -26221,7 +27852,8 @@ async function handlePrintRoute(req, res, url) {
   }
 
   if (type === "cheque-leaf" || type === "cheque") {
-    const no = Number(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
+    const no = parseNonNegIntParam(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
+    if (!no) return replyHtml("<h3>Payment Voucher Number is required.</h3>", 400);
     const bundle = await paymentsBundle(session, no);
     if (!bundle) return replyHtml(`<h3>Payment #${no} not found.</h3>`, 404);
     const company = await getCompany();
@@ -26229,7 +27861,7 @@ async function handlePrintRoute(req, res, url) {
   }
 
   if (type === "receipt-voucher" || type === "receipts") {
-    const no = Number(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
+    const no = parseNonNegIntParam(url.searchParams.get("no") || url.searchParams.get("id") || (id ? id : 0));
     if (!no) return replyHtml("<h3>Receipt Voucher Number is required.</h3>", 400);
     const bundle = await receiptsBundle(session, no);
     if (!bundle) return replyHtml(`<h3>Receipt Voucher #${no} not found.</h3>`, 404);
@@ -26905,7 +28537,7 @@ async function handlePrintRoute(req, res, url) {
     const bundle = await invpurchBundle(session, invNo, vendorCode);
     if (!bundle || !bundle.note) return replyHtml("<h3>Invoice (Inwards) record not found.</h3>", 404);
     const note = bundle.note;
-    const vendor = (bundle.allVendors || []).find((v) => Number(v.vendor_code || v.code) === Number(note.vendorCode)) || {};
+    const vendor = (bundle.meta?.allVendors || bundle.allVendors || []).find((v) => Number(v.vendor_code || v.code) === Number(note.vendorCode)) || {};
     const company = await getCompany();
     return replyHtml(printTemplates.renderInvPurch(company, { note, vendor, lines: bundle.lines || [] }));
   }

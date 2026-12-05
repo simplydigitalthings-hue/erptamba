@@ -319,7 +319,8 @@
 
     const panelId = FORM_TO_PANEL[entry.form];
     const existingPanel = panelId ? document.getElementById(panelId) : null;
-    if (existingPanel && isPanelVisible(existingPanel) && entry.form !== "frmPayments" && entry.form !== "frmReceipts" && entry.form !== "frmBankTrans" && entry.form !== "frmAdvAdjust") {
+    const preserveExisting = existingPanel && (dirtyPanels.has(existingPanel) || existingPanel.dataset.docMode !== "view");
+    if (existingPanel && isPanelVisible(existingPanel) && preserveExisting && entry.form !== "frmPayments" && entry.form !== "frmReceipts" && entry.form !== "frmBankTrans" && entry.form !== "frmAdvAdjust") {
       if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
       if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(existingPanel);
       recordRecentForm(entry.form);
@@ -767,11 +768,14 @@
     renderFavorites();
   }
 
+  let lastTabSnapshot = "";
+
   function renderTabStrip() {
     const strip = document.getElementById("erp-tab-strip");
     if (!strip) return;
     const mainWin = document.getElementById("main-window");
     if (!mainWin || mainWin.hidden) {
+      lastTabSnapshot = "";
       strip.hidden = true;
       strip.innerHTML = "";
       return;
@@ -783,6 +787,13 @@
     const dashVisible = Boolean(
       dash && (dash.classList.contains("is-cockpit-active") || (!dash.hidden && dash.style.display !== "none" && !openPanels.length))
     );
+
+    const tabSnapshot = `${dashVisible ? "dash" : (activePanel?.id || "none")}|${openPanels.map((p) => `${p.id}:${dirtyPanels.has(p) ? "1" : "0"}`).join(",")}`;
+    if (tabSnapshot === lastTabSnapshot && strip.children.length > 0 && !strip.hidden) {
+      syncActiveNavigation();
+      return;
+    }
+    lastTabSnapshot = tabSnapshot;
 
     strip.hidden = false;
     strip.innerHTML = "";
@@ -844,20 +855,27 @@
   // Command Palette (Ctrl+K)
   function buildCommandItems(query) {
     const q = String(query || "").trim().toLowerCase();
-    const screens = flattenMenuItems().filter((x) => !x.disabled).map((x) => ({
-      kind: "Screen",
-      label: x.label,
-      meta: x.path,
-      run: () => openMenuForm(x)
-    }));
+    const screens = flattenMenuItems().filter((x) => !x.disabled).map((x) => {
+      const panelId = FORM_TO_PANEL[x.form];
+      const panelTitle = panelId ? (PANEL_TITLES[panelId] || "") : "";
+      const displayLabel = (x.form === "frmInvoice" && panelTitle) ? panelTitle : x.label;
+      const searchBlob = `${displayLabel} ${x.label} ${panelTitle} ${x.meta || x.path || ""} Screen`.toLowerCase();
+      return {
+        kind: "Screen",
+        label: displayLabel,
+        meta: x.path,
+        searchBlob,
+        run: () => openMenuForm(x)
+      };
+    });
     const quick = [
-      { kind: "Workspace", label: "Live Operations Dashboard", meta: "Home Cockpit", run: () => { if (window.toggleDashboard) window.toggleDashboard(true); renderTabStrip(); } },
-      { kind: "Action", label: "Toggle Light / Dark Theme", meta: "Appearance", run: () => { if (window.toggleTheme) window.toggleTheme(); } },
-      { kind: "Help", label: "User Guide & Knowledge Base", meta: "15 Chapters", run: () => { if (window.openUserGuide) window.openUserGuide(); } }
+      { kind: "Workspace", label: "Live Operations Dashboard", meta: "Home Cockpit", searchBlob: "live operations dashboard home cockpit workspace", run: () => { if (window.toggleDashboard) window.toggleDashboard(true); renderTabStrip(); } },
+      { kind: "Action", label: "Toggle Light / Dark Theme", meta: "Appearance", searchBlob: "toggle light dark theme appearance action", run: () => { if (window.toggleTheme) window.toggleTheme(); } },
+      { kind: "Help", label: "User Guide & Knowledge Base", meta: "15 Chapters", searchBlob: "user guide knowledge base 15 chapters help", run: () => { if (window.openUserGuide) window.openUserGuide(); } }
     ];
     const all = [...screens, ...quick];
     if (!q) return all.slice(0, 14);
-    return all.filter((it) => `${it.label} ${it.meta} ${it.kind}`.toLowerCase().includes(q)).slice(0, 18);
+    return all.filter((it) => it.searchBlob.includes(q)).slice(0, 18);
   }
 
   function renderPaletteList() {
@@ -922,6 +940,161 @@
       paletteTrapCleanup();
       paletteTrapCleanup = null;
     }
+  }
+
+  const SAVE_PATH_TO_PANEL = {
+    "/api/enquiry/save": "enq",
+    "/api/po/save": "po",
+    "/api/grn/save": "grn",
+    "/api/scnpurch/save": "scnpurch",
+    "/api/invpurch/save": "invpurch",
+    "/api/quote/save": "quote",
+    "/api/mfgpo/save": "mfgpo",
+    "/api/dc/save": "dc",
+    "/api/invoice-mfg/save": "invoice-mfg",
+    "/api/labour-po/save": "labour-po",
+    "/api/labour-dc-in/save": "labour-dc-in",
+    "/api/labour-dc-out/save": "labour-dc-out",
+    "/api/labour-invoice/save": "labour-invoice",
+    "/api/subcon-po/save": "subcon-po",
+    "/api/subcon-dc-out/save": "subcon-dc-out",
+    "/api/subcon-dc-in/save": "subcon-dc-in",
+    "/api/subcon-scn/save": "subcon-scn",
+    "/api/subcon-invoice/save": "subcon-invoice",
+    "/api/cashflow/batch-save": "cashflow-hub",
+    "/api/payments/save": "payments",
+    "/api/receipts/save": "receipts",
+    "/api/bank-trans/save": "bank-trans",
+    "/api/iwo/save": "iwo",
+    "/api/iwo-return/save": "iwo-return",
+    "/api/issue/save": "issue",
+    "/api/scngen/save": "scngen",
+    "/api/ist/save": "ist",
+    "/api/esti/save": "esti",
+    "/api/inspection/save": "inspection-random",
+    "/api/inspection-inde/save": "inspection-inde",
+    "/api/inspection-sc/save": "inspection-sc",
+    "/api/inspection-in/save": "inspection-in",
+    "/api/packing/save": "packing-hub",
+    "/api/spectro/save": "spectro-hub",
+    "/api/gauge/save": "gauge-hub",
+    "/api/recipe/save": "recipe-hub",
+    "/api/scn/save": "scn",
+    "/api/plan/save": "plan",
+    "/api/capa/save": "capa",
+    "/api/schd/save": "schd",
+    "/api/attendance/save": "attendance",
+    "/api/staff-loan/save": "staff-loan",
+    "/api/salary/save": "salary",
+    "/api/breakdown/save": "breakdown",
+    "/api/calibrate/save": "calibrate",
+    "/api/calibrate/report/save": "calibrate",
+    "/api/maintenance/schedule/save": "maintain-sch",
+    "/api/maintenance/process/save": "maintain-pro",
+    "/api/company": "company",
+    "/api/users": "users",
+    "/api/user-rights": "rights",
+    "/api/staff": "staff",
+    "/api/shift": "shift",
+    "/api/salary-headings": "headings",
+    "/api/machine": "machine",
+    "/api/customer": "customer",
+    "/api/supplier": "supplier",
+    "/api/vendor": "vendor",
+    "/api/category": "category",
+    "/api/item": "item",
+    "/api/item/category": "item",
+    "/api/item/more-details": "item",
+    "/api/bom": "bom",
+    "/api/store": "stores",
+    "/api/process": "process",
+    "/api/expense": "expense",
+    "/api/income": "income",
+    "/api/bank": "banks",
+    "/api/currency": "currency",
+    "/api/currency-today": "curr-today",
+    "/api/cost-center": "cost",
+    "/api/prodn/save": "prodn"
+  };
+
+  const MASTER_SAVE_PATHS = new Set([
+    "/api/company", "/api/users", "/api/user-rights", "/api/staff", "/api/shift",
+    "/api/salary-headings", "/api/machine", "/api/customer", "/api/supplier", "/api/vendor",
+    "/api/category", "/api/item", "/api/item/category", "/api/item/more-details",
+    "/api/measure", "/api/bom", "/api/store", "/api/process", "/api/expense", "/api/income",
+    "/api/bank", "/api/currency", "/api/currency-today", "/api/cost-center",
+    "/api/prod-setup/stoppages", "/api/prod-setup/grouping", "/api/company-more",
+    "/api/company-eou", "/api/pt-details", "/api/print-info"
+  ]);
+
+  const NON_SAVE_PATH_SUFFIXES = [
+    "/delete", "/calc", "/calculate", "/batch-process", "/validate-gstin",
+    "/generate-json", "/reconcile-2b", "/pdf-preview", "/login", "/logout"
+  ];
+
+  let pendingSavePanel = null;
+
+  function isSaveEndpoint(pathname) {
+    const p = String(pathname || "").toLowerCase();
+    if (!p.startsWith("/api/")) return false;
+    if (NON_SAVE_PATH_SUFFIXES.some((s) => p.endsWith(s))) return false;
+    if (/^\/api\/(?:[a-z0-9-]+\/)*(?:save|batch-save)$/i.test(p)) return true;
+    return MASTER_SAVE_PATHS.has(p);
+  }
+
+  function resolveSavePanel(pathname, clickedPanel) {
+    const p = String(pathname || "").toLowerCase();
+    if (p === "/api/adv-adjust/save") {
+      if (clickedPanel && (clickedPanel.id === "cashflow-hub" || clickedPanel.id === "adv-adjust")) {
+        return clickedPanel;
+      }
+      const hub = document.getElementById("cashflow-hub");
+      if (hub && !hub.hidden) return hub;
+      const adv = document.getElementById("adv-adjust");
+      if (adv && !adv.hidden) return adv;
+    }
+    const mappedId = SAVE_PATH_TO_PANEL[p];
+    if (mappedId) {
+      const mappedEl = document.getElementById(mappedId);
+      if (mappedEl) return mappedEl;
+    }
+    if (clickedPanel && clickedPanel.isConnected && !clickedPanel.hidden) {
+      return clickedPanel;
+    }
+    return typeof window.erpGetActivePanel === "function" ? window.erpGetActivePanel() : null;
+  }
+
+  function installDirtyClearFetchHook() {
+    if (window._erpNavDirtyFetchHooked || typeof window.fetch !== "function") return;
+    window._erpNavDirtyFetchHooked = true;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      const urlStr = typeof input === "string" ? input : (input && input.url) || "";
+      const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+      let pathname = "";
+      try {
+        pathname = new URL(urlStr, window.location.origin).pathname.toLowerCase();
+      } catch {}
+      const isSave = method === "POST" && isSaveEndpoint(pathname);
+      const clickedPanel = isSave ? pendingSavePanel : null;
+      if (isSave) pendingSavePanel = null;
+
+      const resp = await origFetch(input, init);
+      if (isSave && resp && resp.ok) {
+        const targetPanel = resolveSavePanel(pathname, clickedPanel);
+        if (targetPanel) {
+          resp.clone().json().then((json) => {
+            if (!json || (!json.error && json.ok !== false && !json.confirm && !json.needsConfirm)) {
+              if (dirtyPanels.has(targetPanel)) {
+                dirtyPanels.delete(targetPanel);
+                renderTabStrip();
+              }
+            }
+          }).catch(() => {});
+        }
+      }
+      return resp;
+    };
   }
 
   function bindGlobalEvents() {
@@ -1006,18 +1179,30 @@
       });
     }
 
-    // Clear dirty mark on save clicks
+    // Track pending save panel without clearing dirty state until fetch save succeeds
     document.addEventListener("click", (e) => {
-      const saveBtn = e.target.closest("button[id$='-save'], button[id$='-btn-save']");
+      const saveBtn = e.target.closest("button[id$='-save'], button[id$='-btn-save'], #cf-aa-btn-commit");
       if (saveBtn) {
         const panel = saveBtn.closest("section[id]");
-        if (panel) {
-          dirtyPanels.delete(panel);
-          setTimeout(renderTabStrip, 80);
-        }
+        pendingSavePanel = (panel && !panel.matches("#main-window")) ? panel : null;
+      } else if (
+        e.target.closest("#ask-no, #info-ok") ||
+        e.target.id === "ask" ||
+        e.target.closest("button[id$='-new'], button[id$='-btn-new'], button[id$='-close'], button[id$='-btn-close'], button[id$='-btn-x'], button[id$='-delete'], button[id$='-btn-delete'], button[id$='-first'], button[id$='-prev'], button[id$='-next'], button[id$='-last'], button[id$='-find']")
+      ) {
+        pendingSavePanel = null;
       }
       if (e.target.closest("#btn-toggle-dashboard, #dash-btn-close-cockpit")) {
         setTimeout(renderTabStrip, 40);
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        const askEl = document.getElementById("ask");
+        const infoEl = document.getElementById("info");
+        if ((askEl && !askEl.hidden) || (infoEl && !infoEl.hidden)) {
+          pendingSavePanel = null;
+        }
       }
     });
   }
@@ -1028,6 +1213,7 @@
   };
 
   function init() {
+    installDirtyClearFetchHook();
     buildAccordionSidebar();
     bindGlobalEvents();
     renderTabStrip();

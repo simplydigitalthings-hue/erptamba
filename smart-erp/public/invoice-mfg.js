@@ -2,6 +2,7 @@
   let mode = "view"; // "view" | "new"
   let currentNote = null;
   let lines = [];
+  let isSaving = false;
   let meta = {
     customers: [],
     allCustomers: [],
@@ -125,6 +126,10 @@
 
   function setMode(m) {
     mode = m;
+    if (dom.section) {
+      dom.section.dataset.docMode = mode;
+      if (typeof dom.section._erpSyncStatus === "function") dom.section._erpSyncStatus();
+    }
     const isEdit = (mode === "new");
 
     dom.cust.disabled = !isEdit;
@@ -209,7 +214,7 @@
           opt.textContent = `${s.code} - ${s.name}`;
           dom.posState.append(opt);
         }
-        dom.posState.value = "29";
+        dom.posState.value = factoryState || "29";
       }
     } catch (e) {
       console.warn("Failed to load GST states", e);
@@ -233,7 +238,7 @@
     const otherChrg = Number(dom.otherChrg.value || 0);
 
     const taxableBase = Math.round((basic + pfAmt) * 100) / 100;
-    const posState = dom.posState ? (dom.posState.value || "29") : "29";
+    const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
     const isIntraState = (posState === factoryState);
 
     let cgstAmt = 0;
@@ -331,6 +336,59 @@
     })[m]);
   }
 
+  function renderGstSummaryFromNote(note) {
+    if (!note) {
+      if (dom.taxableAmt) dom.taxableAmt.value = "0.00";
+      if (dom.cgstAmt) dom.cgstAmt.value = "0.00";
+      if (dom.sgstAmt) dom.sgstAmt.value = "0.00";
+      if (dom.igstAmt) dom.igstAmt.value = "0.00";
+      if (dom.totGst) dom.totGst.value = "0.00";
+      if (dom.roundOff) dom.roundOff.value = "0.00";
+      const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
+      const isIntra = (posState === factoryState);
+      if (dom.supplyNature) {
+        dom.supplyNature.textContent = isIntra
+          ? `Intra-State Supply (State ${posState}: CGST 9% + SGST 9%)`
+          : `Inter-State Supply (State ${posState}: IGST 18%)`;
+      }
+      if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
+      if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+      return;
+    }
+
+    const posState = String(note.posState || (dom.posState ? dom.posState.value : "") || factoryState || "29");
+    const cgstAmt = Number(note.cgstAmt || 0);
+    const sgstAmt = Number(note.sgstAmt || 0);
+    const igstAmt = Number(note.igstAmt || 0);
+    const taxableAmt = Number(note.taxableAmt || 0);
+    const totalGst = Number(note.totalGst != null ? note.totalGst : (cgstAmt + sgstAmt + igstAmt));
+    const roundOff = Number(note.roundOff || 0);
+
+    const isIntra = (igstAmt > 0 && cgstAmt === 0 && sgstAmt === 0)
+      ? false
+      : ((cgstAmt > 0 || sgstAmt > 0) && igstAmt === 0 ? true : (posState === factoryState));
+
+    if (dom.taxableAmt) dom.taxableAmt.value = fmt2(taxableAmt);
+    if (dom.cgstAmt) dom.cgstAmt.value = fmt2(cgstAmt);
+    if (dom.sgstAmt) dom.sgstAmt.value = fmt2(sgstAmt);
+    if (dom.igstAmt) dom.igstAmt.value = fmt2(igstAmt);
+    if (dom.totGst) dom.totGst.value = fmt2(totalGst);
+    if (dom.roundOff) dom.roundOff.value = fmt2(roundOff);
+
+    if (dom.supplyNature) {
+      if (isIntra) {
+        const cRate = Number(note.cgstRate || 9);
+        const sRate = Number(note.sgstRate || 9);
+        dom.supplyNature.textContent = `Intra-State Supply (State ${posState}: CGST ${cRate}% + SGST ${sRate}%)`;
+      } else {
+        const iRate = Number(note.igstRate || 18);
+        dom.supplyNature.textContent = `Inter-State Supply (State ${posState}: IGST ${iRate}%)`;
+      }
+    }
+    if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
+    if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+  }
+
   function renderNote(note) {
     currentNote = note;
     if (!note) {
@@ -347,10 +405,12 @@
       dom.pfRs.value = "";
       dom.otherChrg.value = "";
       dom.totVal.value = "0.00";
+      if (dom.posState) dom.posState.value = factoryState || "29";
       const rOpt = meta.currencies.find(c => c.name.toUpperCase().includes("RUPEE"));
       if (rOpt) dom.curr.value = rOpt.id;
       lines = [];
       renderLines();
+      renderGstSummaryFromNote(null);
       setMode("view");
       updateCorresButton(0, 0);
       return;
@@ -384,10 +444,11 @@
     dom.totVal.value = fmt2(note.totVal || 0);
     dom.curr.value = note.currId || 1;
 
-    if (dom.posState) dom.posState.value = note.posState || "29";
+    if (dom.posState) dom.posState.value = note.posState || factoryState || "29";
 
     lines = (note.lines || []).map(l => ({ ...l }));
     renderLines();
+    renderGstSummaryFromNote(note);
     setMode("view");
     refreshCorresCount(note.invNo);
   }
@@ -410,78 +471,84 @@
   }
 
   async function fetchBundle(invNo, isNew) {
-    const q = isNew ? "?new=1" : (invNo ? `?invNo=${encodeURIComponent(invNo)}` : "");
-    const data = await apiGet(`/api/invoice-mfg${q}`);
-    if (data.error && isNew) {
-      alert(data.error);
-      return false;
-    }
-
-    meta.customers = data.customers || [];
-    meta.allCustomers = data.allCustomers || [];
-    meta.currencies = data.currencies || [];
-    meta.ids = data.ids || [];
-    meta.nextNo = data.nextNo || "1";
-    if (data.factoryState) factoryState = data.factoryState;
-    await loadGstStates();
-
-    populateDropdowns();
-
-    if (isNew) {
-      currentNote = null;
-      dom.cust.value = "";
-      dom.altCust.value = "";
-      dom.dcs.innerHTML = "";
-      dom.rem.value = "";
-      dom.no.value = meta.nextNo;
-      const now = new Date();
-      dom.date.value = now.toISOString().slice(0, 10);
-      dom.time.value = now.toTimeString().slice(0, 5);
-      dom.payterm.value = "";
-      dom.pfPerc.value = "";
-      dom.pfRs.value = "";
-      dom.otherChrg.value = "";
-      dom.totVal.value = "0.00";
-      const rOpt = meta.currencies.find(c => c.name.toUpperCase().includes("RUPEE"));
-      if (rOpt) dom.curr.value = rOpt.id;
-      lines = [];
-      renderLines();
-      setMode("new");
-      updateCorresButton(0, 0);
-      return true;
-    } else {
-      if (data.note) {
-        renderNote(data.note);
-      } else if (meta.ids.length > 0) {
-        await fetchBundle(meta.ids[meta.ids.length - 1], false);
-      } else {
-        renderNote(null);
+    if (dom.section && isNew) dom.section.dataset.openingNew = "1";
+    try {
+      const q = isNew ? "?new=1" : (invNo ? `?invNo=${encodeURIComponent(invNo)}` : "");
+      const data = await apiGet(`/api/invoice-mfg${q}`);
+      if (data.error && isNew) {
+        alert(data.error);
+        return false;
       }
-      return true;
+
+      meta.customers = data.customers || [];
+      meta.allCustomers = data.allCustomers || [];
+      meta.currencies = data.currencies || [];
+      meta.ids = data.ids || [];
+      meta.nextNo = data.nextNo || "1";
+      if (data.factoryState) factoryState = String(data.factoryState);
+      await loadGstStates();
+
+      populateDropdowns();
+
+      if (isNew) {
+        currentNote = null;
+        dom.cust.value = "";
+        dom.altCust.value = "";
+        dom.dcs.innerHTML = "";
+        dom.rem.value = "";
+        dom.no.value = meta.nextNo;
+        const now = new Date();
+        dom.date.value = now.toISOString().slice(0, 10);
+        dom.time.value = now.toTimeString().slice(0, 5);
+        dom.payterm.value = "";
+        dom.pfPerc.value = "";
+        dom.pfRs.value = "";
+        dom.otherChrg.value = "";
+        dom.totVal.value = "0.00";
+        const rOpt = meta.currencies.find(c => c.name.toUpperCase().includes("RUPEE"));
+        if (rOpt) dom.curr.value = rOpt.id;
+        lines = [];
+        renderLines();
+        if (dom.posState) dom.posState.value = factoryState || "29";
+        renderGstSummaryFromNote(null);
+        setMode("new");
+        updateCorresButton(0, 0);
+        return true;
+      } else {
+        if (data.note) {
+          renderNote(data.note);
+        } else if (meta.ids.length > 0) {
+          await fetchBundle(meta.ids[meta.ids.length - 1], false);
+        } else {
+          renderNote(null);
+        }
+        return true;
+      }
+    } finally {
+      if (dom.section) delete dom.section.dataset.openingNew;
     }
   }
 
-  // Event Handlers
-  dom.cust.addEventListener("change", async () => {
+  async function loadCustomerDcs(custId) {
     if (mode !== "new") return;
-    const custId = Number(dom.cust.value || 0);
     dom.dcs.innerHTML = "";
     lines = [];
     renderLines();
     if (!custId) {
+      if (dom.posState) dom.posState.value = factoryState || "29";
       recalcTotals();
       return;
     }
 
     const cObj = (meta.customers || []).find(c => c.id === custId) || (meta.allCustomers || []).find(c => c.id === custId);
-    if (cObj && cObj.stateCode && dom.posState) {
-      dom.posState.value = cObj.stateCode;
+    if (cObj && dom.posState) {
+      dom.posState.value = cObj.stateCode || factoryState || "29";
     }
     recalcTotals();
 
     try {
       const res = await apiGet(`/api/invoice-mfg/customer-dcs?custId=${custId}`);
-      for (const d of res.dcs) {
+      for (const d of (res.dcs || [])) {
         const opt = document.createElement("option");
         opt.value = d.dcInvId;
         opt.textContent = `${d.dcNo} (${d.dcDate}) - Qty: ${d.totQty}`;
@@ -497,9 +564,9 @@
     } catch (err) {
       console.error("Failed to load customer DCs:", err);
     }
-  });
+  }
 
-  dom.dcs.addEventListener("change", async () => {
+  async function loadDcLines() {
     if (mode !== "new") return;
     const selectedIds = Array.from(dom.dcs.selectedOptions).map(o => o.value).filter(Boolean);
     if (selectedIds.length === 0) {
@@ -517,6 +584,16 @@
     } catch (err) {
       console.error("Failed to load DC lines:", err);
     }
+  }
+
+  // Event Handlers
+  dom.cust.addEventListener("change", async () => {
+    const custId = Number(dom.cust.value || 0);
+    await loadCustomerDcs(custId);
+  });
+
+  dom.dcs.addEventListener("change", async () => {
+    await loadDcLines();
   });
 
   // Recalc on tax changes
@@ -535,6 +612,9 @@
   });
 
   dom.btnSave.addEventListener("click", async () => {
+    if (isSaving) return;
+    isSaving = true;
+    try {
     const custId = Number(dom.cust.value || 0);
     if (!custId) {
       alert("Select a customer Name.....");
@@ -575,6 +655,7 @@
       : confirm("Are You Sure To Save ?");
     if (!okSave) return;
 
+    const activePosState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
     const payload = {
       isNew: (mode === "new"),
       custId,
@@ -601,13 +682,13 @@
       todayVal: 1.0,
       invRem: dom.rem.value.trim(),
       taxRegime: "GST",
-      posState: dom.posState ? (dom.posState.value || "29") : "29",
+      posState: activePosState,
       taxableAmt: Number(dom.taxableAmt ? dom.taxableAmt.value : 0) || 0,
-      cgstRate: ((dom.posState ? dom.posState.value : "29") === factoryState) ? 9 : 0,
+      cgstRate: (activePosState === factoryState) ? 9 : 0,
       cgstAmt: Number(dom.cgstAmt ? dom.cgstAmt.value : 0) || 0,
-      sgstRate: ((dom.posState ? dom.posState.value : "29") === factoryState) ? 9 : 0,
+      sgstRate: (activePosState === factoryState) ? 9 : 0,
       sgstAmt: Number(dom.sgstAmt ? dom.sgstAmt.value : 0) || 0,
-      igstRate: ((dom.posState ? dom.posState.value : "29") !== factoryState) ? 18 : 0,
+      igstRate: (activePosState !== factoryState) ? 18 : 0,
       igstAmt: Number(dom.igstAmt ? dom.igstAmt.value : 0) || 0,
       totalGst: Number(dom.totGst ? dom.totGst.value : 0) || 0,
       roundOff: Number(dom.roundOff ? dom.roundOff.value : 0) || 0,
@@ -630,6 +711,9 @@
     if (!window._erpSuppressSaveAlert) {
       if (typeof window.showToast === "function") window.showToast(res.message || "Invoice Saved", "success");
       else alert(res.message || "Record Stored successfully .");
+    }
+    } finally {
+      isSaving = false;
     }
   });
 
@@ -1337,14 +1421,23 @@
 
   window.getInvoiceMfgContext = function () {
     const selectedOpts = dom.dcs ? Array.from(dom.dcs.selectedOptions || []) : [];
+    const custName = currentNote?.custName || dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "";
+    const invNo = currentNote?.invNo || dom.no?.value || "";
+    const invDate = currentNote?.invDate || dom.date?.value || "";
+    const totVal = Number(currentNote?.totVal ?? dom.totVal?.value ?? 0);
     return {
-      custId: Number(dom.cust?.value || 0),
-      custName: currentNote?.custName || dom.cust?.selectedOptions?.[0]?.textContent?.trim() || "",
-      invNo: currentNote?.invNo || dom.no?.value || "",
-      invDate: dom.date?.value || "",
-      totVal: Number(dom.totVal?.value || 0),
+      custId: Number(currentNote?.custId || dom.cust?.value || 0),
+      custName,
+      invNo,
+      invDate,
+      totVal,
       dcInvIds: selectedOpts.map((o) => Number(o.value)).filter(Boolean),
-      dcNos: selectedOpts.map((o) => o.textContent.trim()).filter(Boolean)
+      dcNos: selectedOpts.map((o) => o.textContent.trim()).filter(Boolean),
+      partyType: "Customer",
+      partyName: custName,
+      amount: totVal,
+      refNo: invNo,
+      narration: invNo ? `Receipt against Sales Invoice ${invNo}${custName ? ` (${custName})` : ""}` : ""
     };
   };
 
@@ -1357,16 +1450,14 @@
     await fetchBundle(null, true);
     if (ctx && ctx.custId && dom.cust) {
       dom.cust.value = String(ctx.custId);
-      dom.cust.dispatchEvent(new Event("change", { bubbles: true }));
-      setTimeout(() => {
-        if (ctx.dcInvId && dom.dcs) {
-          Array.from(dom.dcs.options).forEach((o) => {
-            o.selected = Number(o.value) === Number(ctx.dcInvId);
-          });
-          syncDcChecklist();
-          dom.dcs.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-      }, 350);
+      await loadCustomerDcs(Number(ctx.custId));
+      if (ctx.dcInvId && dom.dcs) {
+        Array.from(dom.dcs.options).forEach((o) => {
+          o.selected = Number(o.value) === Number(ctx.dcInvId);
+        });
+        syncDcChecklist();
+        await loadDcLines();
+      }
     }
   };
 
@@ -1374,19 +1465,23 @@
   dom.btnClose.addEventListener("click", () => window.closeInvoiceMfg());
 
   // Window openers
-  window.openInvoiceMfg = async function () {
-    if (window.closeCompany) window.closeCompany();
-    if (window.closeProdn) window.closeProdn();
-    if (window.closeScn) window.closeScn();
-    if (window.closeAssm) window.closeAssm();
-    if (window.closeMat) window.closeMat();
-    if (window.closeQuote) window.closeQuote();
-    if (window.closeMfgPO) window.closeMfgPO();
-    if (window.closeDC) window.closeDC();
+  window.openInvoiceMfg = async function (isNew = false) {
+    if (!window.ERP_MULTI_TAB) {
+      if (window.closeCompany) window.closeCompany();
+      if (window.closeProdn) window.closeProdn();
+      if (window.closeScn) window.closeScn();
+      if (window.closeAssm) window.closeAssm();
+      if (window.closeMat) window.closeMat();
+      if (window.closeQuote) window.closeQuote();
+      if (window.closeMfgPO) window.closeMfgPO();
+      if (window.closeDC) window.closeDC();
+    }
 
     dom.section.hidden = false;
-    await fetchBundle(null, false);
-    if (!currentNote && meta.ids.length === 0) {
+    dom.section.classList.remove("erp-panel-parked");
+    if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(dom.section);
+    await fetchBundle(null, Boolean(isNew));
+    if (!isNew && !currentNote && meta.ids.length === 0) {
       await fetchBundle(null, true);
     }
   };

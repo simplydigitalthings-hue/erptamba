@@ -496,3 +496,7 @@ Not done (logged):
   calculator that rounded half-paise cases down (Rs 4,550.50 at 18% gave CGST 409.54). Real invoices use `gstSplit`.
 - Not run live: a fresh login (the E2E login is not in config.py). Covered by `tests/audit-fixes.test.cjs`.
 - Backups: `.hallmark/backup/audit-fix/`.
+
+## Login username box (2026-12-06)
+
+- The login username box only allowed A-Z, 0-9 and spaces, and turned every letter into a capital, so email usernames (with @ and .) could not be typed. The server then matched the name exactly, case included. Fixed: the box keeps what is typed, and the server matches the username without case, preferring an exact match. Backups in `.hallmark/backup/login-fix/`.

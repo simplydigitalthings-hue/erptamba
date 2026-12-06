@@ -81,3 +81,9 @@ test("parallel audit writes keep one unbroken chain", async () => {
     await pool.end().catch(() => {});
   }
 });
+
+test("login accepts email usernames as typed and matches them without case", () => {
+  const app = read("public/app.js");
+  assert.doesNotMatch(app, /allowedUserChar|upperLetter/, "no filter strips @ or . from the username box");
+  assert.match(fnBody(server, "async function handleLogin(req, res)"), /LOWER\(username\) = LOWER\(TRIM\(\$3\)\) ORDER BY \(username = \$3\) DESC, id LIMIT 1/);
+});

@@ -139,7 +139,7 @@ test("B10, B11, C4: packing-hub Escape/[hidden], username input uppercasing, the
 
   const appJs = read("public/app.js");
   assert.ok(appJs.includes("window.closePackingHub"));
-  assert.ok(/addEventListener\(["']input["'][\s\S]*?selectionStart/.test(appJs));
+  assert.ok(!/allowedUserChar|upperLetter/.test(appJs), "username box keeps what is typed, so email usernames work");
   assert.ok(appJs.includes("#btn-toggle-theme"));
 
   const navShell = read("public/nav-shell.js");

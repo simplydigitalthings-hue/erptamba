@@ -384,7 +384,7 @@ async function handleLogin(req, res) {
   }
 
   const user = await pool.query(
-    "SELECT id, username, password_stored FROM users WHERE factory_id = $1 AND year_label = $2 AND username = $3",
+    "SELECT id, username, password_stored FROM users WHERE factory_id = $1 AND year_label = $2 AND LOWER(username) = LOWER(TRIM($3)) ORDER BY (username = $3) DESC, id LIMIT 1",
     [fid, selected, username]
   );
   const row = user.rows[0];

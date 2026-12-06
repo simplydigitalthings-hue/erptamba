@@ -233,19 +233,6 @@ const ask = document.querySelector("#ask");
 const askText = document.querySelector("#ask-text");
 const askNo = document.querySelector("#ask-no");
 
-function upperLetter(ch) {
-  const code = ch.charCodeAt(0);
-  if (code >= 97 && code <= 122) return String.fromCharCode(code - 32);
-  return ch;
-}
-
-function allowedUserChar(ch) {
-  const code = ch.charCodeAt(0);
-  if (code >= 65 && code <= 90) return true;
-  if (code >= 48 && code <= 57) return true;
-  return ch === " ";
-}
-
 function syncTopbarSessionUI(session) {
   const wrap = document.querySelector("#topbar-user-menu-wrap");
   const pill = document.querySelector("#topbar-user-pill");
@@ -1701,37 +1688,6 @@ password.addEventListener("keydown", (event) => {
   }
 });
 document.querySelector("#login-button").addEventListener("keydown", closeOnEnd);
-
-username.addEventListener("keypress", (event) => {
-  if (event.key.length !== 1) return;
-  const upper = upperLetter(event.key);
-  if (!allowedUserChar(upper)) {
-    event.preventDefault();
-    return;
-  }
-  if (upper !== event.key) {
-    event.preventDefault();
-    const start = username.selectionStart;
-    const end = username.selectionEnd;
-    username.value = username.value.slice(0, start) + upper + username.value.slice(end);
-    username.selectionStart = username.selectionEnd = start + 1;
-  }
-});
-
-username.addEventListener("input", () => {
-  const start = username.selectionStart;
-  const end = username.selectionEnd;
-  const coerced = Array.from(username.value)
-    .map((ch) => upperLetter(ch))
-    .filter((ch) => allowedUserChar(ch))
-    .join("");
-  if (coerced !== username.value) {
-    username.value = coerced;
-    if (typeof start === "number" && typeof end === "number") {
-      username.setSelectionRange(Math.min(start, coerced.length), Math.min(end, coerced.length));
-    }
-  }
-});
 
 async function loadLogin() {
   const [years, users] = await Promise.all([

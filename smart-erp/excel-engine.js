@@ -447,7 +447,7 @@ async function exportPayrollExcel(pool, { factoryId, year = 2026, month = 11, fo
 async function exportOrderBookExcel(pool, { factoryId, yearLabel, format = "xlsx" }) {
   const mfgDcQ = await pool.query(
     `SELECT 'Mfg' AS type, d.dcno, d.dcdate, c.cust_name,
-            COALESCE(sub.code, 'B1') AS item_code, COALESCE(sub.name, 'Brass Part') AS item_name,
+            COALESCE(sub.code, '') AS item_code, COALESCE(sub.name, '') AS item_name,
             COALESCE(sub.qty, d.totqty) AS qty, COALESCE(sub.rate, 0) AS rate,
             COALESCE(sub.amount, d.totval) AS val,
             d.invno, d.invdate

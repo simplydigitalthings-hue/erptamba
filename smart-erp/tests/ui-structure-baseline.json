@@ -16493,15 +16493,6 @@
     },
     {
       "tag": "button",
-      "id": "gst-btn-sample-2b",
-      "name": null,
-      "type": "button",
-      "tabindex": null,
-      "scope": "gst-reports",
-      "form": null
-    },
-    {
-      "tag": "button",
       "id": null,
       "name": null,
       "type": "button",

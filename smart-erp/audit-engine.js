@@ -3,9 +3,28 @@
  * Tamper-Evident SHA-256 HMAC Hash Chaining for ISO 9001 / SOC 2 / IATF 16949 Compliance
  */
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const XLSX = require("xlsx");
 
-const AUDIT_SECRET = process.env.AUDIT_SECRET || "SMART_ERP_IMMUTABLE_AUDIT_SECRET_2026_COMPLIANCE";
+// The signing key never lives in the source: AUDIT_SECRET, else a random key created once in
+// AUDIT_SECRET_FILE (default .audit-secret beside this file, outside public/). Back this file up with the database.
+function loadAuditSecret() {
+  if (process.env.AUDIT_SECRET) return process.env.AUDIT_SECRET;
+  const file = process.env.AUDIT_SECRET_FILE || path.join(__dirname, ".audit-secret");
+  try {
+    const saved = fs.readFileSync(file, "utf8").trim();
+    if (saved) return saved;
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  const fresh = crypto.randomBytes(32).toString("hex");
+  fs.writeFileSync(file, fresh + "\n", { mode: 0o600, flag: "wx" });
+  return fresh;
+}
+const AUDIT_SECRET = loadAuditSecret();
+// Only used once, to re-sign rows written before the key moved out of the source (see migrateLegacyAuditKey)
+const LEGACY_AUDIT_SECRET = "SMART_ERP_IMMUTABLE_AUDIT_SECRET_2026_COMPLIANCE";
 const GENESIS_HASH = "GENESIS_SMART_ERP_ROOT_BLOCK_00000000000000000000000000000000";
 
 function canonicalJsonStringify(input) {
@@ -20,8 +39,8 @@ function canonicalJsonStringify(input) {
   return walk(norm);
 }
 
-function computeAuditSignature(prevHash, row) {
-  const hmac = crypto.createHmac("sha256", AUDIT_SECRET);
+function computeAuditSignature(prevHash, row, secret = AUDIT_SECRET) {
+  const hmac = crypto.createHmac("sha256", secret);
   const ts = row.timestamp instanceof Date ? row.timestamp.toISOString() : new Date(row.timestamp).toISOString();
   const detailsObj = (typeof row.details === "string") ? JSON.parse(row.details) : (row.details || {});
   const payload = [
@@ -54,9 +73,14 @@ async function recordAuditLog(pool, {
   ipAddress = "127.0.0.1",
   severity = "INFO"
 }) {
+  // A pg Pool gets its own transaction; a client already inside a transaction is used as is
+  const ownTx = typeof pool.connect === "function" && typeof pool.release !== "function";
+  const db = ownTx ? await pool.connect() : pool;
   try {
+    if (ownTx) await db.query("BEGIN");
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('audit_trail'), hashtext($1 || '|' || $2))", [String(factoryId), String(yearLabel)]);
     // 1. Fetch latest audit record signature to establish block chain
-    const lastRow = await pool.query(
+    const lastRow = await db.query(
       `SELECT signature FROM audit_trail 
        WHERE factory_id = $1 AND year_label = $2 
        ORDER BY id DESC LIMIT 1`,
@@ -81,7 +105,7 @@ async function recordAuditLog(pool, {
       details
     });
 
-    const res = await pool.query(
+    const res = await db.query(
       `INSERT INTO audit_trail 
         (factory_id, year_label, timestamp, user_code, username, action, module, record_id, details, ip_address, severity, prev_hash, signature)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -103,11 +127,63 @@ async function recordAuditLog(pool, {
       ]
     );
 
+    if (ownTx) await db.query("COMMIT");
     return res.rows[0];
   } catch (err) {
+    if (ownTx) await db.query("ROLLBACK").catch(() => {});
     console.error("Failed to write immutable audit log:", err);
     return null;
+  } finally {
+    if (ownTx) db.release();
   }
+}
+
+/**
+ * One-time move off the old in-source key: every row whose signature is valid under the old key is
+ * re-signed with the current key, in order, and re-chained. A row that fails the old key is left exactly
+ * as stored, so verify still points at it. Runs at server start; rows already on the new key are skipped.
+ */
+async function migrateLegacyAuditKey(pool) {
+  if (AUDIT_SECRET === LEGACY_AUDIT_SECRET) return 0;
+  const client = await pool.connect();
+  let moved = 0;
+  try {
+    await client.query("BEGIN");
+    await client.query("LOCK TABLE audit_trail IN EXCLUSIVE MODE");
+    const rows = await client.query(
+      `SELECT id, factory_id, year_label, timestamp, user_code, username, action, module, record_id, details, prev_hash, signature
+       FROM audit_trail ORDER BY factory_id, year_label, id`
+    );
+    let chain = null;
+    let newPrev = GENESIS_HASH;
+    let changed = false;
+    for (const row of rows.rows) {
+      const key = row.factory_id + "|" + row.year_label;
+      if (key !== chain) { chain = key; newPrev = GENESIS_HASH; changed = false; }
+      if (computeAuditSignature(row.prev_hash, row, LEGACY_AUDIT_SECRET) === row.signature) {
+        const sig = computeAuditSignature(newPrev, row);
+        await client.query("UPDATE audit_trail SET prev_hash = $1, signature = $2 WHERE id = $3", [newPrev, sig, row.id]);
+        newPrev = sig;
+        changed = true;
+        moved += 1;
+      } else if (changed && row.prev_hash !== newPrev && computeAuditSignature(row.prev_hash, row) === row.signature) {
+        // Already on the new key but chained to a row we just re-signed: re-chain it
+        const sig = computeAuditSignature(newPrev, row);
+        await client.query("UPDATE audit_trail SET prev_hash = $1, signature = $2 WHERE id = $3", [newPrev, sig, row.id]);
+        newPrev = sig;
+      } else {
+        newPrev = row.signature;
+      }
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  if (moved) console.log(`Audit trail: re-signed ${moved} rows from the old in-source key.`);
+  return moved;
 }
 
 /**
@@ -350,5 +426,6 @@ module.exports = {
   verifyAuditIntegrity,
   exportAuditExcel,
   computeAuditSignature,
+  migrateLegacyAuditKey,
   GENESIS_HASH
 };

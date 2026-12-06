@@ -775,6 +775,67 @@ section.grn-window h1,
   user-select: none !important;
 }
 
+/* Item Master > Add Units panel: themed box and labels (styles.css only gives it a light-theme box) */
+.measure {
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: var(--radius-md) !important;
+  padding: 10px 12px !important;
+  color: var(--text-main) !important;
+}
+.measure label {
+  display: grid !important;
+  grid-template-columns: 150px 1fr !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 6px 0 !important;
+  color: var(--text-secondary) !important;
+}
+.measure select {
+  background: var(--bg-input) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-main) !important;
+  margin-top: 6px !important;
+}
+.measure .actions {
+  margin: 12px -12px -10px !important;
+  max-width: none !important;
+}
+
+/* Item Master: "How do the two units work?" hint, hidden until hovered or focused */
+.item-units-hint {
+  position: relative !important;
+  display: inline-block !important;
+  margin-top: 8px !important;
+  font-size: 12px !important;
+  color: var(--text-secondary) !important;
+  text-decoration: underline dotted !important;
+  cursor: help !important;
+}
+.item-units-hint-box {
+  display: none !important;
+  position: absolute !important;
+  left: 0 !important;
+  bottom: calc(100% + 6px) !important;
+  z-index: 50 !important;
+  width: 340px !important;
+  padding: 10px 12px !important;
+  background: var(--bg-surface-elevated) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-overlay) !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+  text-decoration: none !important;
+  cursor: default !important;
+}
+.item-units-hint:hover .item-units-hint-box,
+.item-units-hint:focus .item-units-hint-box,
+.item-units-hint:focus-within .item-units-hint-box {
+  display: block !important;
+}
+
 /* Module Titlebars */
 .invmfg-titlebar,
 .mfgpo-titlebar,

@@ -1,0 +1,78 @@
+/* Hallmark · shape: app screen (component: the sign-in page) · genre: modern-minimal · theme: brand · redesign: colour only
+ * paper: oklch(19% 0.006 160) · accent: oklch(66% 0.12 62) · display: Newsreader (heading, kept) · body: DM Sans
+ * nav: none · signature: kept (the photo panel on the left) · states: ok, error message, focus, hover
+ * axes: dark-foundry/sans/copper · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, colours only; the layout and photo panel were approved and stay */
+
+/* Sign-in page in dark Foundry so it matches the app. Only colours change; premium-login.css keeps the layout.
+ * premium-login.css is unlayered with !important; layered !important beats it, so every rule here is !important.
+ * To revert, remove this file's <link> in index.html. */
+@layer legacy {
+
+:root {
+  --lg-canvas: #121614;
+  --lg-paper: #161b19;
+  --lg-field: #0f1312;
+  --lg-ink: #e4e8e6;
+  --lg-ink-2: #b8c2be;
+  --lg-muted: #8e9b96;
+  --lg-rule: #29302d;
+  --lg-control: #6a7772;
+  --lg-copper: #c8843a;
+  --lg-copper-hover: #b07130;
+  --lg-copper-ink: #e8a964;
+  --lg-on-copper: #121614;
+  --lg-error: #e8907a;
+}
+
+body .premium-login-shell {
+  --login-ink: var(--lg-ink) !important;
+  --login-muted: var(--lg-muted) !important;
+  --login-teal: var(--lg-copper) !important;
+  --login-paper: var(--lg-paper) !important;
+  color-scheme: dark;
+  background: var(--lg-canvas) !important;
+  color: var(--lg-ink) !important;
+}
+.premium-login-shell .premium-login-layout { background: var(--lg-paper) !important; border: 1px solid var(--lg-rule) !important; box-shadow: none !important; }
+body .premium-login-shell #login-window.premium-credentials { background: var(--lg-paper) !important; color: var(--lg-ink) !important; }
+
+/* Text on the form side */
+.premium-login-shell :is(.secure-label, .form-eyebrow, .year-label, .form-heading p) { color: var(--lg-muted) !important; }
+.premium-login-shell .secure-dot { background: var(--lg-copper) !important; }
+body .premium-login-shell #license { color: var(--lg-ink-2) !important; background: transparent !important; }
+.premium-login-shell #license::after { color: var(--lg-muted) !important; }
+body .premium-login-shell .form-heading h2 { color: var(--lg-ink) !important; text-wrap: balance; }
+body .premium-login-shell #login-form .field span { color: var(--lg-ink-2) !important; }
+
+/* Fields */
+body .premium-login-shell #login-window :is(#year, .field input) {
+  color: var(--lg-ink) !important;
+  background: var(--lg-field) !important;
+  border: 1px solid var(--lg-control) !important;
+  box-shadow: none !important;
+}
+body .premium-login-shell #login-window :is(#year, .field input)::placeholder { color: var(--lg-muted) !important; }
+body .premium-login-shell #login-window #year option { background: var(--lg-paper) !important; color: var(--lg-ink) !important; }
+.premium-login-shell .select-chevron { color: var(--lg-muted) !important; }
+body .premium-login-shell #login-window :is(input, select):focus { outline: 2px solid var(--lg-copper) !important; outline-offset: 1px !important; box-shadow: none !important; }
+
+/* Sign-in button: the one filled copper action */
+body .premium-login-shell #login-button { background: var(--lg-copper) !important; border-color: var(--lg-copper) !important; color: var(--lg-on-copper) !important; }
+.premium-login-shell #login-button::after { color: var(--lg-on-copper) !important; }
+body .premium-login-shell #login-button:hover { background: var(--lg-copper-hover) !important; border-color: var(--lg-copper-hover) !important; }
+body .premium-login-shell #login-button:active { background: var(--lg-copper-hover) !important; }
+body .premium-login-shell #login-message { color: var(--lg-error) !important; }
+
+/* Footer */
+body .premium-login-shell .login-footer { color: var(--lg-muted) !important; }
+body .premium-login-shell .login-footer a { color: var(--lg-copper-ink) !important; }
+.premium-login-shell .footer-mark { color: var(--lg-muted) !important; border-color: var(--lg-rule) !important; }
+
+body .premium-login-shell :is(button, a, input, select):focus-visible { outline: 2px solid var(--lg-copper) !important; outline-offset: 2px !important; }
+
+@media (max-width: 760px) {
+  body .premium-login-shell { background: var(--lg-paper) !important; }
+}
+
+}

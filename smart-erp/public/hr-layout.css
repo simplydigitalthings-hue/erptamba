@@ -1,0 +1,543 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full
+ * paper: oklch(21% 0.008 160) · accent: oklch(66% 0.12 62) · display: DM Sans · body: DM Sans
+ * nav: kept (ERP window title bar) · signature: the month of roll call as a grid of coloured status letters · states: empty, ok
+ * axes: dark-foundry/sans/copper · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, three ERP windows share one shell with Cash flow; kept the shell and let the roll-call colours and the net pay figure carry each screen */
+/* Hallmark · dismissed F7 · the shared recipe is the ERP input and pane style these windows must keep matching the rest of the app */
+
+/* HR windows: Attendance (#attendance), Salary (#salary), Staff Loan (#staff-loan).
+ * Same ids, fields and order; only the layout and type change. To revert, remove this file's <link> in index.html.
+ * @layer legacy + !important outranks modern-theme.css, window-foundry.css, foundry-generic.css and inline styles. */
+@layer legacy {
+
+:root {
+  /* Roll-call status colours, toned for the dark window; every cell keeps its letter */
+  --hr-p-bg: oklch(31% 0.05 160);
+  --hr-p-ink: oklch(86% 0.12 160);
+  --hr-l-bg: oklch(33% 0.055 75);
+  --hr-l-ink: oklch(87% 0.12 80);
+  --hr-m-bg: oklch(28% 0.035 75);
+  --hr-m-ink: oklch(81% 0.09 80);
+  --hr-a-bg: oklch(31% 0.065 25);
+  --hr-a-ink: oklch(82% 0.12 25);
+  --hr-n-bg: oklch(27% 0.04 25);
+  --hr-n-ink: oklch(77% 0.09 25);
+  --hr-h-bg: oklch(27% 0.01 160);
+  --hr-h-ink: oklch(73% 0.01 160);
+  --hr-holiday-col: oklch(19% 0.01 160);
+}
+
+:is(#attendance, #salary, #staff-loan) {
+  --hr-ink: var(--text-main);
+  --hr-ink-2: var(--text-secondary);
+  --hr-muted: var(--text-muted);
+  --hr-rule: var(--border-color);
+  --hr-rule-soft: var(--border-light);
+  --hr-surface: var(--bg-surface);
+  --hr-well: var(--bg-toolbar);
+  --hr-field: var(--bg-input);
+  --hr-hover: var(--bg-hover);
+  --hr-accent: var(--primary);
+  --hr-accent-hover: var(--primary-hover);
+  --hr-accent-ink: var(--foundry-teal-ink);
+  --hr-in: var(--success-text);
+  --hr-out: var(--danger-text);
+  --hr-focus: var(--border-focus);
+  --hr-control: var(--control-border);
+  --hr-sans: var(--font-sans);
+  --hr-mono: var(--font-mono);
+  --hr-radius: 8px;
+  --hr-radius-sm: 6px;
+  --hr-dur: 120ms;
+  --hr-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Hidden means hidden: the empty states were shown beside a filled staff list */
+:is(#attendance, #salary, #staff-loan) [hidden] { display: none !important; }
+
+/* Shell */
+:is(#attendance, #salary, #staff-loan) .invmfg-title-text { font-family: var(--hr-sans) !important; font-size: 16px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--hr-ink) !important; }
+:is(#attendance, #salary, #staff-loan) :is(.att-scroll-body, .sal-scroll-body, .loan-scroll-body) {
+  padding: 16px !important;
+  background: var(--hr-surface) !important;
+  font-family: var(--hr-sans) !important;
+  color: var(--hr-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons: outlined, one filled primary per window */
+:is(#attendance, #salary, #staff-loan) .btn {
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--hr-rule) !important;
+  border-radius: var(--hr-radius-sm) !important;
+  background: transparent !important;
+  color: var(--hr-ink) !important;
+  font-family: var(--hr-sans) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  box-shadow: none !important;
+  transition: background-color var(--hr-dur) var(--hr-ease), border-color var(--hr-dur) var(--hr-ease), color var(--hr-dur) var(--hr-ease) !important;
+}
+:is(#attendance, #salary, #staff-loan) .btn:hover { background: var(--hr-hover) !important; border-color: var(--border-strong) !important; }
+:is(#attendance, #salary, #staff-loan) .btn:active { background: var(--hr-well) !important; }
+:is(#attendance, #salary, #staff-loan) .btn:disabled { opacity: 0.55 !important; cursor: not-allowed !important; }
+:is(#attendance, #salary, #staff-loan) .btn-primary {
+  background: var(--hr-accent) !important;
+  border-color: var(--hr-accent) !important;
+  color: var(--hr-accent-ink) !important;
+  font-weight: 600 !important;
+}
+:is(#attendance, #salary, #staff-loan) .btn-primary:hover { background: var(--hr-accent-hover) !important; border-color: var(--hr-accent-hover) !important; }
+:is(#attendance, #salary, #staff-loan) .btn-danger { color: var(--hr-out) !important; background: transparent !important; border-color: var(--hr-rule) !important; }
+/* Secondary actions that were filled: Process All Salaries, + Add Loan Row */
+#salary .sal-btn-batch,
+#staff-loan #loan-btn-add-row {
+  width: auto !important;
+  background: transparent !important;
+  border-color: var(--hr-accent) !important;
+  color: var(--hr-accent) !important;
+}
+#salary .sal-btn-batch { width: 100% !important; justify-content: center !important; }
+#salary .sal-btn-batch:hover,
+#staff-loan #loan-btn-add-row:hover { background: var(--hr-hover) !important; }
+
+/* Fields */
+:is(#attendance, #salary, #staff-loan) :is(input[type="text"], input[type="number"], input[type="date"], select):not(.att-input-code):not(.att-input-ot) {
+  min-height: 32px !important;
+  border: 1px solid var(--hr-control) !important;
+  border-radius: var(--hr-radius-sm) !important;
+  background: var(--hr-field) !important;
+  color: var(--hr-ink) !important;
+  font-family: var(--hr-sans) !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+:is(#attendance, #salary, #staff-loan) input[type="number"] { font-family: var(--hr-mono) !important; }
+:is(#attendance, #salary, #staff-loan) input[readonly] { background: transparent !important; border-color: var(--hr-rule) !important; }
+
+/* Focus: instant, never animated */
+:is(#attendance, #salary, #staff-loan) :is(button, input, select, textarea, li):focus-visible {
+  outline: 2px solid var(--hr-focus) !important;
+  outline-offset: 1px !important;
+  transition: none !important;
+}
+
+/* Labels, legends and table heads: sentence case, untracked */
+:is(#attendance, #salary, #staff-loan) :is(legend, th, label, .section-title, .sal-staff-header, .sal-card-header, .label-caption, .sal-status-caption, .att-frame-sublabel) {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+
+/* Bottom bars */
+:is(#attendance, #salary, #staff-loan) :is(.att-bottom-bar, .sal-bottom-bar, .loan-bottom-bar) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  flex-wrap: wrap !important;
+  margin: 16px 0 0 !important;
+  padding: 12px 0 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--hr-rule) !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+:is(#attendance, #salary, #staff-loan) :is(.att-bottom-right, .sal-bottom-actions, .loan-bottom-right) { display: flex !important; gap: 8px !important; flex-wrap: wrap !important; }
+
+/* Empty states: quiet, centred in their pane */
+:is(#attendance, #salary, #staff-loan) :is(.att-empty-state, .sal-empty-state, .loan-empty-state):not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 24px 16px !important;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  text-align: center !important;
+}
+:is(#attendance, #salary, #staff-loan) :is(.att-empty-state, .sal-empty-state, .loan-empty-state) :is(h4, p) { margin: 0 !important; color: var(--hr-muted) !important; font-size: 13px !important; }
+#attendance .att-empty-state h4 { color: var(--hr-ink) !important; font-size: 14px !important; font-weight: 600 !important; }
+#attendance .att-empty-icon { color: var(--hr-muted) !important; }
+
+/* ---------- Attendance ---------- */
+#attendance .att-top-frames {
+  display: grid !important;
+  grid-template-columns: 140px 160px 200px minmax(0, 1fr) !important;
+  gap: 12px !important;
+  margin: 0 0 12px !important;
+}
+#attendance .att-frame {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 8px 12px 12px !important;
+  border: 1px solid var(--hr-rule) !important;
+  border-radius: var(--hr-radius) !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+#attendance .att-frame legend {
+  padding: 0 4px !important;
+  margin: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  color: var(--hr-muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+#attendance .att-period-content { display: flex !important; flex-direction: column !important; gap: 4px !important; }
+#attendance .att-frame-sublabel { font-size: 12px !important; color: var(--hr-muted) !important; }
+#attendance .att-year-input { width: 100% !important; font-family: var(--hr-mono) !important; text-align: left !important; }
+#attendance .att-month-pill {
+  padding: 0 !important;
+  margin-top: 4px !important;
+  background: none !important;
+  border: 0 !important;
+  color: var(--hr-ink) !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  text-transform: capitalize !important;
+  letter-spacing: 0 !important;
+}
+#attendance .att-month-list-wrap { max-height: 120px !important; border: 0 !important; background: none !important; }
+#attendance .att-month-list li {
+  padding: 4px 8px !important;
+  border-left: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: none !important;
+  color: var(--hr-ink-2) !important;
+  font-size: 13px !important;
+  cursor: pointer !important;
+}
+#attendance .att-month-list li:hover { color: var(--hr-ink) !important; background: var(--hr-hover) !important; }
+#attendance .att-month-list li.active { color: var(--hr-ink) !important; border-left-color: var(--hr-accent) !important; font-weight: 600 !important; }
+#attendance .att-legend-grid { display: grid !important; grid-template-columns: 1fr !important; gap: 4px !important; }
+#attendance .att-legend-item { display: flex !important; align-items: center !important; gap: 8px !important; font-size: 13px !important; color: var(--hr-ink-2) !important; }
+#attendance .att-badge {
+  display: inline-grid !important;
+  place-items: center !important;
+  width: 20px !important;
+  height: 20px !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  font-family: var(--hr-sans) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+#attendance .att-badge-p, #attendance #att-flexgrid .att-input-code.code-p { background: var(--hr-p-bg) !important; color: var(--hr-p-ink) !important; }
+#attendance .att-badge-l, #attendance #att-flexgrid .att-input-code.code-l { background: var(--hr-l-bg) !important; color: var(--hr-l-ink) !important; }
+#attendance .att-badge-m, #attendance #att-flexgrid .att-input-code.code-m { background: var(--hr-m-bg) !important; color: var(--hr-m-ink) !important; }
+#attendance .att-badge-a, #attendance #att-flexgrid .att-input-code.code-a { background: var(--hr-a-bg) !important; color: var(--hr-a-ink) !important; }
+#attendance .att-badge-n, #attendance #att-flexgrid .att-input-code.code-n { background: var(--hr-n-bg) !important; color: var(--hr-n-ink) !important; }
+#attendance .att-badge-h, #attendance #att-flexgrid .att-input-code.code-h { background: var(--hr-h-bg) !important; color: var(--hr-h-ink) !important; }
+#attendance .att-holiday-box { display: flex !important; gap: 8px !important; border: 0 !important; background: none !important; }
+#attendance .att-day-names { color: var(--hr-muted) !important; font-size: 12px !important; }
+#attendance .att-holiday-scroll-wrap { flex: 1 !important; min-width: 0 !important; max-height: 120px !important; overflow: auto !important; border: 0 !important; background: none !important; }
+#attendance .att-holiday-list { gap: 4px 12px !important; font-family: var(--hr-mono) !important; font-size: 12px !important; color: var(--hr-ink-2) !important; }
+#attendance .att-holiday-hint { margin-top: 8px !important; font-size: 12px !important; color: var(--hr-muted) !important; }
+#attendance .att-scroll-body .att-note-banner {
+  display: block !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+#attendance .att-note-banner .att-note-content span { color: var(--hr-muted) !important; font-weight: 400 !important; }
+#attendance .att-note-content { display: flex !important; flex-wrap: wrap !important; gap: 4px 16px !important; justify-content: flex-start !important; font-size: 13px !important; color: var(--hr-muted) !important; }
+
+#attendance .att-grid-shell {
+  max-height: calc(100vh - 420px) !important;
+  min-height: 160px !important;
+  overflow: auto !important;
+  border: 1px solid var(--hr-rule) !important;
+  border-radius: var(--hr-radius) !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+#attendance .att-table { border-collapse: separate !important; border-spacing: 0 !important; width: max-content !important; min-width: 100% !important; }
+/* One sticky head rule for both tables; they sit in different windows */
+#attendance .att-table th,
+#staff-loan .loan-table th { position: sticky !important; top: 0 !important; z-index: 2 !important; }
+#attendance .att-table th {
+  padding: 8px 4px !important;
+  background: var(--hr-well) !important;
+  color: var(--hr-muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hr-rule) !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+}
+#attendance .att-table th.att-col-name { text-align: left !important; padding-left: 12px !important; }
+#attendance .att-table th.holiday { color: var(--hr-h-ink) !important; background: var(--hr-holiday-col) !important; }
+#attendance .att-table td { padding: 2px !important; border: 0 !important; background: none !important; color: var(--hr-ink) !important; font-size: 13px !important; }
+#attendance .att-row-status td { border-top: 1px solid var(--hr-rule-soft) !important; padding-top: 4px !important; }
+#attendance .att-row-status:first-child td { border-top: 0 !important; }
+#attendance #att-flexgrid .att-td-sl, #attendance #att-flexgrid .att-td-id { color: var(--hr-muted) !important; font-family: var(--hr-mono) !important; text-align: center !important; }
+#attendance #att-flexgrid .att-td-name { padding-left: 12px !important; font-weight: 500 !important; text-align: left !important; white-space: nowrap !important; }
+#attendance .att-td-ot-label { padding-left: 12px !important; color: var(--hr-muted) !important; font-size: 12px !important; text-align: left !important; }
+#attendance .att-td-cell.holiday, #attendance .att-td-ot-cell.holiday { background: var(--hr-holiday-col) !important; }
+#attendance #att-flexgrid .att-input-code,
+#attendance #att-flexgrid .att-input-ot {
+  display: block !important;
+  width: 32px !important;
+  height: 28px !important;
+  min-height: 0 !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  border: 1px solid var(--hr-rule) !important;
+  border-radius: 4px !important;
+  background: var(--hr-field) !important;
+  color: var(--hr-ink) !important;
+  font-family: var(--hr-mono) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  text-align: center !important;
+  box-shadow: none !important;
+}
+#attendance #att-flexgrid .att-input-code[class*="code-"] { border-color: transparent !important; }
+#attendance #att-flexgrid .att-input-ot { height: 24px !important; background: none !important; border-color: var(--hr-rule-soft) !important; color: var(--hr-ink-2) !important; font-size: 12px !important; font-weight: 400 !important; }
+#attendance #att-flexgrid .att-input-ot::placeholder { color: var(--hr-muted) !important; opacity: 0.5 !important; }
+#attendance #att-flexgrid .att-input-code:focus-visible, #attendance #att-flexgrid .att-input-ot:focus-visible { outline-offset: 0 !important; }
+
+/* ---------- Salary ---------- */
+#salary .sal-toolbar {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px 20px !important;
+  margin: 0 0 16px !important;
+  padding: 0 0 12px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hr-rule) !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+#salary .sal-toolbar-group { display: flex !important; align-items: center !important; gap: 8px !important; }
+#salary .sal-toolbar-group label { font-size: 13px !important; font-weight: 400 !important; color: var(--hr-ink-2) !important; }
+#salary .sal-input-year { width: 80px !important; }
+#salary .sal-input-wdays { width: 64px !important; }
+#salary .sal-toolbar-status { display: flex !important; align-items: center !important; gap: 8px !important; margin-left: auto !important; }
+#salary .sal-status-caption { font-size: 13px !important; color: var(--hr-muted) !important; }
+#salary .sal-toolbar .sal-mode-pill {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  color: var(--hr-ink) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+#salary .sal-toolbar .sal-mode-pill.mode-saved { color: var(--hr-in) !important; }
+
+#salary .sal-layout-grid {
+  display: grid !important;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 16px !important;
+  align-items: start !important;
+}
+:is(#salary .sal-staff-pane, #salary .sal-card, #staff-loan .loan-staff-pane, #staff-loan .loan-card-section) {
+  min-width: 0 !important;
+  border: 1px solid var(--hr-rule) !important;
+  border-radius: var(--hr-radius) !important;
+  background: none !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+#salary .sal-staff-pane, #staff-loan .loan-staff-pane { display: flex !important; flex-direction: column !important; }
+:is(#salary .sal-staff-header, #salary .sal-card .sal-card-header, #staff-loan .loan-section-header) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  min-height: 40px !important;
+  padding: 8px 12px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hr-rule) !important;
+  background: none !important;
+  color: var(--hr-ink) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+#staff-loan .section-title { color: var(--hr-ink) !important; font-size: 14px !important; font-weight: 600 !important; }
+#salary .sal-count-badge {
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  color: var(--hr-muted) !important;
+  font-family: var(--hr-sans) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
+:is(#salary .sal-batch-action-wrap, #salary .sal-staff-search-wrap, #staff-loan .loan-staff-filter-bar, #staff-loan .loan-staff-search-wrap) { padding: 8px 12px 0 !important; border: 0 !important; background: none !important; }
+:is(#salary .sal-search-input, #staff-loan .loan-search-input) { width: 100% !important; }
+:is(#salary .sal-staff-list, #staff-loan .loan-staff-list) { flex: 1 !important; min-height: 120px !important; max-height: calc(100vh - 380px) !important; overflow: auto !important; margin-top: 8px !important; padding: 0 !important; border: 0 !important; background: none !important; }
+:is(#salary .sal-staff-item, #staff-loan .loan-staff-item) {
+  padding: 8px 12px !important;
+  border: 0 !important;
+  border-left: 2px solid transparent !important;
+  border-top: 1px solid var(--hr-rule-soft) !important;
+  border-radius: 0 !important;
+  background: none !important;
+  cursor: pointer !important;
+}
+:is(#salary .sal-staff-item, #staff-loan .loan-staff-item):hover { background: var(--hr-hover) !important; }
+:is(#salary .sal-staff-list .sal-staff-item, #staff-loan .loan-staff-list .loan-staff-item).active { border-left-color: var(--hr-accent) !important; background: var(--hr-hover) !important; }
+:is(#salary .sal-staff-list .sal-staff-item-name, #staff-loan .loan-staff-list .loan-staff-item-name) { color: var(--hr-ink) !important; font-size: 13px !important; font-weight: 500 !important; }
+:is(#salary .sal-staff-item-meta, #staff-loan .loan-staff-item-meta) { color: var(--hr-muted) !important; font-size: 12px !important; }
+#salary .sal-staff-footer-meta { padding: 8px 12px !important; border-top: 1px solid var(--hr-rule) !important; background: none !important; font-size: 12px !important; color: var(--hr-muted) !important; }
+#salary .sal-staff-footer-meta #sal-lbl-dept { color: var(--hr-ink) !important; font-weight: 500 !important; }
+
+#salary .sal-card-body { display: flex !important; flex-direction: column !important; gap: 4px !important; padding: 8px 12px 12px !important; background: none !important; }
+#salary .sal-field-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 132px !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 36px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+#salary .sal-field-row > :first-child,
+#salary .sal-field-row label,
+#salary .sal-field-row > span { color: var(--hr-ink-2) !important; font-size: 13px !important; font-weight: 400 !important; }
+#salary .sal-label-with-check, #salary .sal-label-with-radio { display: flex !important; align-items: center !important; flex-wrap: wrap !important; gap: 4px 8px !important; }
+#salary .sal-radio-opts { display: inline-flex !important; gap: 8px !important; }
+#salary .sal-radio-opts label, #salary .sal-sub-check { display: inline-flex !important; align-items: center !important; gap: 4px !important; font-size: 12px !important; color: var(--hr-muted) !important; }
+#salary .sal-num-input { width: 100% !important; text-align: right !important; }
+#salary .sal-dual-input { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 4px !important; }
+#salary .sal-card-body :is(.sal-gross-banner, .sal-totded-row) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 132px !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 8px 0 0 !important;
+  padding: 8px 0 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--hr-rule) !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+#salary :is(.sal-gross-banner, .sal-totded-row) span { color: var(--hr-ink) !important; font-size: 13px !important; font-weight: 600 !important; text-transform: none !important; letter-spacing: 0 !important; }
+#salary :is(#sal-gross, #sal-totded) {
+  width: 100% !important;
+  border: 0 !important;
+  background: none !important;
+  color: var(--hr-ink) !important;
+  font-family: var(--hr-mono) !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  text-align: right !important;
+}
+#salary .sal-card-body .sal-netpay-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  gap: 4px !important;
+  margin: 8px 0 !important;
+  padding: 12px !important;
+  border: 0 !important;
+  border-radius: var(--hr-radius-sm) !important;
+  background: var(--hr-well) !important;
+  box-shadow: none !important;
+}
+#salary .sal-netpay-card .sal-netpay-meta { align-self: stretch !important; color: var(--hr-muted) !important; font-size: 13px !important; font-weight: 500 !important; text-transform: none !important; letter-spacing: 0 !important; }
+#salary #sal-netpay {
+  width: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  color: var(--hr-ink) !important;
+  font-family: var(--hr-mono) !important;
+  font-size: 28px !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+  text-align: right !important;
+}
+#salary .sal-netpay-split { color: var(--hr-muted) !important; font-size: 12px !important; }
+#salary .sal-netpay-split b { color: var(--hr-ink-2) !important; font-family: var(--hr-mono) !important; font-weight: 400 !important; }
+#salary .sal-balance-readonly { color: var(--hr-ink) !important; }
+#salary .sal-bottom-status { font-size: 13px !important; color: var(--hr-muted) !important; }
+
+/* ---------- Staff loan ---------- */
+#staff-loan .loan-layout-grid {
+  display: grid !important;
+  grid-template-columns: 220px minmax(0, 1fr) !important;
+  gap: 16px !important;
+  align-items: start !important;
+}
+#staff-loan .loan-chk-current-wrap { display: inline-flex !important; align-items: center !important; gap: 8px !important; font-size: 13px !important; color: var(--hr-ink-2) !important; }
+#staff-loan .loan-details-pane { display: flex !important; flex-direction: column !important; gap: 16px !important; min-width: 0 !important; }
+#staff-loan .loan-status-bar {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  flex-wrap: wrap !important;
+  padding: 0 0 12px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hr-rule) !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+#staff-loan .loan-status-meta { display: flex !important; align-items: flex-end !important; gap: 32px !important; }
+#staff-loan :is(.loan-employee-name-label, .loan-balance-badge-wrap) { display: flex !important; flex-direction: column !important; gap: 2px !important; }
+#staff-loan .label-caption { color: var(--hr-muted) !important; font-size: 12px !important; font-weight: 400 !important; }
+#staff-loan #loan-lbl-name { color: var(--hr-ink) !important; font-size: 16px !important; font-weight: 600 !important; }
+#staff-loan .loan-status-bar .loan-balance-pill {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  color: var(--hr-ink) !important;
+  font-family: var(--hr-mono) !important;
+  font-size: 20px !important;
+  font-weight: 500 !important;
+}
+#staff-loan .loan-toggle-recovery-label { display: inline-flex !important; align-items: center !important; gap: 8px !important; font-size: 13px !important; color: var(--hr-ink-2) !important; }
+#staff-loan .loan-table-wrap { max-height: calc(100vh - 420px) !important; overflow: auto !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+#staff-loan .loan-table { width: 100% !important; border-collapse: collapse !important; font-size: 13px !important; }
+#staff-loan .loan-table th {
+  padding: 8px !important;
+  background: var(--hr-well) !important;
+  color: var(--hr-muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hr-rule) !important;
+  white-space: nowrap !important;
+}
+#staff-loan .loan-table td { padding: 4px 8px !important; border: 0 !important; border-bottom: 1px solid var(--hr-rule-soft) !important; background: none !important; color: var(--hr-ink) !important; }
+#staff-loan .loan-table tr:nth-child(even) td { background: none !important; }
+#staff-loan :is(.loan-input-desc, .loan-input-amt, .loan-input-months, .loan-input-date) { width: 100% !important; }
+#staff-loan :is(.loan-input-amt) { text-align: right !important; }
+#staff-loan .loan-cell-bal { font-family: var(--hr-mono) !important; text-align: right !important; }
+#staff-loan .loan-btn-del-row { color: var(--hr-out) !important; }
+#staff-loan .loan-corres-link { font-size: 13px !important; color: var(--hr-muted) !important; }
+
+@media (max-width: 1100px) {
+  #attendance .att-top-frames { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  #salary .sal-layout-grid { grid-template-columns: 200px minmax(0, 1fr) !important; }
+  #salary .sal-card-deductions { grid-column: 2 !important; }
+  #staff-loan .loan-layout-grid { grid-template-columns: 200px minmax(0, 1fr) !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#attendance, #salary, #staff-loan) *,
+  :is(#attendance, #salary, #staff-loan) *::before,
+  :is(#attendance, #salary, #staff-loan) *::after { transition: none !important; animation: none !important; }
+}
+
+}

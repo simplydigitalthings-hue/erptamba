@@ -57,7 +57,8 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().slice(0, 10);
+    const d = new Date(); // local date: toISOString gives yesterday before 05:30 IST
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
   async function apiGet(path) {
@@ -165,6 +166,7 @@
           line.code = val;
           const matched = meta.items.find((it) => it.code.toUpperCase() === val);
           if (matched) {
+            if (matched.id !== line.itemId) { line.rate = ""; line.moq = ""; } // a different item must not keep the old item's rate
             line.itemId = matched.id;
             line.name = matched.name;
             line.uom = matched.uom || "";
@@ -193,6 +195,7 @@
           } else {
             line.itemId = 0;
             line.name = "";
+            tdName.textContent = "";
           }
         });
 
@@ -395,6 +398,7 @@
   }
 
   function renderNote(note) {
+    clearAllFlags();
     currentNote = note;
     if (!note) {
       dom.cust.value = "";
@@ -523,6 +527,7 @@
       }
 
       if (isNew) {
+        clearAllFlags();
         currentNote = null;
         dom.prefix.value = meta.prefix;
         dom.cust.value = "";
@@ -618,67 +623,91 @@
     await fetchBundle(0, true);
   });
 
+  // Entry errors: header ones inside the field label, item ones on the row (quote-layout.css), never as a pop-up.
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    const noteId = el.getAttribute("aria-describedby");
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    if (noteId) document.getElementById(noteId)?.remove();
+    const row = el.closest("tr.quote-row-bad");
+    if (row && !row.querySelector('[aria-invalid="true"]')) row.classList.remove("quote-row-bad");
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "quote-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    (dom.section.querySelector(`label[for="${el.id}"]`) || el.closest(".quote-form-row")?.querySelector("label") || el.parentElement).appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+    return el;
+  }
+
+  function flagRow(idx, field, message) {
+    const row = dom.gridBody.rows[idx];
+    if (!row) return null;
+    const note = document.createElement("div");
+    note.className = "quote-row-msg";
+    note.id = `quote-row-${idx}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    row.classList.add("quote-row-bad");
+    row.children[2].appendChild(note);
+    const input = row.querySelector(`[data-field="${field}"]`);
+    if (input) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", note.id);
+    }
+    return input;
+  }
+
+  function clearAllFlags() {
+    dom.section.querySelectorAll('[aria-invalid="true"]').forEach(clearFlag);
+    dom.gridBody.querySelectorAll(".quote-row-msg").forEach((n) => n.remove());
+    dom.gridBody.querySelectorAll("tr.quote-row-bad").forEach((tr) => tr.classList.remove("quote-row-bad"));
+    delete dom.btnSave.dataset.problems;
+  }
+
+  dom.section.addEventListener("input", (e) => clearFlag(e.target));
+  dom.section.addEventListener("change", (e) => clearFlag(e.target));
+
   dom.btnSave.addEventListener("click", async () => {
     if (isSaving) return;
     isSaving = true;
     try {
+    clearAllFlags();
     const custId = Number(dom.cust.value || 0);
-    if (!custId) {
-      alert("Please Select a Customer.....");
-      dom.cust.focus();
-      return;
-    }
-
     const quoteNo = dom.quoteNo.value.trim();
-    if (!quoteNo) {
-      alert("Enter the Quotation Number..... ");
-      dom.quoteNo.focus();
-      return;
-    }
-
     const filteredLines = lines.filter((l) => l.code.trim() !== "");
-    if (filteredLines.length === 0) {
-      alert("Please Enter the item details by clicking the grid heading...");
-      return;
-    }
 
-    for (let i = 0; i < filteredLines.length; i++) {
-      const l = filteredLines[i];
-      const sl = i + 1;
-      if (!l.code.trim()) {
-        alert(`Enter a Valid  Part No.  for the SlNo.${sl}`);
-        return;
-      }
+    const problems = []; // focus targets, in screen order
+    if (!custId) problems.push(flagField(dom.cust, "Choose the customer."));
+    if (!quoteNo) problems.push(flagField(dom.quoteNo, "Enter the quotation number."));
+    if (filteredLines.length === 0) {
+      problems.push(flagRow(0, "code", "Add at least one item: type its code or press F5 for the Item Master."));
+    }
+    lines.forEach((l, idx) => {
+      if (!l.code.trim()) return;
+      const sl = idx + 1;
       const matched = meta.items.find((it) => it.code.toUpperCase() === l.code.trim().toUpperCase());
-      if (!matched) {
-        alert("Item does not exist ... Press F5 Key to Add New Items!!!");
-        return;
-      }
-      if (!l.name.trim()) {
-        alert(`Enter Item/Component Name for the SlNo. ${sl}`);
-        return;
-      }
-      if (!l.uom.trim()) {
-        alert(`Enter a Valid 'Unit Of Measurements' 'UOM'  in short Form \r\n eg., Kg for Kilograms, Nos for Numbers etc.\r\n for the SlNo.${sl}`);
-        return;
-      }
       const moq = Number(l.moq || 0);
-      if (moq <= 0 || !Number.isFinite(moq)) {
-        alert("Enter the Valid Minimum Order Qty .....  ");
-        return;
-      }
       const rate = Number(l.rate || 0);
-      if (rate <= 0 || !Number.isFinite(rate)) {
-        alert("Enter the Valid Rate ");
-        return;
-      }
+      if (!matched || !l.name.trim()) problems.push(flagRow(idx, "code", `Row ${sl}: item ${l.code.trim()} is not in the Item Master (F5 to add it).`));
+      else if (!l.uom.trim()) problems.push(flagRow(idx, "uom", `Row ${sl}: enter the unit, e.g. NOS or KG.`));
+      else if (!(moq > 0) || !Number.isFinite(moq)) problems.push(flagRow(idx, "moq", `Row ${sl}: enter the minimum order quantity.`));
+      else if (!(rate > 0) || !Number.isFinite(rate)) problems.push(flagRow(idx, "rate", `Row ${sl}: enter the rate.`));
+    });
+    if (problems.length) {
+      dom.btnSave.dataset.problems = String(problems.length);
+      problems.find(Boolean)?.focus();
+      return;
     }
 
     const totVal = recalculateTotal();
-    if (totVal <= 0 || !Number.isFinite(totVal)) {
-      alert("Enter a Valid  Quotation Value .....");
-      return;
-    }
 
     const confirmMsg = (mode === "new") ? "Are You Sure To Save ?" : "Are You Sure To Modify ?";
     const okSave = typeof window.erpConfirm === "function"
@@ -863,7 +892,7 @@
       ["Delivery Schedule", note.delivery],
       ["Packing & Forwarding", note.packing],
       ["Freight / Dispatch", note.freight],
-      ["Remarks", note.remark || note.remarks || ""]
+      ["Terms & Conditions", note.body || ""] // note.remark is internal-only, so it is not printed
     ];
 
     const docHtml = `
@@ -939,8 +968,28 @@
     window.closeQuote();
   });
 
+  // Compact layout (quote-layout.css): Search Quote No. joins the button row.
+  // Only with that stylesheet linked, so removing its <link> reverts the layout completely.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="quote-layout.css"]')) return;
+    const search = dom.section.querySelector(".quote-search-group");
+    const buttons = dom.section.querySelector(".quote-buttons-row");
+    if (search && buttons && search.parentElement !== buttons) buttons.prepend(search);
+    // wizard-shell's "More Actions" menu swallows Find (it is not in its keep-visible list): give it back to the search box
+    if (search && dom.btnFind.parentElement !== search) {
+      dom.btnFind.classList.remove("erp-more-menu-item");
+      dom.btnFind.removeAttribute("role");
+      search.appendChild(dom.btnFind);
+    }
+    // ...and the menu button lands on its own row above the footer: put it next to Save instead
+    const more = dom.section.querySelector(".quote-bottom-bar > .erp-more-actions-wrap");
+    if (more) dom.btnSave.after(more);
+  }
+  window.addEventListener("load", dockChrome);
+
   // Global methods
   window.openQuote = async function (isNew = false) {
+    dockChrome();
     dom.section.hidden = false;
     await fetchBundle(0, Boolean(isNew));
     if (!isNew && !currentNote && mode !== "new") {

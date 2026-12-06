@@ -36,6 +36,7 @@
     regimeGst: document.getElementById("invlab-regime-gst"),
     gstPanel: document.getElementById("invlab-gst-panel"),
     posState: document.getElementById("invlab-pos-state"),
+    supplyType: document.getElementById("invlab-supply-type"),
     supplyNature: document.getElementById("invlab-supply-nature"),
     taxableAmt: document.getElementById("invlab-taxable-amt"),
     totGst: document.getElementById("invlab-tot-gst"),
@@ -43,6 +44,7 @@
     cgstAmt: document.getElementById("invlab-cgst-amt"),
     sgstAmt: document.getElementById("invlab-sgst-amt"),
     igstRow: document.getElementById("invlab-igst-row"),
+    igstLabel: document.querySelector('label[for="invlab-igst-amt"]'),
     igstAmt: document.getElementById("invlab-igst-amt"),
     roundOff: document.getElementById("invlab-round-off"),
 
@@ -102,6 +104,7 @@
     btnDbClose: document.getElementById("invlab-db-btn-close"),
     btnDbX: document.getElementById("invlab-db-btn-x")
   };
+  const flags = window.erpFlags(dom.section, dom.btnSave); // inline Save errors (window-kit.js)
 
   function fmt2(v) {
     const n = Number(v);
@@ -163,6 +166,7 @@
     dom.pfRs.disabled = !isEdit;
 
     if (dom.posState) dom.posState.disabled = !isEdit;
+    if (dom.supplyType) dom.supplyType.disabled = !isEdit;
     dom.otherChrg.disabled = !isEdit;
     dom.curr.disabled = !isEdit;
 
@@ -181,14 +185,16 @@
     if (dom.btnGstPortal) dom.btnGstPortal.disabled = isEdit || !currentNote;
   }
 
-  function populateDropdowns() {
+  function populateDropdowns(forNew) {
     // Customer
     dom.cust.innerHTML = "";
     const emptyOpt = document.createElement("option");
     emptyOpt.value = "";
     emptyOpt.textContent = "-- Select Customer --";
     dom.cust.appendChild(emptyOpt);
-    const custList = (mode === "new" && meta.customers.length > 0) ? meta.customers : meta.allCustomers;
+    // forNew, not the current mode: the mode is still the previous record's here, so a saved invoice lost its
+    // customer after New, and New listed every customer instead of those with DCs waiting
+    const custList = (forNew && meta.customers.length > 0) ? meta.customers : meta.allCustomers;
     for (const c of custList) {
       const opt = document.createElement("option");
       opt.value = c.id;
@@ -237,24 +243,12 @@
     const otherChrg = Number(dom.otherChrg.value || 0);
 
     const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
-    const isIntraState = (posState === factoryState);
-
-    let cgstAmt = 0;
-    let sgstAmt = 0;
-    let igstAmt = 0;
-
-    if (isIntraState) {
-      if (dom.supplyNature) dom.supplyNature.textContent = `Intra-State Supply (State ${posState}: CGST 9% + SGST 9%)`;
-      if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = "flex";
-      if (dom.igstRow) dom.igstRow.style.display = "none";
-      cgstAmt = Math.round(taxableBase * 9) / 100;
-      sgstAmt = Math.round(taxableBase * 9) / 100;
-    } else {
-      if (dom.supplyNature) dom.supplyNature.textContent = `Inter-State Supply (State ${posState}: IGST 18%)`;
-      if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = "none";
-      if (dom.igstRow) dom.igstRow.style.display = "flex";
-      igstAmt = Math.round(taxableBase * 18) / 100;
-    }
+    const split = window.erpSupplyTax.gstSplit(taxableBase, dom.supplyType ? dom.supplyType.value : "N", posState, factoryState);
+    const { cgstAmt, sgstAmt, igstAmt } = split;
+    if (dom.supplyNature) dom.supplyNature.textContent = split.label;
+    if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = split.intra ? "flex" : "none";
+    if (dom.igstRow) dom.igstRow.style.display = split.intra ? "none" : "flex";
+    setIgstLabel();
 
     const totalGst = Math.round((cgstAmt + sgstAmt + igstAmt) * 100) / 100;
     const rawTotal = taxableBase + totalGst + otherChrg;
@@ -343,14 +337,12 @@
       if (dom.totGst) dom.totGst.value = "0.00";
       if (dom.roundOff) dom.roundOff.value = "0.00";
       const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
-      const isIntra = (posState === factoryState);
-      if (dom.supplyNature) {
-        dom.supplyNature.textContent = isIntra
-          ? `Intra-State Supply (State ${posState}: CGST 9% + SGST 9%)`
-          : `Inter-State Supply (State ${posState}: IGST 18%)`;
-      }
+      const split = window.erpSupplyTax.gstSplit(0, dom.supplyType ? dom.supplyType.value : "N", posState, factoryState);
+      const isIntra = split.intra;
+      if (dom.supplyNature) dom.supplyNature.textContent = split.label;
       if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
       if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+      setIgstLabel();
       return;
     }
 
@@ -382,8 +374,17 @@
         dom.supplyNature.textContent = `Inter-State Supply (State ${posState}: IGST ${iRate}%)`;
       }
     }
+    if (dom.supplyNature && note.supplyType && note.supplyType !== "N") {
+      dom.supplyNature.textContent = window.erpSupplyTax.gstSplit(0, note.supplyType, posState, factoryState).label;
+    }
     if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
     if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+    setIgstLabel();
+  }
+
+  // The IGST label in the markup says 18%; an export under LUT is 0%.
+  function setIgstLabel() {
+    if (dom.igstLabel) dom.igstLabel.textContent = `IGST (${dom.supplyType && window.erpSupplyTax.needsLut(dom.supplyType.value) ? 0 : window.erpSupplyTax.GST_RATE}%):`;
   }
 
   function renderNote(note) {
@@ -395,13 +396,14 @@
       dom.rem.value = "";
       dom.no.value = meta.nextNo || "1";
       const now = new Date();
-      dom.date.value = now.toISOString().slice(0, 10);
+      dom.date.value = window.erpToday(now);
       dom.time.value = now.toTimeString().slice(0, 5);
       dom.payterm.value = "";
       dom.pfPerc.value = "";
       dom.pfRs.value = "";
 
       if (dom.posState) dom.posState.value = factoryState || "29";
+      if (dom.supplyType) dom.supplyType.value = "N";
       renderGstSummary(null);
 
       dom.otherChrg.value = "";
@@ -439,6 +441,7 @@
     dom.pfRs.value = note.packForwardInRs ? String(note.packForwardInRs) : "";
 
     if (dom.posState) dom.posState.value = note.posState || factoryState || "29";
+    if (dom.supplyType) dom.supplyType.value = window.erpSupplyTax.typeOf(note.supplyType);
     renderGstSummary(note);
 
     dom.otherChrg.value = note.anyOtherChrg ? String(note.anyOtherChrg) : "";
@@ -484,7 +487,7 @@
     meta.nextNo = data.nextNo || "1";
     if (data.factoryState) factoryState = String(data.factoryState);
 
-    populateDropdowns();
+    populateDropdowns(isNew);
 
     if (isNew) {
       currentNote = null;
@@ -494,13 +497,14 @@
       dom.rem.value = "";
       dom.no.value = meta.nextNo;
       const now = new Date();
-      dom.date.value = now.toISOString().slice(0, 10);
+      dom.date.value = window.erpToday(now);
       dom.time.value = now.toTimeString().slice(0, 5);
       dom.payterm.value = "";
       dom.pfPerc.value = "";
       dom.pfRs.value = "";
 
       if (dom.posState) dom.posState.value = factoryState || "29";
+      if (dom.supplyType) dom.supplyType.value = "N";
       renderGstSummary(null);
 
       dom.otherChrg.value = "";
@@ -531,6 +535,7 @@
     dom.dcs.innerHTML = "";
     lines = [];
     renderLines();
+    if (dom.supplyType) dom.supplyType.value = "N";
     recalcTotals();
     if (!custId) return;
 
@@ -538,6 +543,7 @@
     if (cObj && dom.posState) {
       dom.posState.value = cObj.stateCode || factoryState || "29";
     }
+    if (dom.supplyType) dom.supplyType.value = window.erpSupplyTax.defaultSupplyType(cObj && cObj.stateCode);
     recalcTotals();
 
     try {
@@ -591,6 +597,7 @@
   if (dom.posState) {
     dom.posState.addEventListener("change", recalcTotals);
   }
+  if (dom.supplyType) dom.supplyType.addEventListener("change", recalcTotals);
 
   // Toolbar Actions
   dom.btnNew.addEventListener("click", async () => {
@@ -600,42 +607,45 @@
   dom.btnSave.addEventListener("click", async () => {
     const custId = Number(dom.cust.value || 0);
     if (!custId) {
-      alert("Select a customer Name.....");
-      dom.cust.focus();
-      return;
+      return flags.stop(dom.cust, "Choose the customer.");
     }
 
     const invNo = dom.no.value.trim();
     if (!invNo) {
-      alert("Enter the Invoice Number .....");
-      dom.no.focus();
-      return;
+      return flags.stop(dom.no, "Enter the invoice number.");
     }
 
     const currId = Number(dom.curr.value || 0);
     if (!currId) {
-      alert("Please Select an existing Currency Name....");
-      dom.curr.focus();
-      return;
+      return flags.stop(dom.curr, "Choose the currency.");
     }
 
     const dcIds = Array.from(dom.dcs.selectedOptions).map(o => Number(o.value)).filter(Boolean);
     if (dcIds.length === 0) {
-      alert("Select atleast a DC..... ");
-      dom.dcs.focus();
-      return;
+      return flags.stop(dom.dcs, dom.dcs.options.length ? "Tick at least one DC to invoice." : "This customer has no DCs waiting for an invoice.");
     }
 
     recalcTotals();
     const totVal = Number(dom.totVal.value || 0);
     if (!(totVal > 0)) {
-      alert("Enter a Valid  Invoice Value .....");
-      return;
+      return flags.stop(dom.totVal, "The invoice value is 0: check the rates on the DC lines.");
+    }
+
+    if (Number(dom.pfPerc.value || 0) > 0 && Number(dom.pfRs.value || 0) > 0) {
+      return flags.stop(dom.pfRs, "Fill P&F % or P&F Rs, not both.");
+    }
+
+    if (dom.supplyType) {
+      const cObj = (meta.allCustomers || []).find(c => c.id === custId) || (meta.customers || []).find(c => c.id === custId);
+      const party = window.erpSupplyTax.partyProblem(dom.supplyType.value, { posState: dom.posState ? dom.posState.value : "", gstin: cObj && cObj.gstin });
+      if (party) return flags.stop(dom.supplyType, party);
     }
 
     if (!confirm("Are You Sure To Save ?")) return;
 
     const posStateVal = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
+    const supplyType = dom.supplyType ? dom.supplyType.value : "N";
+    const split = window.erpSupplyTax.gstSplit(0, supplyType, posStateVal, factoryState);
     const payload = {
       isNew: (mode === "new"),
       custId,
@@ -650,12 +660,13 @@
 
       taxRegime: "GST",
       posState: posStateVal,
+      supplyType,
       taxableAmt: Number(dom.taxableAmt ? dom.taxableAmt.value : 0) || 0,
-      cgstRate: (posStateVal === factoryState) ? 9 : 0,
+      cgstRate: split.cgstRate,
       cgstAmt: Number(dom.cgstAmt ? dom.cgstAmt.value : 0) || 0,
-      sgstRate: (posStateVal === factoryState) ? 9 : 0,
+      sgstRate: split.sgstRate,
       sgstAmt: Number(dom.sgstAmt ? dom.sgstAmt.value : 0) || 0,
-      igstRate: (posStateVal !== factoryState) ? 18 : 0,
+      igstRate: split.igstRate,
       igstAmt: Number(dom.igstAmt ? dom.igstAmt.value : 0) || 0,
       totalGst: Number(dom.totGst ? dom.totGst.value : 0) || 0,
       roundOff: Number(dom.roundOff ? dom.roundOff.value : 0) || 0,
@@ -685,10 +696,14 @@
     };
 
     const res = await apiPost("/api/labour-invoice/save", payload);
+    if (res.error && res.field === "supplyType" && dom.supplyType) {
+      return flags.stop(dom.supplyType, res.error);
+    }
     if (res.error) {
       alert(res.error);
       return;
     }
+    if (res.warning && typeof window.showToast === "function") window.showToast(res.warning, "warning", 10000);
 
     alert(res.message || "Record Stored successfully .");
     await fetchBundle(res.invNo || invNo, false);
@@ -909,7 +924,8 @@
     const igstAmt = Number(note.igstAmt || 0);
     const isInter = (igstAmt > 0 && cgstAmt === 0 && sgstAmt === 0)
       ? true
-      : ((cgstAmt > 0 || sgstAmt > 0) && igstAmt === 0 ? false : Boolean(note.posState && String(note.posState) !== String(factoryState)));
+      : ((cgstAmt > 0 || sgstAmt > 0) && igstAmt === 0 ? false : Boolean((note.supplyType && note.supplyType !== "N") || (note.posState && String(note.posState) !== String(factoryState))));
+    const exportLine = window.erpSupplyTax.declaration(note.supplyType, compRaw.lutNo);
     const isNonGst = Boolean(note.taxRegime && note.taxRegime !== "GST");
     const cRate = Number(note.cgstRate ?? 9);
     const sRate = Number(note.sgstRate ?? 9);
@@ -941,6 +957,7 @@
             ["ARE / D-3 Ref", note.areNo ? `${note.areNo}${note.d3SalesNo ? " / D-3: " + note.d3SalesNo : ""}` : ""]
           ])}
         </div>
+        ${exportLine ? `<div class="doc-note-alert">${PK.esc(exportLine)}</div>` : ""}
         <table class="doc-table">
           <thead>
             <tr>

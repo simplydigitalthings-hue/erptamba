@@ -1,0 +1,321 @@
+/* Sales Invoice (Manufacturing), Labour Invoice and SubCon Invoice (same .invmfg markup): same compact layout as Purchase Invoice and Delivery Challan, adapted to its markup.
+ * invoice-mfg.js dockChrome() (and window-kit.js for Labour Invoice) moves the wizard bar into the title bar, gives Find back to the search box and puts
+ * "More Actions" next to Save, only while this file is linked. Field order and ids are unchanged.
+ * To revert, remove this file's <link> in index.html (the theme lives separately in window-foundry.css).
+ * @layer legacy + !important is required to outrank styles.css .invmfg rules, modern-theme.css and the inline
+ * styles on the tax regime box and GST panel in index.html.
+ */
+@layer legacy {
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) > .invmfg-card { display: flex !important; flex-direction: column !important; height: 100% !important; min-height: 0 !important; }
+/* modern-theme forces display:flex !important on buttons, which un-hides buttons the markup hides inline */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .btn[style*="display:none"], :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .btn[style*="display: none"] { display: none !important; }
+
+/* Title bar: title left, wizard pill + tools + Correspondences + close on the right */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-titlebar {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px 12px !important;
+  flex-shrink: 0 !important;
+  min-height: 48px !important;
+  padding: 8px 16px !important;
+  background: #101312 !important;
+  border-bottom: 1px solid #29302d !important;
+  color: #e4e8e6 !important;
+  font-size: 14px !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-title { font-size: 14px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-titlebar > .erp-wizard-bar {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  height: auto !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-titlebar > .erp-wizard-bar .erp-wiz-tool-btn { height: 30px !important; padding: 0 12px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-titlebar-right { gap: 8px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-link-btn, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-close-btn { height: 30px !important; padding: 0 12px !important; font-size: 12px !important; }
+html.erp-compact :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-titlebar > .erp-wizard-bar { flex-basis: 100% !important; order: 3 !important; justify-content: flex-start !important; }
+
+/* Body fills the window and scrolls when short (never clips); the items card takes the height left */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding: 12px 16px 0 !important; /* no bottom padding: the sticky footer sits flush, or rows show through below it */
+  gap: 8px !important;
+  overflow: auto !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .erp-invmfg-step3-panel, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-footer { flex-shrink: 0 !important; }
+
+/* Head: Customer & DCs card (5/12) + Invoice & tax card (7/12); optional group full width below */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important; gap: 12px !important; align-items: stretch !important; }
+html.erp-compact :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels { grid-template-columns: minmax(0, 1fr) !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  gap: 8px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel > legend {
+  float: left !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel > legend + * { clear: both !important; }
+
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels label {
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  color: #8e9b96 !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-hint { font-size: 11px !important; font-style: normal !important; color: #84918c !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels input:not([type="checkbox"]):not([type="hidden"]), :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels select:not([multiple]) {
+  height: 30px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-field { gap: 2px !important; }
+
+/* DC list: inset list, selected DCs tinted copper */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-dc-list, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel-left .erp-multi-pick, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel-left [class*="checklist"] {
+  min-height: 120px !important;
+  background: #0f1312 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+  color: #e4e8e6 !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-dc-list option:checked { background: rgba(200, 132, 58, 0.18) !important; color: #e4e8e6 !important; }
+
+/* Invoice No + date + time on one line */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel-right > .invmfg-row:first-of-type { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) !important; gap: 8px !important; align-items: end !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel-right > .invmfg-row:first-of-type .invmfg-field-inline { flex-direction: column !important; align-items: stretch !important; gap: 2px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel-right > .invmfg-row:first-of-type .invmfg-field-inline:last-child { flex-direction: row !important; gap: 8px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel-right > .invmfg-row:first-of-type .invmfg-field-inline:last-child > input { flex: 1 1 0 !important; min-width: 0 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-no"].invmfg-input-sm { width: 100% !important; font-family: var(--font-mono) !important; }
+
+/* Tax regime: a quiet status pill instead of the inline light-blue box */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panel-right > .invmfg-row:has([id$="-regime-gst"]) {
+  align-self: flex-start !important;
+  margin: 0 !important;
+  padding: 4px 10px !important;
+  background: rgba(111, 154, 168, 0.14) !important;
+  border: 1px solid rgba(111, 154, 168, 0.35) !important;
+  border-radius: 9999px !important;
+  color: #b8c2be !important;
+  font: 500 11px/1.4 var(--font-sans) !important;
+}
+
+/* GST panel: inset strip, figures in mono */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-gst-panel"] {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  background: #0f1312 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-gst-panel"] .invmfg-row { gap: 6px 20px !important; margin: 0 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-gst-panel"] .invmfg-row[style*="display: none"], :is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-gst-panel"] .invmfg-row[style*="display:none"] { display: none !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-gst-panel"] .invmfg-field-inline { gap: 6px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-gst-panel"] .invmfg-field-inline label { font-weight: 400 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-gst-panel"] input[readonly] {
+  width: 96px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: #e4e8e6 !important;
+  text-align: right !important;
+  font: 600 12px var(--font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-pos-state"] { min-width: 0 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-supply-nature"] { margin: 0 !important; font: 500 11px var(--font-sans) !important; color: #b8c2be !important; }
+
+/* Total Invoice Value: the figure on the invoice */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-tot-val-row { gap: 8px !important; margin: 0 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-tot-val-row label { font-weight: 600 !important; color: #b8c2be !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-tot-val"] {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  background: #1b221f !important;
+  border-color: #29302d !important;
+  color: #e4e8e6 !important;
+  text-align: right !important;
+  font: 600 14px var(--font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-curr-select { flex: 0 0 110px !important; width: 110px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-tot-hints { display: none !important; } /* "(In Rs)" twice; the currency box says it */
+
+/* Optional group: one collapsed card row */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels > details.erp-optional-group {
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels > details.erp-optional-group > summary { font: 600 12px var(--font-sans) !important; color: #b8c2be !important; cursor: pointer !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) details[open] > .erp-optional-body { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px 16px !important; padding-top: 8px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .erp-optional-body .invmfg-field-inline { gap: 6px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .erp-optional-body .invmfg-input-xs { width: 90px !important; text-align: right !important; font-family: var(--font-mono) !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .erp-optional-body span { font-size: 11px !important; color: #84918c !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-post-proc-lbl { font: 600 11px var(--font-sans) !important; color: #8e9b96 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-action-btn { height: 28px !important; padding: 0 10px !important; font-size: 12px !important; border-radius: 6px !important; }
+html.erp-compact :is(#invoice-mfg, #labour-invoice, #subcon-invoice) details[open] > .erp-optional-body { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Items card: fills the rest and scrolls inside itself; table head stays put */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid-wrap {
+  flex: 1 1 0 !important;
+  min-height: 160px !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: auto !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid { width: 100% !important; min-width: 720px !important; table-layout: fixed !important; background: transparent !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 2 !important;
+  padding: 6px 8px !important;
+  background: #101312 !important;
+  color: #84918c !important;
+  border-color: #29302d !important;
+  box-shadow: none !important;
+  font: 600 10px/1.25 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  text-align: left !important;
+  white-space: normal !important;
+}
+/* Column widths beat the inline th widths (fixed columns sum to 494px); Particulars takes the rest */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th:nth-child(1) { width: 64px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th:nth-child(2) { width: auto !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th:nth-child(3) { width: 100px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th:nth-child(4) { width: 110px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th:nth-child(5) { width: 90px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th:nth-child(6) { width: 130px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid th:nth-child(n+3) { text-align: right !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid td {
+  height: auto !important;
+  padding: 3px 8px !important;
+  background: #161b19 !important;
+  color: #e4e8e6 !important;
+  border-color: #1f2523 !important;
+  font: 12px var(--font-sans) !important;
+  vertical-align: middle !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid td:not(:nth-child(2)) { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums !important; text-align: right !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid td:first-child { text-align: left !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid tbody tr:hover td { background: #1b221f !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid td input {
+  width: 100% !important;
+  height: 28px !important;
+  padding: 0 8px !important;
+  font: 12px var(--font-mono) !important;
+  text-align: right !important;
+  border: 1px solid #6a7772 !important;
+  border-radius: 6px !important;
+  background: #0f1312 !important;
+  color: #e4e8e6 !important;
+}
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid td input[readonly], :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid td input:disabled { background: transparent !important; border-color: transparent !important; }
+
+/* Footer: item hint + print buttons on top, Search + actions below; each row one line */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-footer { display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-end !important; gap: 8px 12px !important; margin: 0 !important; padding: 8px 0 !important; border-top: 1px solid #29302d !important; }
+/* the two legacy rows become one wrapping row: one line on wide screens */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-footer-top, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-footer-bottom { display: contents !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-search-group { order: -2 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-item-details { order: -1 !important; }
+html.erp-medium :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-item-details { display: none !important; } /* the hovered row hint; Particulars already shows it */
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-item-details { display: flex !important; align-items: center !important; gap: 6px !important; min-width: 0 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-detail-lbl { font: 600 10px var(--font-sans) !important; letter-spacing: 0.08em !important; color: #84918c !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-detail-val { font: 500 12px var(--font-mono) !important; color: #b8c2be !important; margin-right: 8px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-preformat-group label { display: inline-flex !important; align-items: center !important; gap: 6px !important; font: 500 12px var(--font-sans) !important; color: #b8c2be !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-printers, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-actions, :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-actions > div { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-actions { gap: 12px !important; justify-content: flex-end !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-footer .btn { height: 34px !important; margin: 0 !important; padding: 0 12px !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-search-group { display: flex !important; align-items: center !important; gap: 8px !important; margin-right: auto !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-search-lbl { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-search-no"] { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
+html.erp-medium :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-action-nav .btn[id$="-first"], html.erp-medium :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-action-nav .btn[id$="-last"] { display: none !important; }
+/* Labour Invoice has no wizard More Actions menu, so all five print buttons stay out: two rows (search + print, then details + actions) instead of three */
+#labour-invoice .invmfg-search-group { order: 1 !important; margin-right: auto !important; }
+#labour-invoice .invmfg-printers { order: 2 !important; }
+#labour-invoice .invmfg-item-details, #labour-invoice .invmfg-preformat-group { order: 3 !important; }
+#labour-invoice .invmfg-preformat-group { margin-right: auto !important; }
+#labour-invoice .invmfg-actions { order: 4 !important; }
+html.erp-medium #labour-invoice .invmfg-printers .btn { padding: 0 8px !important; font-size: 12px !important; }
+html.erp-medium #labour-invoice .invmfg-search-input { width: 100px !important; }
+
+/* Entry errors: shown in the field label (invoice-mfg.js flagField) */
+html body :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-panels [aria-invalid="true"] { border-color: #e07a77 !important; }
+html body :is(#invoice-mfg, #labour-invoice, #subcon-invoice) [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122, 119, 0.25) !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-field-err { margin-left: 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+:is(#invoice-mfg, #labour-invoice, #subcon-invoice) [id$="-btn-save"][data-problems]::after {
+  content: attr(data-problems);
+  display: inline-block !important;
+  min-width: 18px !important;
+  margin-left: 8px !important;
+  padding: 0 5px !important;
+  border-radius: 9999px !important;
+  background: #121614 !important;
+  color: #e07a77 !important;
+  font: 600 11px/18px var(--font-mono) !important;
+  text-align: center !important;
+}
+/* SubCon Invoice: items in .invmfg-grid-container/.invmfg-table and an SCN-style footer (.scnpurch-toolbar); window-kit.js docks the search box into it */
+#subcon-invoice .invmfg-grid-container { flex: 1 1 0 !important; min-height: 160px !important; max-height: none !important; margin: 0 !important; overflow: auto !important; background: #161b19 !important; border: 1px solid #29302d !important; border-radius: 12px !important; }
+#subcon-invoice .invmfg-table { width: 100% !important; min-width: 720px !important; background: transparent !important; border-collapse: collapse !important; }
+#subcon-invoice .invmfg-table thead tr, #subcon-invoice .invmfg-table th { position: sticky !important; top: 0 !important; z-index: 2 !important; background: #121614 !important; }
+#subcon-invoice .invmfg-table th { padding: 8px 10px !important; border: 0 !important; border-bottom: 1px solid #29302d !important; font: 700 10px/1.2 var(--font-sans) !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; color: #8e9b96 !important; white-space: nowrap !important; }
+#subcon-invoice .invmfg-table td { padding: 6px 10px !important; border: 0 !important; border-bottom: 1px solid #1f2522 !important; background: transparent !important; color: #e6ece9 !important; font-size: 12px !important; }
+#subcon-invoice .invmfg-table td:nth-child(n+4) { font-family: var(--font-mono) !important; text-align: right !important; }
+#subcon-invoice .invmfg-table td[colspan] { color: #84918c !important; text-align: center !important; font-family: var(--font-sans) !important; }
+#subcon-invoice .scnpurch-bottom-row { display: flex !important; flex-shrink: 0 !important; margin: 8px 0 0 !important; }
+#subcon-invoice .scnpurch-guide-box { font: 400 11px var(--font-sans) !important; color: #84918c !important; }
+#subcon-invoice .scnpurch-toolbar { display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-end !important; gap: 8px 12px !important; flex-shrink: 0 !important; margin: 0 !important; padding: 8px 0 !important; border-top: 1px solid #29302d !important; position: sticky !important; bottom: 0 !important; z-index: 220 !important; background: #161b19 !important; }
+#subcon-invoice .scnpurch-search-box { display: flex !important; align-items: center !important; gap: 8px !important; margin-right: auto !important; }
+#subcon-invoice .scnpurch-search-box label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#subcon-invoice #subcon-inv-search-no { width: 110px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
+#subcon-invoice .scnpurch-btn-group { display: flex !important; align-items: center !important; gap: 6px !important; }
+#subcon-invoice .scnpurch-toolbar .btn { height: 34px !important; margin: 0 !important; padding: 0 12px !important; }
+html.erp-medium #subcon-invoice .scnpurch-btn-group .btn[id$="-first"], html.erp-medium #subcon-invoice .scnpurch-btn-group .btn[id$="-last"] { display: none !important; }
+/* inline light boxes (tax regime, GST breakdown) and navy label text */
+#subcon-invoice .invmfg-row[style*="background"] { background: #1b221f !important; border: 1px solid #29302d !important; border-radius: 8px !important; color: #b8c2be !important; }
+#subcon-invoice label[style*="color"] { color: #b8c2be !important; }
+#subcon-invoice #subcon-inv-totval { background: #121614 !important; color: #e6ece9 !important; font-family: var(--font-mono) !important; }
+#subcon-invoice #subcon-inv-tot-gst { color: #7fc79a !important; }
+#subcon-invoice .erp-field-err { margin-left: 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; }
+html body #subcon-invoice [aria-invalid="true"] { border-color: #e07a77 !important; }
+
+}
+
+/* Short screens (1024x768 laptops): the head cards leave the items too little room, so the body scrolls instead */
+@media (max-height: 820px) {
+  @layer legacy {
+    :is(#invoice-mfg, #labour-invoice, #subcon-invoice) .invmfg-grid-wrap { flex: 0 0 auto !important; min-height: 200px !important; }
+  }
+}

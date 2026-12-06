@@ -57,7 +57,7 @@
   const btnX = document.getElementById("grn-btn-x");
 
   function nowIsoDate() {
-    return new Date().toISOString().split("T")[0];
+    return window.erpToday();
   }
 
   function nowIsoDateTime() {
@@ -105,6 +105,7 @@
   }
 
   function applyBundle(data) {
+    section.querySelectorAll('.grn-panels-grid [aria-invalid="true"]').forEach(clearFlag);
     state.meta = data.meta || state.meta;
     state.note = data.note || null;
     state.lines = Array.isArray(data.lines) ? data.lines : [];
@@ -355,7 +356,16 @@
             line.catCode = 0;
             line.poBalQty = 0;
           }
-          renderGrid();
+          // Update this row in place: a full redraw would rebuild the dropdown, drop focus and break
+          // type-to-search (each typed letter fires change). Enter or Tab then moves on to Qty D.N.
+          row.children[2].textContent = line.itemName || "";
+          row.children[6].textContent = Number(line.poBalQty || 0).toFixed(2);
+          paintRowWarnings(false);
+        });
+        select.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" || !select.value) return;
+          e.preventDefault();
+          row.children[3]?.querySelector("input")?.focus();
         });
         tdCode.appendChild(select);
       } else {
@@ -378,6 +388,11 @@
         input.addEventListener("input", (e) => {
           line.dnQty = Number(e.target.value) || 0;
         });
+        input.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          row.children[4]?.querySelector("input")?.focus();
+        });
         tdDn.appendChild(input);
       } else {
         tdDn.style.textAlign = "right";
@@ -397,6 +412,19 @@
           line.toStock = Math.max(0, line.qty - (line.rejQty || 0));
           const stockTd = row.children[5];
           if (stockTd) stockTd.textContent = Number(line.toStock).toFixed(2);
+        });
+        input.addEventListener("change", () => {
+          touchedLines.add(line);
+          paintRowWarnings(false);
+        });
+        input.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter") return;
+          // Enter on Qty Recd. moves to the next row's item, adding a row at the end.
+          e.preventDefault();
+          touchedLines.add(line);
+          if (idx === state.lines.length - 1) addEmptyLine();
+          else paintRowWarnings(false);
+          itemsBody.rows[idx + 1]?.children[1]?.querySelector("select")?.focus();
         });
         tdRecd.appendChild(input);
       } else {
@@ -426,6 +454,7 @@
         btnDel.type = "button";
         btnDel.textContent = "×";
         btnDel.title = "Remove item";
+        btnDel.tabIndex = -1;
         btnDel.style.cursor = "pointer";
         btnDel.style.border = "none";
         btnDel.style.background = "transparent";
@@ -441,6 +470,80 @@
 
       itemsBody.appendChild(row);
     });
+    paintRowWarnings(false);
+  }
+
+  // Rows with an item but no received quantity are left out at save (validLines below). Say so on the row,
+  // once the clerk has left its Qty Recd. box or tried to save, rather than dropping it silently.
+  const touchedLines = new WeakSet();
+  function paintRowWarnings(atSave, extra) {
+    itemsBody.querySelectorAll(".grn-row-msg").forEach((node) => node.remove());
+    itemsBody.querySelectorAll("tr.grn-row-bad").forEach((tr) => tr.classList.remove("grn-row-bad"));
+    itemsBody.querySelectorAll('[aria-invalid="true"]').forEach((node) => {
+      node.removeAttribute("aria-invalid");
+      node.removeAttribute("aria-describedby");
+    });
+    const isEditing = state.mode === "new" || state.mode === "modify";
+    const problems = !isEditing ? [] : state.lines.flatMap((line, idx) =>
+      Number(line.itemId) > 0 && !(Number(line.qty) > 0) && (atSave || touchedLines.has(line))
+        ? [{ idx, cell: 4, msg: `Row ${idx + 1}: received quantity is 0, so this row will not be saved.` }]
+        : []);
+    if (extra) problems.push(extra);
+    problems.forEach((problem) => {
+      const row = itemsBody.rows[problem.idx];
+      if (!row) return;
+      const note = document.createElement("div");
+      note.className = "grn-row-msg";
+      note.id = `grn-row-${problem.idx}-err`;
+      note.textContent = problem.msg;
+      row.classList.add("grn-row-bad");
+      row.children[2].appendChild(note);
+      const input = row.children[problem.cell]?.querySelector("input, select");
+      if (input) {
+        input.setAttribute("aria-invalid", "true");
+        input.setAttribute("aria-describedby", note.id);
+      }
+    });
+    const count = problems.length;
+    if (count) {
+      btnSave.dataset.problems = String(count);
+      btnSave.setAttribute("aria-label", `Save (${count} item ${count === 1 ? "problem" : "problems"} to fix)`);
+    } else {
+      delete btnSave.dataset.problems;
+      btnSave.removeAttribute("aria-label");
+    }
+    return problems;
+  }
+
+  // Header errors go inside the field's own <label> (GRN labels are grid siblings, so no extra grid child).
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    document.getElementById(`${el.id}-err`)?.remove();
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "grn-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    (section.querySelector(`label[for="${el.id}"]`) || el.parentElement).appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+    el.focus();
+  }
+
+  function focusFirstItem() {
+    if (btnAddLine.disabled) return;
+    let select = [...itemsBody.querySelectorAll("tr > td:nth-child(2) select")].find((s) => !s.value);
+    if (!select) {
+      addEmptyLine();
+      select = itemsBody.rows[itemsBody.rows.length - 1]?.querySelector("select");
+    }
+    if (select) select.focus();
   }
 
   function addEmptyLine() {
@@ -465,41 +568,40 @@
     try {
     const vendorCode = Number(cmbVendor.value);
     if (!vendorCode) {
-      alert("Please Select a VENDOR.....");
-      cmbVendor.focus();
+      flagField(cmbVendor, "Choose a vendor.");
       return;
     }
 
     const dcNo = String(txtDcNo.value || "").trim();
     if (!dcNo) {
-      alert("Enter the Delivery Challan (DC) Number.....");
-      txtDcNo.focus();
+      flagField(txtDcNo, "Enter the delivery challan (DC) number.");
       return;
     }
 
     const storeId = Number(cmbStore.value);
     if (!storeId) {
-      alert("Please Select a Store to Add items into.....");
-      cmbStore.focus();
+      flagField(cmbStore, "Choose the store to receive into.");
       return;
     }
 
     // Check if PO is required
     const poNo = String(cmbPoNo.value || "").trim();
     if (!poNo && state.meta.openPOs && state.meta.openPOs.length > 0) {
-      alert("check 'YOUR ORDER NO' i.e Purchase order ...");
-      cmbPoNo.focus();
+      flagField(cmbPoNo, "Choose the purchase order this delivery is for.");
       return;
     }
 
     const validLines = state.lines.filter((l) => Number(l.itemId) > 0 && Number(l.qty) > 0);
     if (!validLines.length) {
-      alert("At least one item with received quantity must be entered.");
+      if (!state.lines.length) addEmptyLine();
+      const shown = paintRowWarnings(true);
+      const first = shown[0] || paintRowWarnings(true, { idx: 0, cell: 1, msg: "Pick an item and enter its received quantity." })[0];
+      itemsBody.rows[first.idx]?.children[first.cell]?.querySelector("input, select")?.focus();
       return;
     }
 
     const okSave = typeof window.erpConfirm === "function"
-      ? await window.erpConfirm({ title: "Save GRN", message: "Are You Sure To Save?", confirmLabel: "Save" })
+      ? await window.erpConfirm({ title: "Save GRN", message: "Are You Sure To Save?", confirmLabel: "Save", focusConfirm: true })
       : confirm("Are You Sure To Save?");
     if (!okSave) {
       return;
@@ -612,7 +714,11 @@
           e.preventDefault();
           const next = fields[idx + 1];
           if (next && !next.disabled) next.focus();
-          else if (btnAddLine && !btnAddLine.disabled) btnAddLine.focus();
+          else {
+            // Last header field (Store): straight into the items; stop wizard-shell's Enter-as-Tab on the section.
+            e.stopPropagation();
+            focusFirstItem();
+          }
         }
       });
     });
@@ -622,9 +728,17 @@
   function onKeyDown(e) {
     if (section.hidden) return;
 
-    if (e.key === "End") {
+    const target = e.target instanceof Element ? e.target : null;
+    const inEditable = target && target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, select, [contenteditable="true"]');
+    if (e.key === "End" && !inEditable) {
       e.preventDefault();
       window.closeGrn();
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if (!btnSave.disabled) btnSave.click();
       return;
     }
 
@@ -648,6 +762,14 @@
   }
 
   // Event wiring
+  // Read-only boxes are skipped by Tab; they still show their values.
+  txtPurchId.tabIndex = -1;
+  dtpPoDate.tabIndex = -1;
+  // A header field's error clears as soon as the clerk changes that field.
+  const clearHeaderFlag = (e) => { if (!itemsBody.contains(e.target)) clearFlag(e.target); };
+  section.addEventListener("input", clearHeaderFlag);
+  section.addEventListener("change", clearHeaderFlag);
+
   cmbVendor.addEventListener("change", onVendorChanged);
   cmbPoNo.addEventListener("change", onPoChanged);
   btnAddLine.addEventListener("click", addEmptyLine);
@@ -798,7 +920,21 @@
     };
   };
 
+  // Compact layout (grn-layout.css): wizard bar joins the title bar, Search GRN joins the footer toolbar.
+  // Only with that stylesheet linked, so removing its <link> reverts the layout completely.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="grn-layout.css"]')) return;
+    const title = section.querySelector(":scope > .grn-titlebar");
+    const bar = section.querySelector(":scope > .erp-wizard-bar");
+    if (title && bar) title.insertBefore(bar, title.lastElementChild);
+    const search = section.querySelector(".grn-body > .grn-search-row");
+    const toolbar = section.querySelector(".grn-body > .grn-toolbar");
+    if (search && toolbar) toolbar.prepend(search);
+  }
+  window.addEventListener("load", dockChrome); // after wizard-shell's DOMContentLoaded build, for any opener
+
   window.openGrnFromPo = async function (ctx) {
+    dockChrome();
     if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
     section.classList.remove("erp-panel-parked");
     section.removeAttribute("aria-hidden");
@@ -820,6 +956,7 @@
   };
 
   window.openGrn = function (purchId) {
+    dockChrome();
     section.hidden = false;
     if (purchId && typeof purchId !== "boolean") {
       loadBundle(`/api/grn?id=${purchId}`);

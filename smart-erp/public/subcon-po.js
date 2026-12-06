@@ -61,6 +61,7 @@
     btnDelete: document.getElementById("subconpo-btn-delete"),
     btnPrint: document.getElementById("subconpo-btn-print")
   };
+  const flags = window.erpFlags(dom.section, dom.btnSave); // inline Save errors (window-kit.js)
 
   function fmt2(v) {
     const n = Number(v);
@@ -221,7 +222,7 @@
           itemCode: "",
           itemName: "",
           uom: "",
-          dueDate: dom.date.value || new Date().toISOString().slice(0, 10),
+          dueDate: dom.date.value || window.erpToday(),
           qty: 1,
           rate: 0,
           discount: 0,
@@ -416,7 +417,7 @@
       dom.cst.value = "";
       dom.prefix.value = meta.prefixWO || "";
       dom.no.value = String(meta.nextId);
-      dom.date.value = new Date().toISOString().slice(0, 10);
+      dom.date.value = window.erpToday();
       dom.refNo.value = "";
       dom.refDate.value = "";
       dom.validFrom.value = "";
@@ -500,43 +501,33 @@
   dom.btnSave.addEventListener("click", async () => {
     const suppId = Number(dom.supp.value);
     if (!suppId) {
-      alert("Please Select a Supplier.....");
-      dom.supp.focus();
-      return;
+      return flags.stop(dom.supp, "Choose the sub-contractor.");
     }
 
     const poNo = dom.no.value.trim();
     if (!poNo) {
-      alert("Enter the Work Order Number..... ");
-      dom.no.focus();
-      return;
+      return flags.stop(dom.no, "Enter the work order number.");
     }
 
     const costCntrId = Number(dom.cost.value);
     if (!costCntrId) {
-      alert("Please Select an existing CostCenter....");
-      dom.cost.focus();
-      return;
+      return flags.stop(dom.cost, "Choose a cost centre from the list.");
     }
 
     if (lines.length === 0) {
-      alert("Select Part No./ Items for the order...");
-      return;
+      return flags.stop(null, "Add at least one item before saving.");
     }
 
     for (const [i, l] of lines.entries()) {
       if (!l.itemId) {
-        alert(`Select valid Item/Part No for SlNo ${i + 1}`);
-        return;
+        return flags.stop(null, `Row ${i + 1} has no valid item. Pick a part number from the list.`);
       }
     }
 
     recalcVal();
     const totVal = parseFloat(dom.val.value) || 0;
     if (!dom.chkOpen.checked && totVal <= 0) {
-      alert("Enter the purchase Order Value!!! \r\n Double Click the box to obtain value from the system");
-      dom.val.focus();
-      return;
+      return flags.stop(dom.val, "Enter the order value. Double-click the box to total it from the items.");
     }
 
     if (!confirm("Are You Sure To Save ?")) return;
@@ -546,7 +537,7 @@
       poId: currentNote ? currentNote.poId : null,
       suppId,
       poNo,
-      poDate: dom.date.value || new Date().toISOString().slice(0, 10),
+      poDate: dom.date.value || window.erpToday(),
       costCntrId,
       kindAttn: dom.kindAttn.value.trim(),
       refQuoteNo: dom.refNo.value.trim(),
@@ -575,7 +566,8 @@
       return;
     }
 
-    alert(res.message || "Record Saved.");
+    if (typeof window.showToast === "function") window.showToast(res.message || "Work order saved.", "success");
+    else alert(res.message || "Record Saved.");
     await fetchBundle(res.poId || null, false, res.poNo);
   });
 
@@ -607,8 +599,7 @@
   // Print Preview
   dom.btnPrint.addEventListener("click", async () => {
     if (mode === "new" || mode === "edit") {
-      alert("Do you want to save changes?");
-      return;
+      return flags.stop(null, "Save the work order before printing."); // was an OK-only alert asking a question
     }
     if (!currentNote || !lines.length) {
       alert("No data to Print...");

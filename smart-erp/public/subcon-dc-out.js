@@ -114,6 +114,7 @@
     form39Ok: document.getElementById("subcondcout-form39-ok"),
     form39Cancel: document.getElementById("subcondcout-form39-cancel")
   };
+  const flags = window.erpFlags(dom.section, dom.btnSave); // inline Save errors (window-kit.js)
 
   function fmt2(v) {
     const n = Number(v);
@@ -126,7 +127,7 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().slice(0, 10);
+    return window.erpToday();
   }
 
   function getStockOnHand(storeId, itemId) {
@@ -636,19 +637,21 @@
     const transTo = dom.transTo.value.trim();
     const dcRem = dom.dcRem.value.trim();
 
+    // Same checks the server makes, shown at the field instead of a pop-up after the round trip
+    if (!suppId) return flags.stop(dom.supp, "Choose the sub-contractor.");
+    if (!storeId) return flags.stop(dom.store, "Choose the store the material leaves from.");
+    if (!dcNo) return flags.stop(dom.dcNo, "Enter the DC number.");
+
     // Validate completeness of rows before proceeding
     if (!lines || lines.length === 0) {
-      alert("Please enter the item details by adding at least one row.");
-      return;
+      return flags.stop(null, "Add at least one item before saving.");
     }
     const firstRow = lines[0];
     if (!firstRow.itemCodeOut || Number(firstRow.qtyOut || 0) <= 0) {
-      alert("Please enter valid 'ITEM CODE - OUT' and 'QTY - OUT' for Row 1.");
-      return;
+      return flags.stop(null, "Row 1 needs the item code going out and a quantity above 0.");
     }
     if (!firstRow.itemCodeIn || Number(firstRow.qtyIn || 0) <= 0) {
-      alert("Please enter valid 'ITEM CODE - IN' and 'QTY - IN' (Expected Return Quantity) for Row 1.\n\nSub-Contract Outward DCs require specifying the quantity expected back from the job worker.");
-      return;
+      return flags.stop(null, "Row 1 needs the item code coming back and the quantity you expect back from the job worker.");
     }
 
     // Check for stock shortages in selected store and prompt warning
@@ -697,7 +700,8 @@
         alert(res.error);
         return;
       }
-      alert(res.message || "Record saved successfully.");
+      if (typeof window.showToast === "function") window.showToast(res.message || "DC saved.", "success");
+      else alert(res.message || "Record saved successfully.");
       await initBundle(res.dcId);
     } catch (e) {
       alert("Failed to save DC Outwards: " + e.message);

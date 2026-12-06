@@ -97,6 +97,10 @@
     menu.style.top = `${rect.bottom - host.top - panel.clientTop + panel.scrollTop}px`;
     menu.style.width = `${Math.max(rect.width + 18, 260)}px`;
     menu.hidden = false;
+    const below = host.bottom - rect.bottom;
+    if (menu.offsetHeight > below && rect.top - host.top > below) {
+      menu.style.top = `${rect.top - host.top - panel.clientTop + panel.scrollTop - menu.offsetHeight}px`;
+    }
   }
 
   async function fillPrice(index) {
@@ -107,8 +111,10 @@
     const response = await fetch(`/api/enquiry/rate?vendor=${vendor}&item=${item.id}`);
     if (!response.ok) return;
     const price = await response.json();
-    line.rate = price.rate || "";
-    line.moq = price.moq || "";
+    readLines();
+    const picked = line.picked || {};
+    if (line.rate === picked.rate) line.rate = price.rate || "";
+    if (line.moq === picked.moq) line.moq = price.moq || "";
     line.amount = money((Number(line.moq) || 0) * (Number(line.rate) || 0));
     paint();
     total();
@@ -123,7 +129,8 @@
     lines[index].code = item.code;
     lines[index].name = item.name;
     lines[index].uom = item.unit || "";
-    paint();
+    lines[index].picked = { moq: lines[index].moq, rate: lines[index].rate };
+    paint(`[data-moq="${index}"]`);
     fillPrice(index);
   }
 
@@ -136,8 +143,14 @@
     return { code: "", name: "", uom: "", moq: "", rate: "", amount: "0.00" };
   }
 
-  function paint() {
+  let painting = false;
+  // focusSel: box to focus afterwards; by default the box that had focus keeps it (same data-* key).
+  function paint(focusSel) {
     menu.hidden = true;
+    const had = grid.contains(document.activeElement) ? document.activeElement : null;
+    const key = had && [...had.attributes].find((a) => /^data-(code|name|uom|moq|rate)$/.test(a.name));
+    // Replacing the focused input fires "change" on the old box mid-repaint; the change handler ignores that.
+    painting = true;
     grid.innerHTML = `<table><thead><tr>
       <th>Sl.No</th><th>Item Code / Part No.</th><th>Item/Component Name</th><th>UOM</th><th>MOQ</th><th>Rate</th><th>Amount</th><th style="width:36px"></th>
     </tr></thead><tbody>${lines.map((line, index) => `<tr>
@@ -152,8 +165,102 @@
     </tr>`).join("")}</tbody></table>
     <div class="erp-grid-add-bar">
       <button type="button" id="enq-btn-add-line" class="btn erp-btn-add-line">+ Add Item</button>
-      <span class="erp-grid-hint">Type Item Code, click the arrow to pick, or press [F5] Item Master</span>
+      <span class="erp-grid-hint">Type an item code and press Enter, or click the arrow to pick. Enter moves along the row; Enter on Rate goes to the next line. [F5] Item Master. Ctrl+S saves.</span>
     </div>`;
+    painting = false;
+    const sel = focusSel || (key ? `[${key.name}="${key.value}"]` : "");
+    const target = sel && grid.querySelector(sel);
+    if (target) target.focus();
+    paintWarnings(false);
+  }
+
+  function rowInput(problem) {
+    return grid.querySelector(`[data-${problem.field}="${problem.index}"]`);
+  }
+
+  // Same rules and order as the save check, on the rows that would be saved.
+  // While typing (full = false) only unknown codes are flagged; the rest wait for Save.
+  function rowProblems(full) {
+    const out = [];
+    lines.forEach((line, index) => {
+      const sl = index + 1;
+      const code = String(line.code || "").trim();
+      const name = String(line.name || "").trim();
+      if (!code && !name && !(Number(line.moq) > 0)) return;
+      const add = (field, msg) => out.push({ index, field, msg: `Row ${sl}: ${msg}` });
+      if (!code) { if (full) add("code", "enter an item code."); return; }
+      if (!itemByCode(code)) { add("code", `no item has the code "${code}". Pick one from the list, or press F5 to add it.`); return; }
+      if (!full) return;
+      if (!name) return add("name", "enter the item name.");
+      if (!String(line.uom || "").trim()) return add("uom", "enter the unit, for example Kg or Nos.");
+      const moq = Number(line.moq);
+      if (!Number.isFinite(moq) || moq === 0) add("moq", "minimum order quantity must be more than 0.");
+    });
+    return out;
+  }
+
+  function paintWarnings(full) {
+    grid.querySelectorAll(".enq-row-msg").forEach((node) => node.remove());
+    grid.querySelectorAll("tr.enq-row-bad").forEach((tr) => tr.classList.remove("enq-row-bad"));
+    grid.querySelectorAll('[aria-invalid="true"]').forEach((node) => {
+      node.removeAttribute("aria-invalid");
+      node.removeAttribute("aria-describedby");
+    });
+    const problems = rowProblems(full);
+    problems.forEach((problem) => {
+      const input = rowInput(problem);
+      if (!input) return;
+      const row = input.closest("tr");
+      const note = document.createElement("div");
+      note.className = "enq-row-msg";
+      note.id = `enq-row-${problem.index}-err`;
+      note.textContent = problem.msg;
+      row.classList.add("enq-row-bad");
+      row.children[2].appendChild(note);
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", note.id);
+    });
+    const saveBtn = document.querySelector("#enq-save");
+    if (problems.length) {
+      saveBtn.dataset.problems = String(problems.length);
+      saveBtn.setAttribute("aria-label", `Save (${problems.length} item ${problems.length === 1 ? "problem" : "problems"} to fix)`);
+    } else {
+      delete saveBtn.dataset.problems;
+      saveBtn.removeAttribute("aria-label");
+    }
+    return problems;
+  }
+
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    document.getElementById(`${el.id}-err`)?.remove();
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "enq-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    el.closest("label").appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+  }
+
+  function focusFirstItem() {
+    const codes = [...grid.querySelectorAll("[data-code]")];
+    const target = codes.find((input) => !input.value.trim()) || codes[0];
+    if (target) target.focus();
+  }
+
+  function addLineAndFocus() {
+    readLines();
+    lines.push(emptyLine());
+    paint(`[data-code="${lines.length - 1}"]`);
+    total();
   }
 
   function readLines() {
@@ -189,6 +296,7 @@
   }
 
   function apply(next, blank) {
+    panel.querySelectorAll('.enq-head [aria-invalid="true"]').forEach(clearFlag);
     data = next;
     saved = Boolean(next.note) && !blank;
     fillLists();
@@ -258,24 +366,15 @@
     };
   }
 
+  // Returns the first problem as { msg, el, row } or null. Same checks, same order as before.
   function check(body) {
-    if (!body.vendorCode) return "Please Select a Vendor.....";
-    if (!String(body.no || "").trim()) return "Enter the Enquiry Number..... ";
-    if (!body.lines.length) return "Please Enter the item details by clicking the grid heading...";
-    for (let index = 0; index < body.lines.length; index += 1) {
-      const line = body.lines[index];
-      const sl = index + 1;
-      const code = String(line.code || "").trim();
-      const name = String(line.name || "").trim();
-      const uom = String(line.uom || "").trim();
-      if (!code) return `Enter a Valid  Part No.  for the SlNo.${sl}`;
-      if (!itemByCode(code)) return "Item does not exist ... Press F5 Key to Add New Items!!!";
-      if (!name) return `Enter Item/Component Name for the SlNo. ${sl}`;
-      if (!uom) return `Enter a Valid 'Unit Of Measurements' 'UOM'  in short Form \r\n eg., Kg for Kilograms, Nos for Numbers etc.\r\n for the SlNo.${sl}`;
-      const moq = Number(line.moq);
-      if (!Number.isFinite(moq) || moq === 0) return "Enter the Valid Minimum Order Qty .....  ";
-    }
-    return "";
+    const field = (id) => document.getElementById(id);
+    if (!body.vendorCode) return { msg: "Choose a vendor.", el: field("enq-vendor") };
+    if (!String(body.no || "").trim()) return { msg: "Enter the enquiry number.", el: field("enq-no") };
+    if (!body.lines.length) return { msg: "Add at least one item.", el: grid.querySelector('[data-code="0"]'), row: true };
+    const first = rowProblems(true)[0];
+    if (first) return { msg: first.msg, el: rowInput(first), row: true };
+    return null;
   }
 
   async function save(modify) {
@@ -284,7 +383,22 @@
     try {
       const body = payload();
       const problem = check(body);
-      if (problem) return showInfo(problem);
+      if (problem) {
+        if (!problem.el) return showInfo(problem.msg);
+        if (problem.row) {
+          if (!paintWarnings(true).length) {
+            const row = problem.el.closest("tr");
+            const note = document.createElement("div");
+            note.className = "enq-row-msg";
+            note.setAttribute("role", "alert");
+            note.textContent = problem.msg;
+            row.classList.add("enq-row-bad");
+            row.children[2].appendChild(note);
+          }
+        } else flagField(problem.el, problem.msg);
+        problem.el.focus();
+        return;
+      }
       if (!(await askYes(modify ? "Are You Sure To Modify ?" : "Are You Sure To Save ?"))) return;
       const response = await fetch("/api/enquiry/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json();
@@ -312,12 +426,7 @@
 
   grid.addEventListener("click", (event) => {
     if (event.target.closest("#enq-btn-add-line")) {
-      readLines();
-      lines.push(emptyLine());
-      paint();
-      total();
-      const input = grid.querySelector(`[data-code="${lines.length - 1}"]`);
-      if (input) input.focus();
+      addLineAndFocus();
       return;
     }
     const delBtn = event.target.closest("[data-del]");
@@ -364,6 +473,13 @@
   grid.addEventListener("keydown", (event) => {
     digitsOnly(event);
     const input = event.target;
+    if (event.key === "Escape" && !menu.hidden) {
+      // Close the pick list only; app.js would otherwise treat Escape as "close the window".
+      event.preventDefault();
+      event.stopPropagation();
+      menu.hidden = true;
+      return;
+    }
     if (input.matches("[data-code]") && !menu.hidden) {
       const buttons = [...menu.querySelectorAll("[data-pick]")];
       let active = Number(menu.dataset.active || 0);
@@ -387,27 +503,42 @@
         menu.dataset.index = input.dataset.code;
         choose(item.code);
       }
+      return;
+    }
+    if (event.key === "Enter" && input.matches("[data-name], [data-uom], [data-moq]")) {
+      event.preventDefault();
+      const index = input.dataset.name || input.dataset.uom || input.dataset.moq;
+      const next = input.matches("[data-moq]") ? "rate" : (input.matches("[data-name]") ? "uom" : "moq");
+      grid.querySelector(`[data-${next}="${index}"]`)?.focus();
+      return;
+    }
+    if (event.key === "Enter" && input.matches("[data-rate]")) {
+      event.preventDefault();
+      const index = Number(input.dataset.rate);
+      readLines();
+      paintWarnings(false);
+      if (index === lines.length - 1) addLineAndFocus();
+      else grid.querySelector(`[data-code="${index + 1}"]`)?.focus();
+      return;
     }
     if (event.key === "ArrowDown" && input.matches("[data-name], [data-uom], [data-moq], [data-rate]")) {
       const index = Number(input.dataset.name || input.dataset.uom || input.dataset.moq || input.dataset.rate);
-      if (index === lines.length - 1) {
-        readLines();
-        lines.push({ code: "", name: "", uom: "", moq: "", rate: "", amount: "0.00" });
-        paint();
-        total();
-        const next = grid.querySelector(`[data-code="${index + 1}"]`);
-        if (next) next.focus();
-      }
+      if (index === lines.length - 1) addLineAndFocus();
     }
   });
 
   grid.addEventListener("change", (event) => {
+    if (painting) return;
     const input = event.target;
-    if (!input.matches("[data-code]")) return;
-    const item = findTyped(input.value);
-    if (!item) return;
-    menu.dataset.index = input.dataset.code;
-    choose(item.code);
+    if (!input.matches("[data-code], [data-name], [data-uom], [data-moq]")) return;
+    const item = input.matches("[data-code]") && findTyped(input.value);
+    if (item) {
+      menu.dataset.index = input.dataset.code;
+      choose(item.code);
+      return;
+    }
+    readLines();
+    paintWarnings(false);
   });
 
   menu.addEventListener("mousedown", (event) => {
@@ -416,6 +547,43 @@
     event.preventDefault();
     choose(button.dataset.pick);
   });
+
+  // Read-only boxes are skipped by Tab; they still show their values.
+  document.querySelector("#enq-prefix").tabIndex = -1;
+  document.querySelector("#enq-total").tabIndex = -1;
+
+  panel.addEventListener("keydown", (event) => {
+    const target = event.target;
+    const inEditable = target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, select, [contenteditable="true"]');
+    if (event.key === "End" && !inEditable) {
+      event.preventDefault();
+      window.closeEnq();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      menu.hidden = true;
+      const saveBtn = document.querySelector("#enq-save");
+      if (!saveBtn.disabled) saveBtn.click();
+      return;
+    }
+    if (event.key === "Enter" && target.id === "enq-cert") {
+      // Last header field. Stop wizard-shell's Enter-as-Tab (same element, registered later) moving focus on again.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      focusFirstItem();
+      return;
+    }
+    if (event.key === "F5") {
+      event.preventDefault();
+      if (window.openItem) window.openItem();
+    }
+  });
+
+  // A header field's error clears as soon as the clerk changes that field.
+  const clearHeaderFlag = (event) => { if (!grid.contains(event.target)) clearFlag(event.target); };
+  panel.addEventListener("input", clearHeaderFlag);
+  panel.addEventListener("change", clearHeaderFlag);
 
   document.querySelector("#enq-vendor").addEventListener("change", attentions);
   document.querySelector("#enq-total").addEventListener("keydown", digitsOnly);
@@ -487,7 +655,23 @@
     });
   });
 
+  // Compact layout (enq-layout.css): wizard bar and close button join the title row, Search joins the footer.
+  // Only with that stylesheet linked, so removing its <link> reverts the layout completely.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="enq-layout.css"]')) return;
+    const title = panel.querySelector(":scope > .enq-title");
+    const bar = panel.querySelector(":scope > .erp-wizard-bar");
+    if (title && bar) title.insertBefore(bar, title.querySelector(".corres"));
+    const closeX = document.querySelector("#enq-btn-close-top");
+    if (title && closeX) title.append(closeX);
+    const search = panel.querySelector(":scope > .issue-search-row");
+    const footer = panel.querySelector(":scope > .actions");
+    if (search && footer) footer.prepend(search);
+  }
+  window.addEventListener("load", dockChrome); // after wizard-shell's DOMContentLoaded build, for any opener
+
   window.openEnq = function openEnq(isNew) {
+    dockChrome();
     panel.hidden = false;
     open(isNew ? "?new=1" : "");
   };

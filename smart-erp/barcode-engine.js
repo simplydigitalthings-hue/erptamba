@@ -128,14 +128,14 @@ async function generateQrCodeSvg(text, options = {}) {
  */
 function generateZplCode(labelData, options = {}) {
   const copies = Math.max(1, parseInt(options.copies, 10) || 1);
-  const company = cleanZpl(labelData.companyName || 'TAMBA ERP INDUSTRIAL MFG');
-  const itemCode = cleanZpl(labelData.itemCode || 'PART-001');
-  const itemName = cleanZpl(labelData.itemName || 'PRECISION MACHINED COMPONENT');
+  const company = cleanZpl(labelData.companyName || '');
+  const itemCode = cleanZpl(labelData.itemCode || '');
+  const itemName = cleanZpl(labelData.itemName || '');
   const drgNo = cleanZpl(labelData.drgNo || '-');
-  const matGrade = cleanZpl(labelData.matGrade || 'STD');
-  const heatNo = cleanZpl(labelData.heatNo || 'HT-GEN-01');
-  const batchNo = cleanZpl(labelData.batchNo || 'BT-2026-01');
-  const qty = cleanZpl(String(labelData.qty || '100'));
+  const matGrade = cleanZpl(labelData.matGrade || '-');
+  const heatNo = cleanZpl(labelData.heatNo || '-');
+  const batchNo = cleanZpl(labelData.batchNo || '-');
+  const qty = cleanZpl(String(labelData.qty || '-'));
   const uom = cleanZpl(labelData.uom || 'NOS');
   const dateStr = cleanZpl(labelData.date || new Date().toISOString().slice(0, 10));
 
@@ -196,15 +196,15 @@ function generateZplCode(labelData, options = {}) {
  * Supports A4-24UP (3x8 grid), THERMAL-100x50, and THERMAL-50x25.
  */
 async function generateLabelHtml(labelData, template = 'A4-24UP', copies = 24) {
-  const itemCode = labelData.itemCode || 'PART-001';
-  const itemName = labelData.itemName || 'PRECISION COMPONENT';
+  const itemCode = labelData.itemCode || '';
+  const itemName = labelData.itemName || '';
   const drgNo = labelData.drgNo || '-';
-  const matGrade = labelData.matGrade || 'SS-304';
-  const heatNo = labelData.heatNo || 'HT-BRASS-704';
-  const batchNo = labelData.batchNo || 'BT-2026-081';
-  const qty = labelData.qty || '100';
+  const matGrade = labelData.matGrade || '-';
+  const heatNo = labelData.heatNo || '-';
+  const batchNo = labelData.batchNo || '-';
+  const qty = labelData.qty || '-';
   const uom = labelData.uom || 'NOS';
-  const company = labelData.companyName || 'GREY INDUSTRIES LTD';
+  const company = labelData.companyName || '';
   const dateStr = labelData.date || new Date().toISOString().slice(0, 10);
 
   // Traceability Payload for 2D scanner
@@ -784,7 +784,7 @@ async function getLabelItemData(pool, { factoryId, yearLabel, itemId, itemCode, 
      WHERE f.id = $1 LIMIT 1`,
     [fId]
   );
-  const companyName = compRes.rows[0]?.print_head || compRes.rows[0]?.name || 'GREY INDUSTRIES LTD';
+  const companyName = compRes.rows[0]?.print_head || compRes.rows[0]?.name || '';
 
   // 2. Fetch Item
   let itemRow = null;
@@ -806,22 +806,12 @@ async function getLabelItemData(pool, { factoryId, yearLabel, itemId, itemCode, 
     itemRow = res.rows[0];
   }
 
-  // Fallback to first item if not found
+  // No item -> no label data. A label is never printed for a guessed item.
   if (!itemRow) {
-    const res = await pool.query(
-      `SELECT item_id, item_code, item_name, measure_unit, drg_no, rack_no, item_desn, hsn_code
-       FROM item
-       WHERE factory_id = $1 AND year_label = $2 ORDER BY item_id ASC LIMIT 1`,
-      [fId, yr]
-    );
-    itemRow = res.rows[0] || {
-      item_id: 1,
-      item_code: 'B1',
-      item_name: 'BRASS BALL VALVE',
-      measure_unit: 'KGs',
-      drg_no: 'D1',
-      rack_no: '1'
-    };
+    if (!itemId && !itemCode) return null;
+    const err = new Error(`Item not found: ${itemCode || itemId}. Pick an item from the item master.`);
+    err.status = 404;
+    throw err;
   }
 
   return {
@@ -831,13 +821,13 @@ async function getLabelItemData(pool, { factoryId, yearLabel, itemId, itemCode, 
     itemId: itemRow.item_id,
     itemCode: itemRow.item_code,
     itemName: itemRow.item_name,
-    drgNo: itemRow.drg_no || 'D1',
-    matGrade: itemRow.item_desn || 'SS-304',
-    rackNo: itemRow.rack_no || 'RACK-01',
+    drgNo: itemRow.drg_no || '',
+    matGrade: itemRow.item_desn || '',
+    rackNo: itemRow.rack_no || '',
     uom: itemRow.measure_unit || 'NOS',
-    qty: qty || '100',
-    heatNo: heatNo || 'HT-BRASS-704',
-    batchNo: batchNo || 'BT-2026-081',
+    qty: qty || '',
+    heatNo: heatNo || '',
+    batchNo: batchNo || '',
     date: new Date().toISOString().slice(0, 10)
   };
 }

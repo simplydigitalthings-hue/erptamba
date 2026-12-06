@@ -635,7 +635,9 @@ async function initDatabase() {
     ALTER TABLE misc ADD COLUMN IF NOT EXISTS authorised_sign text;
     ALTER TABLE misc ADD COLUMN IF NOT EXISTS authorised_contact text;
     ALTER TABLE misc ADD COLUMN IF NOT EXISTS eou_remarks text;
-    ALTER TABLE factories ADD COLUMN IF NOT EXISTS gstin text DEFAULT '29AABCB1234F1Z5';
+    ALTER TABLE misc ADD COLUMN IF NOT EXISTS lut_no text;
+    ALTER TABLE misc ADD COLUMN IF NOT EXISTS lut_upto date;
+    ALTER TABLE factories ADD COLUMN IF NOT EXISTS gstin text;
     ALTER TABLE factories ADD COLUMN IF NOT EXISTS state_code text DEFAULT '29';
     ALTER TABLE factories ADD COLUMN IF NOT EXISTS state_name text DEFAULT 'Karnataka';
 
@@ -894,6 +896,23 @@ async function initDatabase() {
       PRIMARY KEY (factory_id, year_label, purchid, slno)
     );
 
+    -- Incoming inspection per GRN line, saved with the Store Credit Note (Material Inspection & Acceptance).
+    -- Additive: rollback-scn-inspection.sql drops it.
+    CREATE TABLE IF NOT EXISTS scn_purch_insp (
+      factory_id integer NOT NULL REFERENCES factories(id),
+      year_label text NOT NULL,
+      purchid integer NOT NULL,
+      slno integer NOT NULL,
+      item_id integer NOT NULL,
+      ins_by text,
+      ins_date date,
+      sample_count integer DEFAULT 0,
+      rows text,
+      passed integer DEFAULT 0,
+      failed integer DEFAULT 0,
+      PRIMARY KEY (factory_id, year_label, purchid, slno)
+    );
+
     CREATE TABLE IF NOT EXISTS purch_po_track (
       factory_id integer NOT NULL REFERENCES factories(id),
       year_label text NOT NULL,
@@ -961,13 +980,13 @@ async function initDatabase() {
       traveler_no text NOT NULL,
       dc_id integer,
       dc_no text,
-      heat_no text NOT NULL DEFAULT 'HT-BRASS-704',
-      batch_no text NOT NULL DEFAULT 'BT-2026-081',
+      heat_no text,
+      batch_no text,
       item_id_out integer,
       item_id_in integer,
       part_code text NOT NULL,
       part_name text NOT NULL,
-      drawing_rev text DEFAULT 'REV-01',
+      drawing_rev text,
       planned_qty double precision NOT NULL DEFAULT 0,
       completed_qty double precision DEFAULT 0,
       rejected_qty double precision DEFAULT 0,
@@ -1009,31 +1028,49 @@ async function initDatabase() {
       batch_no text,
       alloy_grade text NOT NULL DEFAULT 'IS 319 Gr 1',
       sample_date date DEFAULT CURRENT_DATE,
-      tested_by text DEFAULT 'Quality Lab Metallurgist',
-      lab_equipment text DEFAULT 'Optical Emission Spectrometer (OES-8000)',
-      cu_pct double precision NOT NULL DEFAULT 58.20,
-      zn_pct double precision NOT NULL DEFAULT 39.10,
-      pb_pct double precision NOT NULL DEFAULT 2.20,
-      fe_pct double precision NOT NULL DEFAULT 0.22,
-      sn_pct double precision NOT NULL DEFAULT 0.12,
-      ni_pct double precision NOT NULL DEFAULT 0.06,
-      al_pct double precision NOT NULL DEFAULT 0.02,
-      mn_pct double precision NOT NULL DEFAULT 0.01,
-      as_pct double precision NOT NULL DEFAULT 0.00,
-      si_pct double precision NOT NULL DEFAULT 0.00,
-      total_imp_pct double precision NOT NULL DEFAULT 0.43,
-      tensile_strength_mpa double precision DEFAULT 445.0,
-      elongation_pct double precision DEFAULT 18.5,
-      hardness_val text DEFAULT '128 BHN',
-      rohs_compliant boolean DEFAULT true,
-      rohs_exemption text DEFAULT 'Exemption 6(c) - Copper alloy containing up to 4% lead by weight',
-      reach_compliant boolean DEFAULT true,
-      qa_status text DEFAULT 'PASSED',
+      tested_by text,
+      lab_equipment text,
+      cu_pct double precision,
+      zn_pct double precision,
+      pb_pct double precision,
+      fe_pct double precision,
+      sn_pct double precision,
+      ni_pct double precision,
+      al_pct double precision,
+      mn_pct double precision,
+      as_pct double precision,
+      si_pct double precision,
+      total_imp_pct double precision,
+      tensile_strength_mpa double precision,
+      elongation_pct double precision,
+      hardness_val text,
+      rohs_compliant boolean DEFAULT false,
+      rohs_exemption text,
+      reach_compliant boolean DEFAULT false,
+      qa_status text DEFAULT 'PENDING_REVIEW',
       remarks text,
       created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
       updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT uq_spectro_heat UNIQUE (factory_id, year_label, heat_no)
     );
+    -- existing tables: readings were made up by column defaults; a blank reading must stay blank
+    ALTER TABLE spectro_heat_analysis
+      ALTER COLUMN tested_by DROP DEFAULT, ALTER COLUMN lab_equipment DROP DEFAULT,
+      ALTER COLUMN cu_pct DROP NOT NULL, ALTER COLUMN cu_pct DROP DEFAULT,
+      ALTER COLUMN zn_pct DROP NOT NULL, ALTER COLUMN zn_pct DROP DEFAULT,
+      ALTER COLUMN pb_pct DROP NOT NULL, ALTER COLUMN pb_pct DROP DEFAULT,
+      ALTER COLUMN fe_pct DROP NOT NULL, ALTER COLUMN fe_pct DROP DEFAULT,
+      ALTER COLUMN sn_pct DROP NOT NULL, ALTER COLUMN sn_pct DROP DEFAULT,
+      ALTER COLUMN ni_pct DROP NOT NULL, ALTER COLUMN ni_pct DROP DEFAULT,
+      ALTER COLUMN al_pct DROP NOT NULL, ALTER COLUMN al_pct DROP DEFAULT,
+      ALTER COLUMN mn_pct DROP NOT NULL, ALTER COLUMN mn_pct DROP DEFAULT,
+      ALTER COLUMN as_pct DROP NOT NULL, ALTER COLUMN as_pct DROP DEFAULT,
+      ALTER COLUMN si_pct DROP NOT NULL, ALTER COLUMN si_pct DROP DEFAULT,
+      ALTER COLUMN total_imp_pct DROP NOT NULL, ALTER COLUMN total_imp_pct DROP DEFAULT,
+      ALTER COLUMN tensile_strength_mpa DROP DEFAULT, ALTER COLUMN elongation_pct DROP DEFAULT,
+      ALTER COLUMN hardness_val DROP DEFAULT, ALTER COLUMN rohs_exemption DROP DEFAULT,
+      ALTER COLUMN rohs_compliant SET DEFAULT false, ALTER COLUMN reach_compliant SET DEFAULT false,
+      ALTER COLUMN qa_status SET DEFAULT 'PENDING_REVIEW';
 
     CREATE TABLE IF NOT EXISTS packing_consignments (
       packing_id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -1050,17 +1087,17 @@ async function initDatabase() {
       part_name text,
       heat_no text,
       batch_no text,
-      drawing_rev text DEFAULT 'REV-01',
-      apw_grams double precision NOT NULL DEFAULT 15.000,
+      drawing_rev text,
+      apw_grams double precision NOT NULL,
       sample_pieces integer DEFAULT 20,
-      sample_weight_grams double precision DEFAULT 300.0,
-      target_box_qty integer DEFAULT 1000,
+      sample_weight_grams double precision,
+      target_box_qty integer,
       total_cartons integer DEFAULT 1,
       total_qty_pieces double precision DEFAULT 0,
       total_net_weight_kg double precision DEFAULT 0,
       total_gross_weight_kg double precision DEFAULT 0,
       total_tare_weight_kg double precision DEFAULT 0,
-      packer_name text DEFAULT 'Packing Station 1',
+      packer_name text,
       status text DEFAULT 'PACKED',
       remarks text,
       created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
@@ -1074,7 +1111,7 @@ async function initDatabase() {
       factory_id integer NOT NULL REFERENCES factories(id),
       carton_no integer NOT NULL,
       carton_barcode text NOT NULL,
-      tare_weight_kg double precision NOT NULL DEFAULT 0.200,
+      tare_weight_kg double precision NOT NULL DEFAULT 0,
       gross_weight_kg double precision NOT NULL DEFAULT 0,
       net_weight_kg double precision NOT NULL DEFAULT 0,
       calculated_qty double precision NOT NULL DEFAULT 0,
@@ -1084,6 +1121,13 @@ async function initDatabase() {
       notes text,
       created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
     );
+
+    -- Existing databases: drop the made-up defaults (heat, batch, piece weight, carton tare, drawing rev).
+    ALTER TABLE prodn_traveler ALTER COLUMN heat_no DROP NOT NULL, ALTER COLUMN heat_no DROP DEFAULT,
+      ALTER COLUMN batch_no DROP NOT NULL, ALTER COLUMN batch_no DROP DEFAULT, ALTER COLUMN drawing_rev DROP DEFAULT;
+    ALTER TABLE packing_consignments ALTER COLUMN apw_grams DROP DEFAULT, ALTER COLUMN sample_weight_grams DROP DEFAULT,
+      ALTER COLUMN target_box_qty DROP DEFAULT, ALTER COLUMN packer_name DROP DEFAULT, ALTER COLUMN drawing_rev DROP DEFAULT;
+    ALTER TABLE packing_cartons ALTER COLUMN tare_weight_kg SET DEFAULT 0;
 
     CREATE INDEX IF NOT EXISTS idx_packing_consignments_search ON packing_consignments (factory_id, year_label, packing_no, ref_doc_no, part_code);
     CREATE INDEX IF NOT EXISTS idx_packing_cartons_packing_id ON packing_cartons (packing_id);
@@ -1096,19 +1140,19 @@ async function initDatabase() {
       gauge_type text NOT NULL DEFAULT 'THREAD_PLUG_GO_NOGO',
       thread_standard text NOT NULL DEFAULT 'METRIC_ISO',
       thread_size text NOT NULL,
-      class_of_fit text DEFAULT '6H',
-      pitch_mm double precision DEFAULT 1.5,
-      pitch_dia_go_nominal double precision DEFAULT 15.026,
-      pitch_dia_nogo_nominal double precision DEFAULT 15.216,
-      manufacturer_brand text DEFAULT 'Baker Gauges',
+      class_of_fit text,
+      pitch_mm double precision,
+      pitch_dia_go_nominal double precision,
+      pitch_dia_nogo_nominal double precision,
+      manufacturer_brand text,
       serial_no text,
-      storage_location text DEFAULT 'Tool Crib Rack B-1',
+      storage_location text DEFAULT 'Tool Crib',
       current_location text DEFAULT 'Tool Crib',
       issued_to text,
       rated_wear_life_cycles integer NOT NULL DEFAULT 10000,
       accumulated_cycles integer NOT NULL DEFAULT 0,
       calib_interval_months integer NOT NULL DEFAULT 6,
-      last_calib_date date DEFAULT CURRENT_DATE,
+      last_calib_date date,
       next_calib_due_date date,
       gauge_status text NOT NULL DEFAULT 'ACTIVE',
       remarks text,
@@ -1124,12 +1168,12 @@ async function initDatabase() {
       calib_date date NOT NULL DEFAULT CURRENT_DATE,
       agency_type text NOT NULL DEFAULT 'INTERNAL_LAB',
       cert_number text,
-      calibrated_by text NOT NULL DEFAULT 'Quality Metrology Lab',
+      calibrated_by text NOT NULL,
       go_pitch_dia_measured double precision,
       nogo_pitch_dia_measured double precision,
-      go_wear_status text DEFAULT 'PASS',
-      nogo_wear_status text DEFAULT 'PASS',
-      overall_result text NOT NULL DEFAULT 'PASS',
+      go_wear_status text,
+      nogo_wear_status text,
+      overall_result text NOT NULL,
       next_due_date date NOT NULL,
       cycles_at_calib integer DEFAULT 0,
       remarks text,
@@ -1149,19 +1193,19 @@ async function initDatabase() {
       drg_no text,
       machine_category text NOT NULL DEFAULT 'CNC_TURNING',
       mach_name text NOT NULL,
-      controller_type text DEFAULT 'Fanuc 0i-TF',
+      controller_type text,
       collet_spec text NOT NULL,
-      bar_feeder_stop_mm double precision DEFAULT 38.5,
-      raw_material_grade text DEFAULT 'CW617N',
-      raw_bar_shape text DEFAULT 'HEX',
-      raw_bar_size text DEFAULT '19mm Hex',
-      cnc_program_no text DEFAULT 'O1042',
-      cycle_time_seconds double precision NOT NULL DEFAULT 14.0,
-      setup_time_mins double precision DEFAULT 45,
-      spindle_rpm integer DEFAULT 2800,
-      cutting_feed double precision DEFAULT 0.08,
-      coolant_type text DEFAULT 'SOLUBLE_OIL_5PCT',
-      parting_blade_width_mm double precision DEFAULT 2.0,
+      bar_feeder_stop_mm double precision,
+      raw_material_grade text,
+      raw_bar_shape text,
+      raw_bar_size text,
+      cnc_program_no text,
+      cycle_time_seconds double precision NOT NULL,
+      setup_time_mins double precision,
+      spindle_rpm integer,
+      cutting_feed double precision,
+      coolant_type text,
+      parting_blade_width_mm double precision,
       traub_cam_profile text,
       traub_gear_ratio text,
       tooling_layout jsonb DEFAULT '[]'::jsonb,
@@ -1171,6 +1215,19 @@ async function initDatabase() {
       updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT uq_machine_recipe_factory_code UNIQUE (factory_id, year_label, recipe_code)
     );
+
+    -- Existing databases: drop the made-up gauge, calibration and setup-recipe defaults.
+    ALTER TABLE thread_gauges ALTER COLUMN class_of_fit DROP DEFAULT, ALTER COLUMN pitch_mm DROP DEFAULT,
+      ALTER COLUMN pitch_dia_go_nominal DROP DEFAULT, ALTER COLUMN pitch_dia_nogo_nominal DROP DEFAULT,
+      ALTER COLUMN manufacturer_brand DROP DEFAULT, ALTER COLUMN storage_location SET DEFAULT 'Tool Crib',
+      ALTER COLUMN last_calib_date DROP DEFAULT;
+    ALTER TABLE gauge_calibration_logs ALTER COLUMN calibrated_by DROP DEFAULT, ALTER COLUMN go_wear_status DROP DEFAULT,
+      ALTER COLUMN nogo_wear_status DROP DEFAULT, ALTER COLUMN overall_result DROP DEFAULT;
+    ALTER TABLE machine_setup_recipes ALTER COLUMN controller_type DROP DEFAULT, ALTER COLUMN bar_feeder_stop_mm DROP DEFAULT,
+      ALTER COLUMN raw_material_grade DROP DEFAULT, ALTER COLUMN raw_bar_shape DROP DEFAULT, ALTER COLUMN raw_bar_size DROP DEFAULT,
+      ALTER COLUMN cnc_program_no DROP DEFAULT, ALTER COLUMN cycle_time_seconds DROP DEFAULT, ALTER COLUMN setup_time_mins DROP DEFAULT,
+      ALTER COLUMN spindle_rpm DROP DEFAULT, ALTER COLUMN cutting_feed DROP DEFAULT, ALTER COLUMN coolant_type DROP DEFAULT,
+      ALTER COLUMN parting_blade_width_mm DROP DEFAULT;
 
     CREATE INDEX IF NOT EXISTS idx_machine_setup_recipes_search ON machine_setup_recipes (factory_id, year_label, item_code, mach_name, machine_category);
     CREATE TABLE IF NOT EXISTS engineering_drawings (
@@ -2059,6 +2116,11 @@ async function initDatabase() {
     ALTER TABLE dcinv ADD COLUMN IF NOT EXISTS igst_amt double precision DEFAULT 0;
     ALTER TABLE dcinv ADD COLUMN IF NOT EXISTS total_gst double precision DEFAULT 0;
     ALTER TABLE dcinv ADD COLUMN IF NOT EXISTS round_off double precision DEFAULT 0;
+    ALTER TABLE dcinv ADD COLUMN IF NOT EXISTS supply_type text DEFAULT 'N';
+    ALTER TABLE dcinv ADD COLUMN IF NOT EXISTS ship_bill_no text;
+    ALTER TABLE dcinv ADD COLUMN IF NOT EXISTS ship_bill_date date;
+    ALTER TABLE dcinv ADD COLUMN IF NOT EXISTS port_code text;
+    ALTER TABLE dcoutgoinginv ADD COLUMN IF NOT EXISTS supply_type text DEFAULT 'N';
 
     ALTER TABLE dcoutgoinginv ADD COLUMN IF NOT EXISTS tax_regime text DEFAULT 'GST';
     ALTER TABLE dcoutgoinginv ADD COLUMN IF NOT EXISTS sac_code text DEFAULT '9988';
@@ -2694,57 +2756,26 @@ async function seedSalaryHeadings() {
   }
 }
 
+// Used to fill missing GSTINs, states, HSN and heat / batch / MTC numbers with made-up values on every start,
+// which turned unregistered customers into "registered" ones. Now it only clears those exact made-up values
+// (idempotent); the state codes it set cannot be told apart from real ones and are left alone.
 async function seedGSTDefaults() {
   await pool.query(`
-    UPDATE factories
-    SET gstin = COALESCE(gstin, '29AABCB1234F1Z5'),
-        state_code = COALESCE(state_code, '29'),
-        state_name = COALESCE(state_name, 'Karnataka')
-    WHERE gstin IS NULL OR state_code IS NULL;
-
-    UPDATE customer
-    SET gstin = COALESCE(gstin, '29AABCC5678A1Z2'),
-        state_code = COALESCE(state_code, '29'),
-        state_name = COALESCE(state_name, 'Karnataka')
-    WHERE gstin IS NULL OR state_code IS NULL;
-
-    UPDATE supplier
-    SET gstin = COALESCE(gstin, '29AABCS8765B1Z1'),
-        state_code = COALESCE(state_code, '29'),
-        state_name = COALESCE(state_name, 'Karnataka')
-    WHERE gstin IS NULL OR state_code IS NULL;
-
-    UPDATE vendor
-    SET gstin = COALESCE(gstin, '29AABCV4321C1Z4'),
-        state_code = COALESCE(state_code, '29'),
-        state_name = COALESCE(state_name, 'Karnataka')
-    WHERE gstin IS NULL OR state_code IS NULL;
-
-    UPDATE item
-    SET hsn_code = COALESCE(hsn_code, '8482'),
-        gst_rate = COALESCE(gst_rate, 18.0)
-    WHERE hsn_code IS NULL OR gst_rate IS NULL;
-
-    UPDATE purchase_sub
-    SET batch_no = COALESCE(batch_no, 'BT-2026-081'),
-        heat_no = COALESCE(heat_no, 'HT-BRASS-704'),
-        mtc_no = COALESCE(mtc_no, 'MTC-EN10204-982')
-    WHERE heat_no IS NULL;
-
-    UPDATE store_add_sub
-    SET batch_no = COALESCE(batch_no, 'BT-2026-081'),
-        heat_no = COALESCE(heat_no, 'HT-BRASS-704')
-    WHERE heat_no IS NULL;
-
-    UPDATE dcinvsub
-    SET batch_no = COALESCE(batch_no, 'BT-2026-081'),
-        heat_no = COALESCE(heat_no, 'HT-BRASS-704')
-    WHERE heat_no IS NULL;
-
-    UPDATE dcoutgoingsubinv
-    SET batch_no = COALESCE(batch_no, 'BT-2026-081'),
-        heat_no = COALESCE(heat_no, 'HT-BRASS-704')
-    WHERE heat_no IS NULL;
+    UPDATE factories SET gstin = NULL WHERE gstin = '29AABCB1234F1Z5';
+    ALTER TABLE factories ALTER COLUMN gstin DROP DEFAULT;
+    UPDATE customer SET gstin = NULL WHERE gstin = '29AABCC5678A1Z2';
+    UPDATE supplier SET gstin = NULL WHERE gstin = '29AABCS8765B1Z1';
+    UPDATE vendor SET gstin = NULL WHERE gstin = '29AABCV4321C1Z4';
+    UPDATE item SET gst_rate = 18.0 WHERE gst_rate IS NULL;
+    UPDATE purchase_sub SET heat_no = NULL WHERE heat_no = 'HT-BRASS-704';
+    UPDATE purchase_sub SET batch_no = NULL WHERE batch_no = 'BT-2026-081';
+    UPDATE store_add_sub SET heat_no = NULL WHERE heat_no = 'HT-BRASS-704';
+    UPDATE store_add_sub SET batch_no = NULL WHERE batch_no = 'BT-2026-081';
+    UPDATE dcinvsub SET heat_no = NULL WHERE heat_no = 'HT-BRASS-704';
+    UPDATE dcinvsub SET batch_no = NULL WHERE batch_no = 'BT-2026-081';
+    UPDATE dcoutgoingsubinv SET heat_no = NULL WHERE heat_no = 'HT-BRASS-704';
+    UPDATE dcoutgoingsubinv SET batch_no = NULL WHERE batch_no = 'BT-2026-081';
+    UPDATE purchase_sub SET mtc_no = NULL WHERE mtc_no = 'MTC-EN10204-982';
   `);
 }
 

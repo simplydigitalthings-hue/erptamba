@@ -11,9 +11,9 @@
   const THEME_STORAGE_KEY = "smart_erp_theme";
 
   // 1. THEME ENGINE (Dark / Light Mode)
+  // One mode only: the Foundry dark windows are part of light mode, so the old dark mode and its toggle are gone.
+  // A saved "dark" choice from before is ignored and overwritten.
   function getPreferredTheme() {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "dark" || saved === "light") return saved;
     return "light";
   }
 
@@ -33,17 +33,6 @@
       btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
       btn.setAttribute("title", `Switch to ${theme === "dark" ? "Light" : "Dark"} Mode`);
     }
-  }
-
-  function toggleTheme() {
-    const current = document.documentElement.getAttribute("data-theme") || "light";
-    const next = current === "dark" ? "light" : "dark";
-    applyTheme(next);
-    showToast(
-      `Switched to ${next === "dark" ? "Dark Modern Cockpit" : "Crisp Light Mode"}`,
-      "info",
-      2500
-    );
   }
 
   // 2. NON-BLOCKING TOAST NOTIFICATION SYSTEM
@@ -337,24 +326,6 @@
     const theme = getPreferredTheme();
     applyTheme(theme);
 
-    // Wire Theme Toggle in user preferences menu (preserving SVG icon)
-    const mainBar = document.querySelector(".main-bar");
-    if (mainBar) {
-      let toggleBtn = document.getElementById("btn-toggle-theme");
-      if (!toggleBtn) {
-        toggleBtn = document.createElement("button");
-        toggleBtn.id = "btn-toggle-theme";
-        toggleBtn.type = "button";
-        toggleBtn.className = "theme-toggle-btn";
-        const label = document.createElement("span");
-        label.className = "theme-label";
-        toggleBtn.appendChild(label);
-        const rightContainer = mainBar.querySelector(".main-bar-right") || mainBar.querySelector("div") || mainBar;
-        rightContainer.appendChild(toggleBtn);
-      }
-      applyTheme(theme);
-      toggleBtn.onclick = toggleTheme;
-    }
   }
 
   // Initialize immediately or on DOMContentLoaded
@@ -366,7 +337,6 @@
 
   // Expose global APIs
   window.showToast = showToast;
-  window.toggleTheme = toggleTheme;
   window.applyTheme = applyTheme;
   window.initTablePagination = initTablePagination;
   window.debounce = debounce;

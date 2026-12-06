@@ -12,7 +12,8 @@
     },
     nextId: 1,
     isLocked: false,
-    lockReason: ""
+    lockReason: "",
+    rowNotes: {} // line index -> message shown under the item name
   };
   let isSaving = false;
 
@@ -52,7 +53,8 @@
   const btnX = document.getElementById("scnpurch-btn-x");
 
   function nowIsoDate() {
-    return new Date().toISOString().split("T")[0];
+    const d = new Date(); // local date: toISOString gives yesterday before 05:30 IST
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
   function renderSelectOptions(selectElem, items, valueField, textField, emptyLabel) {
@@ -77,6 +79,55 @@
   function formatNum(n) {
     const v = Number(n);
     return isNaN(v) ? "0.00" : v.toFixed(2);
+  }
+
+  function isEditing() {
+    return state.mode === "new" || state.mode === "modify";
+  }
+
+  // Entry errors sit beside the field or on the item row (scnpurch-layout.css), never as a pop-up.
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    document.getElementById(`${el.id}-err`)?.remove();
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "scnpurch-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    (section.querySelector(`label[for="${el.id}"]`) || el.parentElement).appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+    if (!el.disabled) el.focus();
+  }
+
+  function setRowNote(idx, message) {
+    if (message) state.rowNotes[idx] = message;
+    else delete state.rowNotes[idx];
+    const tr = itemsBody.querySelector(`tr[data-idx="${idx}"]`);
+    if (!tr) return;
+    tr.querySelector(".scnpurch-row-msg")?.remove();
+    tr.classList.toggle("scnpurch-row-bad", Boolean(message));
+    if (message) {
+      const note = document.createElement("div");
+      note.className = "scnpurch-row-msg";
+      note.setAttribute("role", "alert");
+      note.textContent = message;
+      tr.children[2].appendChild(note);
+    }
+  }
+
+  function inspLabel(line) {
+    const r = line.insp;
+    if (!r) return isEditing() ? "Inspect" : "Not inspected";
+    const checked = r.passed + r.failed;
+    if (r.failed) return `${r.failed} of ${checked} failed`;
+    return checked ? `${r.passed}/${checked} OK` : "Inspected";
   }
 
   function updateCardText(grnDate, vendorName, dcNo, dcDate) {
@@ -145,11 +196,19 @@
               : `<span>${escapeHtml(line.remarks || "")}</span>`
           }
         </td>
+        <td>
+          ${
+            line.insp || isEditing
+              ? `<button type="button" class="scnpurch-insp-btn" data-insp="${idx}" data-state="${line.insp ? (line.insp.failed ? "bad" : "ok") : "none"}">${escapeHtml(inspLabel(line))}</button>`
+              : `<span class="scnpurch-insp-none">Not inspected</span>`
+          }
+        </td>
         <td style="text-align: right;" id="scnpurch-tostock-${idx}">${formatNum(line.qtyToStock)}</td>
         <td style="text-align: right;">${formatNum(line.currentStk)}</td>
       `;
 
       itemsBody.appendChild(tr);
+      if (state.rowNotes[idx]) setRowNote(idx, state.rowNotes[idx]);
     });
 
     attachGridEvents();
@@ -164,10 +223,10 @@
         let accp = parseFloat(e.target.value) || 0;
         if (accp < 0) accp = 0;
         if (accp > line.qtyRecd) {
-          alert("Accepted Qty cannot be more than Recd Qty");
           accp = line.qtyRecd;
           e.target.value = accp;
-        }
+          setRowNote(idx, `Row ${idx + 1}: accepted can't be more than received (${formatNum(line.qtyRecd)}).`);
+        } else setRowNote(idx, null);
         line.qtyAccp = accp;
         line.qtyRej = Math.max(0, +(line.qtyRecd - accp).toFixed(2));
         line.qtyToStock = accp;
@@ -199,10 +258,10 @@
         let rej = parseFloat(e.target.value) || 0;
         if (rej < 0) rej = 0;
         if (rej > line.qtyRecd) {
-          alert("Rejected Qty cannot be more than Recd Qty");
           rej = line.qtyRecd;
           e.target.value = rej;
-        }
+          setRowNote(idx, `Row ${idx + 1}: rejected can't be more than received (${formatNum(line.qtyRecd)}).`);
+        } else setRowNote(idx, null);
         line.qtyRej = rej;
         line.qtyAccp = Math.max(0, +(line.qtyRecd - rej).toFixed(2));
         line.qtyToStock = line.qtyAccp;
@@ -237,7 +296,10 @@
         if (e.key === "Enter") {
           e.preventDefault();
           const idx = Number(e.target.dataset.idx);
-          if (idx + 1 < state.lines.length) {
+          const inspBtn = itemsBody.querySelector(`[data-insp="${idx}"]`);
+          if (inspBtn) {
+            inspBtn.focus();
+          } else if (idx + 1 < state.lines.length) {
             const nextAccp = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${idx + 1}"]`);
             if (nextAccp) {
               nextAccp.focus();
@@ -253,6 +315,8 @@
 
   function applyBundle(data) {
     if (!data) return;
+    state.rowNotes = {};
+    section.querySelectorAll('.scnpurch-panels-grid [aria-invalid="true"]').forEach(clearFlag);
     if (data.meta) state.meta = data.meta;
     state.nextId = data.nextId || 1;
     state.isLocked = !!data.isLocked;
@@ -352,6 +416,7 @@
       if (data.costCntrId) cmbCostCntr.value = String(data.costCntrId);
 
       state.lines = data.lines || [];
+      state.rowNotes = {};
       renderGrid();
 
       // Focus destination store
@@ -365,55 +430,37 @@
     if (isSaving) return;
     isSaving = true;
     try {
+      // Same checks, same order as before; each problem is shown where it is fixed.
       const purchId = Number(cmbGrnId.value);
-      if (!purchId) {
-        alert("Not a Valid GRN Number...");
-        cmbGrnId.focus();
-        return;
-      }
+      if (!purchId) return flagField(cmbGrnId, "Choose the GRN.");
 
       const sourceStoreId = Number(cmbSourceStore.value);
-      if (!sourceStoreId) {
-        alert("Please Select a Store from which the Stock is to be Reduced");
-        cmbSourceStore.focus();
-        return;
-      }
+      if (!sourceStoreId) return flagField(cmbGrnId, "This GRN has no receiving store, so stock can't be moved from it.");
 
       const destStoreId = Number(cmbDestStore.value);
-      if (!destStoreId) {
-        alert("Please Select a Store to which the stock is to be Added");
-        cmbDestStore.focus();
-        return;
-      }
+      if (!destStoreId) return flagField(cmbDestStore, "Choose the store to add stock to.");
 
-      if (sourceStoreId === destStoreId) {
-        alert("Both Stores should not be the same ... ");
-        cmbDestStore.focus();
-        return;
-      }
+      if (sourceStoreId === destStoreId) return flagField(cmbDestStore, "Choose a store other than the source store.");
 
-      if (!state.lines.length) {
-        alert("Part No./ Items");
-        return;
-      }
+      if (!state.lines.length) return flagField(cmbGrnId, "This GRN has no items.");
 
+      const focusAccp = (i) => itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${i}"]`)?.focus();
       for (let i = 0; i < state.lines.length; i++) {
         const l = state.lines[i];
         if (l.qtyAccp + l.qtyRej === 0 && l.qtyRecd > 0) {
-          alert("Both Accepted Qty and Rejected Qty should not be Zero... ");
-          const accpInput = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${i}"]`);
-          if (accpInput) accpInput.focus();
-          return;
+          setRowNote(i, `Row ${i + 1}: enter the accepted or rejected quantity.`);
+          return focusAccp(i);
         }
         if (Math.abs(l.qtyAccp + l.qtyRej - l.qtyRecd) > 0.0001) {
-          alert(`Line ${i + 1}: Accepted Qty + Rejected Qty (${l.qtyAccp + l.qtyRej}) must equal Received Qty (${l.qtyRecd})`);
-          const accpInput = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${i}"]`);
-          if (accpInput) accpInput.focus();
-          return;
+          setRowNote(i, `Row ${i + 1}: accepted + rejected must equal received (${formatNum(l.qtyRecd)}).`);
+          return focusAccp(i);
         }
       }
 
-      if (!confirm("Are You Sure To Save?")) return;
+      const okSave = typeof window.erpConfirm === "function"
+        ? await window.erpConfirm({ title: "Save SCN", message: "Are You Sure To Save?", confirmLabel: "Save", focusConfirm: true })
+        : window.confirm("Are You Sure To Save?");
+      if (!okSave) return;
 
       const payload = {
         scnPurchId: Number(txtId.value) || 0,
@@ -455,7 +502,10 @@
       return;
     }
 
-    if (!confirm("Are You Sure To Delete The Record?")) return;
+    const okDelete = typeof window.erpConfirm === "function"
+      ? await window.erpConfirm({ title: "Delete SCN", message: "Are You Sure To Delete The Record?", confirmLabel: "Delete", tone: "danger" })
+      : window.confirm("Are You Sure To Delete The Record?");
+    if (!okDelete) return;
 
     try {
       const res = await fetch("/api/scnpurch/delete", {
@@ -670,6 +720,7 @@
   });
 
   function closeWindow() {
+    inspEl.hidden = true;
     section.hidden = true;
     state.mode = "view";
   }
@@ -677,15 +728,261 @@
   btnClose.addEventListener("click", closeWindow);
   btnX.addEventListener("click", closeWindow);
 
-  // Keyboard shortcuts (End = Exit)
+  // Keyboard shortcuts: End closes (not while typing in a field), Ctrl+S saves. The inspection panel has its own keys.
   section.addEventListener("keydown", (e) => {
-    if (e.key === "End") {
+    if (!inspEl.hidden) return;
+    const t = e.target;
+    const inEditable = t.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, select, [contenteditable="true"]');
+    if (e.key === "End" && !inEditable) {
       e.preventDefault();
       closeWindow();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if (!btnSave.disabled) btnSave.click();
     }
   });
 
+  // A header field's error clears as soon as the clerk changes that field.
+  const clearHeaderFlag = (e) => { if (!itemsBody.contains(e.target) && !inspEl.contains(e.target)) clearFlag(e.target); };
+  section.addEventListener("input", clearHeaderFlag);
+  section.addEventListener("change", clearHeaderFlag);
+
+  // ---- Incoming inspection panel (one GRN line; saved with the SCN) ----------
+  const inspEl = document.getElementById("scnpurch-insp");
+  const inspItem = document.getElementById("scnpurch-insp-item");
+  const inspBy = document.getElementById("scnpurch-insp-by");
+  const inspByList = document.getElementById("scnpurch-insp-by-list");
+  const inspDate = document.getElementById("scnpurch-insp-date");
+  const inspN = document.getElementById("scnpurch-insp-n");
+  const inspRecd = document.getElementById("scnpurch-insp-recd");
+  const inspHead = document.getElementById("scnpurch-insp-thead");
+  const inspBody = document.getElementById("scnpurch-insp-body");
+  const inspSummary = document.getElementById("scnpurch-insp-summary");
+  const inspAdd = document.getElementById("scnpurch-insp-add");
+  const inspDel = document.getElementById("scnpurch-insp-del");
+  const inspCancel = document.getElementById("scnpurch-insp-cancel");
+  const inspDone = document.getElementById("scnpurch-insp-done");
+  const insp = { idx: -1, draft: null, editable: false, returnTo: null };
+  let inspectors = null;
+  let lastInsBy = "";
+
+  function blankCheck(n) {
+    return { desc: "", dimens: "", loTol: "", hiTol: "", readings: Array(n).fill("") };
+  }
+
+  async function loadInspectors() {
+    if (inspectors) return;
+    inspectors = [];
+    try {
+      const res = await fetch("/api/inspection-inde/meta");
+      const data = await res.json();
+      inspectors = Array.isArray(data.inspectors) ? data.inspectors : [];
+    } catch (err) {
+      console.error("Inspectors list:", err);
+    }
+    inspByList.innerHTML = inspectors.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  }
+
+  function paintInsp() {
+    const n = insp.draft.sampleCount;
+    const ro = insp.editable ? "" : "readonly";
+    inspHead.innerHTML = `<tr><th>#</th><th>Check</th><th>Dimension</th><th>Lo Tol</th><th>Hi Tol</th>${
+      Array.from({ length: n }, (_, j) => `<th>${j + 1}</th>`).join("")}</tr>`;
+    insp.draft.rows.forEach((row) => {
+      row.readings = Array.from({ length: n }, (_, j) => (row.readings || [])[j] || "");
+    });
+    inspBody.innerHTML = insp.draft.rows.length
+      ? insp.draft.rows.map((row, r) => `<tr>
+          <td>${r + 1}</td>
+          <td><input data-r="${r}" data-f="desc" value="${escapeHtml(row.desc)}" maxlength="100" aria-label="Check ${r + 1}" ${ro}></td>
+          <td><input data-r="${r}" data-f="dimens" value="${escapeHtml(row.dimens)}" maxlength="30" aria-label="Dimension, check ${r + 1}" ${ro}></td>
+          <td><input data-r="${r}" data-f="loTol" value="${escapeHtml(row.loTol)}" maxlength="20" aria-label="Lo Tol, check ${r + 1}" ${ro}></td>
+          <td><input data-r="${r}" data-f="hiTol" value="${escapeHtml(row.hiTol)}" maxlength="20" aria-label="Hi Tol, check ${r + 1}" ${ro}></td>
+          ${row.readings.map((v, j) => `<td><input data-r="${r}" data-f="s${j}" value="${escapeHtml(v)}" maxlength="20" aria-label="Sample ${j + 1}, check ${r + 1}" ${ro}></td>`).join("")}
+        </tr>`).join("")
+      : `<tr><td colspan="${5 + n}" class="scnpurch-insp-empty">No checks recorded.</td></tr>`;
+    markInsp();
+  }
+
+  function markInsp() {
+    inspBody.querySelectorAll('input[data-f^="s"]').forEach((input) => {
+      const mark = window.InspCheck.readingStatus(insp.draft.rows[input.dataset.r], input.value);
+      input.classList.toggle("is-pass", mark === "pass");
+      input.classList.toggle("is-fail", mark === "fail");
+      if (mark === "fail") input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    });
+    const n = insp.draft.sampleCount;
+    const sum = window.InspCheck.summarize(insp.draft.rows, n);
+    const unchecked = n - sum.checked;
+    let text = "No readings yet.";
+    if (sum.failed) text = `${sum.failed} of ${n} samples failed`;
+    else if (sum.checked) text = `${sum.passed} of ${n} samples within tolerance`;
+    if (sum.checked && unchecked) text += `, ${unchecked} not checked`;
+    inspSummary.textContent = text;
+    inspSummary.dataset.state = sum.failed ? "bad" : (sum.checked ? "ok" : "none");
+    return sum;
+  }
+
+  async function openInsp(idx) {
+    const line = state.lines[idx];
+    if (!line) return;
+    insp.idx = idx;
+    insp.editable = isEditing();
+    insp.returnTo = itemsBody.querySelector(`[data-insp="${idx}"]`);
+    const n = line.insp ? line.insp.sampleCount : Math.max(1, Math.min(10, Math.round(Number(line.qtyRecd)) || 1));
+    insp.draft = line.insp
+      ? JSON.parse(JSON.stringify(line.insp))
+      : { insBy: lastInsBy, insDate: dtpDate.value || nowIsoDate(), sampleCount: n, rows: [] };
+    if (!line.insp && insp.editable) {
+      try {
+        const res = await fetch(`/api/inspection/item-template?itemId=${Number(line.itemId) || 0}`);
+        const data = await res.json();
+        if (data && data.exists && Array.isArray(data.template)) {
+          insp.draft.rows = data.template.map((t) => ({ ...blankCheck(n), desc: t.desc || "", dimens: t.dimens || "", loTol: t.loTol || "", hiTol: t.hiTol || "" }));
+        }
+      } catch (err) {
+        console.error("Item checks:", err);
+      }
+      if (!insp.draft.rows.length) insp.draft.rows = [blankCheck(n), blankCheck(n), blankCheck(n)];
+    }
+    loadInspectors();
+    inspItem.textContent = `Row ${idx + 1} · ${line.itemCode || ""} · ${line.itemName || ""}`;
+    inspRecd.textContent = `Received ${formatNum(line.qtyRecd)}`;
+    clearFlag(inspBy);
+    inspBy.value = insp.draft.insBy || "";
+    inspDate.value = insp.draft.insDate || "";
+    inspN.value = String(insp.draft.sampleCount);
+    [inspBy, inspDate, inspN].forEach((el) => { el.disabled = !insp.editable; });
+    inspAdd.hidden = inspDel.hidden = inspCancel.hidden = !insp.editable;
+    inspDone.textContent = insp.editable ? "Done" : "Close";
+    paintInsp();
+    inspEl.hidden = false;
+    const firstReading = inspBody.querySelector('input[data-f="s0"]');
+    (insp.editable ? (inspBy.value ? firstReading || inspBy : inspBy) : inspDone).focus();
+  }
+
+  function closeInsp() {
+    inspEl.hidden = true;
+    const back = itemsBody.querySelector(`[data-insp="${insp.idx}"]`) || insp.returnTo;
+    if (back && back.isConnected) back.focus();
+  }
+
+  function finishInsp() {
+    if (!insp.editable) return closeInsp();
+    const idx = insp.idx;
+    const line = state.lines[idx];
+    const rows = insp.draft.rows.filter((r) => r.desc.trim() || r.dimens.trim() || r.readings.some((v) => String(v).trim()));
+    const hasReadings = rows.some((r) => r.readings.some((v) => String(v).trim()));
+    insp.draft.insBy = inspBy.value.trim();
+    if (hasReadings && !insp.draft.insBy) return flagField(inspBy, "Enter who inspected this item.");
+    const sum = window.InspCheck.summarize(rows, insp.draft.sampleCount);
+    line.insp = rows.length ? { ...insp.draft, rows, passed: sum.passed, failed: sum.failed } : null;
+    if (insp.draft.insBy) lastInsBy = insp.draft.insBy;
+    if (line.insp && !sum.failed && sum.passed) {
+      line.qtyAccp = line.qtyRecd;
+      line.qtyRej = 0;
+      line.qtyToStock = line.qtyRecd;
+      setRowNote(idx, null);
+    } else if (sum.failed) {
+      setRowNote(idx, `${sum.failed} sample${sum.failed === 1 ? "" : "s"} failed. Enter the accepted and rejected quantity.`);
+    }
+    inspEl.hidden = true;
+    renderGrid();
+    const next = sum.failed
+      ? itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${idx}"]`)
+      : itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${idx + 1}"]`) || btnSave;
+    if (next) {
+      next.focus();
+      if (next.select) next.select();
+    }
+  }
+
+  itemsBody.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-insp]");
+    if (btn) openInsp(Number(btn.dataset.insp));
+  });
+
+  inspBody.addEventListener("input", (e) => {
+    const input = e.target;
+    const row = insp.draft.rows[input.dataset.r];
+    if (!row) return;
+    const f = input.dataset.f;
+    if (f[0] === "s" && f !== "s") row.readings[Number(f.slice(1))] = input.value;
+    else row[f] = input.value;
+    markInsp();
+  });
+  inspBy.addEventListener("input", () => { insp.draft.insBy = inspBy.value; clearFlag(inspBy); });
+  inspDate.addEventListener("change", () => { insp.draft.insDate = inspDate.value; });
+  inspN.addEventListener("change", () => {
+    const n = Math.max(1, Math.min(10, Math.round(Number(inspN.value)) || 1));
+    inspN.value = String(n);
+    insp.draft.sampleCount = n;
+    paintInsp();
+  });
+  inspAdd.addEventListener("click", () => {
+    insp.draft.rows.push(blankCheck(insp.draft.sampleCount));
+    paintInsp();
+    inspBody.querySelector(`input[data-r="${insp.draft.rows.length - 1}"][data-f="desc"]`)?.focus();
+  });
+  inspDel.addEventListener("click", () => {
+    if (insp.draft.rows.length > 1) insp.draft.rows.pop();
+    paintInsp();
+  });
+  inspCancel.addEventListener("click", closeInsp);
+  document.getElementById("scnpurch-insp-x").addEventListener("click", closeInsp);
+  inspDone.addEventListener("click", finishInsp);
+
+  // Panel keys: Esc closes it (not the window), Ctrl+Enter = Done, Enter moves to the next box, Tab stays inside.
+  inspEl.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeInsp();
+      return;
+    }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      finishInsp();
+      return;
+    }
+    const boxes = [...inspEl.querySelectorAll("input:not([disabled]):not([readonly])")];
+    if (e.key === "Enter" && e.target.matches("input")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const at = boxes.indexOf(e.target);
+      (boxes[at + 1] || inspDone).focus();
+      return;
+    }
+    if (e.key === "Tab") {
+      const all = [...inspEl.querySelectorAll("input:not([disabled]), button:not([hidden])")].filter((el) => el.offsetParent !== null);
+      if (!all.length) return;
+      if (e.shiftKey && document.activeElement === all[0]) { e.preventDefault(); all[all.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === all[all.length - 1]) { e.preventDefault(); all[0].focus(); }
+    }
+  });
+  inspEl.addEventListener("mousedown", (e) => { if (e.target === inspEl) closeInsp(); });
+
+  // Compact layout (scnpurch-layout.css): Search SCN joins the footer, the quantity note joins the items card.
+  // Only with that stylesheet linked, so removing its <link> reverts the layout completely.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="scnpurch-layout.css"]')) return;
+    const bottom = section.querySelector(".scnpurch-bottom-row");
+    const toolbar = section.querySelector(".scnpurch-toolbar");
+    const search = section.querySelector(".scnpurch-search-box");
+    const guide = document.getElementById("scnpurch-unit-guide");
+    const wrapper = section.querySelector(".scnpurch-grid-wrapper");
+    if (search && toolbar && search.parentElement !== toolbar) toolbar.prepend(search);
+    if (guide && wrapper && guide.previousElementSibling !== wrapper) wrapper.after(guide);
+    if (bottom && !bottom.querySelector("*")) bottom.hidden = true;
+  }
+  window.addEventListener("load", dockChrome);
+
   window.openScnPurchFromGrn = async function (ctx) {
+    dockChrome();
     if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
     section.classList.remove("erp-panel-parked");
     section.removeAttribute("aria-hidden");
@@ -703,6 +1000,7 @@
   };
 
   window.openScnPurch = function () {
+    dockChrome();
     section.hidden = false;
     loadInitial();
   };

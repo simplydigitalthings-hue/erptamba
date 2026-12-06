@@ -35,11 +35,14 @@
     otherChrg: document.getElementById("invmfg-other-chrg"),
     totVal: document.getElementById("invmfg-tot-val"),
     curr: document.getElementById("invmfg-curr"),
+    exchRow: document.getElementById("invmfg-exch-row"),
+    todayVal: document.getElementById("invmfg-today-val"),
 
     // GST Regime & Controls
     regimeGst: document.getElementById("invmfg-regime-gst"),
     gstPanel: document.getElementById("invmfg-gst-panel"),
     posState: document.getElementById("invmfg-pos-state"),
+    supplyType: document.getElementById("invmfg-supply-type"),
     supplyNature: document.getElementById("invmfg-supply-nature"),
     taxableAmt: document.getElementById("invmfg-taxable-amt"),
     totGst: document.getElementById("invmfg-tot-gst"),
@@ -47,6 +50,7 @@
     cgstAmt: document.getElementById("invmfg-cgst-amt"),
     sgstAmt: document.getElementById("invmfg-sgst-amt"),
     igstRow: document.getElementById("invmfg-igst-row"),
+    igstLabel: document.querySelector('label[for="invmfg-igst-amt"]'),
     igstAmt: document.getElementById("invmfg-igst-amt"),
     roundOff: document.getElementById("invmfg-round-off"),
 
@@ -89,6 +93,15 @@
     btnEouSave: document.getElementById("invmfg-eou-btn-save"),
     btnEouClose: document.getElementById("invmfg-eou-btn-close"),
     btnEouX: document.getElementById("invmfg-eou-btn-x"),
+    btnExport: document.getElementById("invmfg-btn-export"),
+    expModal: document.getElementById("invmfg-exp-modal"),
+    expLblInv: document.getElementById("invmfg-exp-lbl-inv"),
+    expSbNo: document.getElementById("invmfg-exp-sb-no"),
+    expSbDate: document.getElementById("invmfg-exp-sb-date"),
+    expPort: document.getElementById("invmfg-exp-port"),
+    btnExpSave: document.getElementById("invmfg-exp-btn-save"),
+    btnExpClose: document.getElementById("invmfg-exp-btn-close"),
+    btnExpX: document.getElementById("invmfg-exp-btn-x"),
 
     // Debit Note Modal (frmDbCrNote)
     debitModal: document.getElementById("invmfg-debit-modal"),
@@ -145,10 +158,13 @@
     dom.pfRs.readOnly = !isEdit;
     dom.otherChrg.readOnly = !isEdit;
     dom.curr.disabled = !isEdit;
+    if (dom.todayVal) dom.todayVal.readOnly = !isEdit;
+    if (dom.supplyType) dom.supplyType.disabled = !isEdit;
 
     dom.btnNew.disabled = isEdit;
     dom.btnSave.disabled = !isEdit;
     dom.btnDelete.disabled = isEdit || !currentNote;
+    if (dom.btnExport) dom.btnExport.disabled = isEdit || !currentNote || !window.erpSupplyTax.isExport(currentNote.supplyType);
 
     dom.btnFirst.disabled = isEdit || meta.ids.length === 0;
     dom.btnPrev.disabled = isEdit || meta.ids.length === 0;
@@ -157,14 +173,16 @@
     dom.btnFind.disabled = isEdit;
   }
 
-  function populateDropdowns() {
+  function populateDropdowns(forNew) {
     // Customer
     dom.cust.innerHTML = "";
     const emptyOpt = document.createElement("option");
     emptyOpt.value = "";
     emptyOpt.textContent = "-- Select Customer --";
     dom.cust.appendChild(emptyOpt);
-    const custList = (mode === "new" && meta.customers.length > 0) ? meta.customers : meta.allCustomers;
+    // forNew, not the current mode: the mode is still the previous record's here, so a saved invoice lost its
+    // customer after New, and New listed every customer instead of those with DCs waiting
+    const custList = (forNew && meta.customers.length > 0) ? meta.customers : meta.allCustomers;
     for (const c of custList) {
       const opt = document.createElement("option");
       opt.value = c.id;
@@ -195,10 +213,24 @@
     }
     const rOpt = meta.currencies.find(c => c.name.toUpperCase().includes("RUPEE"));
     if (rOpt) dom.curr.value = rOpt.id;
+    syncExchRow();
   }
 
   let factoryState = "29";
   let gstStates = [];
+
+  // Exchange rate: asked only for a foreign currency; GSTR-1 and the e-invoice convert with it.
+  function isRupeeCurrency(id) {
+    const cu = (meta.currencies || []).find(c => String(c.id) === String(id));
+    return !cu || cu.name.toUpperCase().includes("RUPEE");
+  }
+  function syncExchRow() {
+    if (!dom.exchRow) return;
+    const foreign = !isRupeeCurrency(dom.curr.value);
+    dom.exchRow.style.display = foreign ? "flex" : "none";
+    if (!foreign) dom.todayVal.value = 1;
+  }
+
 
   async function loadGstStates() {
     if (gstStates.length || !dom.posState) return;
@@ -239,24 +271,12 @@
 
     const taxableBase = Math.round((basic + pfAmt) * 100) / 100;
     const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
-    const isIntraState = (posState === factoryState);
-
-    let cgstAmt = 0;
-    let sgstAmt = 0;
-    let igstAmt = 0;
-
-    if (isIntraState) {
-      if (dom.supplyNature) dom.supplyNature.textContent = `Intra-State Supply (State ${posState}: CGST 9% + SGST 9%)`;
-      if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = "flex";
-      if (dom.igstRow) dom.igstRow.style.display = "none";
-      cgstAmt = Math.round(taxableBase * 9) / 100;
-      sgstAmt = Math.round(taxableBase * 9) / 100;
-    } else {
-      if (dom.supplyNature) dom.supplyNature.textContent = `Inter-State Supply (State ${posState}: IGST 18%)`;
-      if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = "none";
-      if (dom.igstRow) dom.igstRow.style.display = "flex";
-      igstAmt = Math.round(taxableBase * 18) / 100;
-    }
+    const split = window.erpSupplyTax.gstSplit(taxableBase, dom.supplyType ? dom.supplyType.value : "N", posState, factoryState);
+    const { cgstAmt, sgstAmt, igstAmt } = split;
+    if (dom.supplyNature) dom.supplyNature.textContent = split.label;
+    if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = split.intra ? "flex" : "none";
+    if (dom.igstRow) dom.igstRow.style.display = split.intra ? "none" : "flex";
+    setIgstLabel();
 
     const totalGst = Math.round((cgstAmt + sgstAmt + igstAmt) * 100) / 100;
     const rawTotal = taxableBase + totalGst + otherChrg;
@@ -345,14 +365,12 @@
       if (dom.totGst) dom.totGst.value = "0.00";
       if (dom.roundOff) dom.roundOff.value = "0.00";
       const posState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
-      const isIntra = (posState === factoryState);
-      if (dom.supplyNature) {
-        dom.supplyNature.textContent = isIntra
-          ? `Intra-State Supply (State ${posState}: CGST 9% + SGST 9%)`
-          : `Inter-State Supply (State ${posState}: IGST 18%)`;
-      }
+      const split = window.erpSupplyTax.gstSplit(0, dom.supplyType ? dom.supplyType.value : "N", posState, factoryState);
+      const isIntra = split.intra;
+      if (dom.supplyNature) dom.supplyNature.textContent = split.label;
       if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
       if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+      setIgstLabel();
       return;
     }
 
@@ -385,11 +403,25 @@
         dom.supplyNature.textContent = `Inter-State Supply (State ${posState}: IGST ${iRate}%)`;
       }
     }
+    if (dom.supplyNature && note.supplyType && note.supplyType !== "N") {
+      dom.supplyNature.textContent = window.erpSupplyTax.gstSplit(0, note.supplyType, posState, factoryState).label;
+    }
     if (dom.cgstSgstRow) dom.cgstSgstRow.style.display = isIntra ? "flex" : "none";
     if (dom.igstRow) dom.igstRow.style.display = isIntra ? "none" : "flex";
+    setIgstLabel();
+  }
+
+  // The IGST label in the markup says 18%; an export under LUT is 0%.
+  function setIgstLabel() {
+    if (dom.igstLabel) dom.igstLabel.textContent = `IGST (${dom.supplyType && window.erpSupplyTax.needsLut(dom.supplyType.value) ? 0 : window.erpSupplyTax.GST_RATE}%):`;
+  }
+
+  function localDate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
   function renderNote(note) {
+    clearAllFlags();
     currentNote = note;
     if (!note) {
       dom.cust.value = "";
@@ -398,7 +430,7 @@
       dom.rem.value = "";
       dom.no.value = meta.nextNo || "1";
       const now = new Date();
-      dom.date.value = now.toISOString().slice(0, 10);
+      dom.date.value = localDate(now);
       dom.time.value = now.toTimeString().slice(0, 5);
       dom.payterm.value = "";
       dom.pfPerc.value = "";
@@ -406,8 +438,10 @@
       dom.otherChrg.value = "";
       dom.totVal.value = "0.00";
       if (dom.posState) dom.posState.value = factoryState || "29";
+      if (dom.supplyType) dom.supplyType.value = "N";
       const rOpt = meta.currencies.find(c => c.name.toUpperCase().includes("RUPEE"));
       if (rOpt) dom.curr.value = rOpt.id;
+      syncExchRow();
       lines = [];
       renderLines();
       renderGstSummaryFromNote(null);
@@ -443,8 +477,11 @@
     dom.otherChrg.value = note.anyOtherChrg ? String(note.anyOtherChrg) : "";
     dom.totVal.value = fmt2(note.totVal || 0);
     dom.curr.value = note.currId || 1;
+    if (dom.todayVal) dom.todayVal.value = Number(note.todayVal || 1);
+    syncExchRow();
 
     if (dom.posState) dom.posState.value = note.posState || factoryState || "29";
+    if (dom.supplyType) dom.supplyType.value = window.erpSupplyTax.typeOf(note.supplyType);
 
     lines = (note.lines || []).map(l => ({ ...l }));
     renderLines();
@@ -488,9 +525,10 @@
       if (data.factoryState) factoryState = String(data.factoryState);
       await loadGstStates();
 
-      populateDropdowns();
+      populateDropdowns(isNew);
 
       if (isNew) {
+        clearAllFlags();
         currentNote = null;
         dom.cust.value = "";
         dom.altCust.value = "";
@@ -498,7 +536,7 @@
         dom.rem.value = "";
         dom.no.value = meta.nextNo;
         const now = new Date();
-        dom.date.value = now.toISOString().slice(0, 10);
+        dom.date.value = localDate(now);
         dom.time.value = now.toTimeString().slice(0, 5);
         dom.payterm.value = "";
         dom.pfPerc.value = "";
@@ -507,9 +545,11 @@
         dom.totVal.value = "0.00";
         const rOpt = meta.currencies.find(c => c.name.toUpperCase().includes("RUPEE"));
         if (rOpt) dom.curr.value = rOpt.id;
+        syncExchRow();
         lines = [];
         renderLines();
         if (dom.posState) dom.posState.value = factoryState || "29";
+        if (dom.supplyType) dom.supplyType.value = "N";
         renderGstSummaryFromNote(null);
         setMode("new");
         updateCorresButton(0, 0);
@@ -536,6 +576,7 @@
     renderLines();
     if (!custId) {
       if (dom.posState) dom.posState.value = factoryState || "29";
+      if (dom.supplyType) dom.supplyType.value = "N";
       recalcTotals();
       return;
     }
@@ -544,6 +585,7 @@
     if (cObj && dom.posState) {
       dom.posState.value = cObj.stateCode || factoryState || "29";
     }
+    if (dom.supplyType) dom.supplyType.value = window.erpSupplyTax.defaultSupplyType(cObj && cObj.stateCode);
     recalcTotals();
 
     try {
@@ -560,6 +602,7 @@
         if (def.packforwardinrs) dom.pfRs.value = String(def.packforwardinrs);
         if (def.payterm) dom.payterm.value = def.payterm;
         if (def.currid) dom.curr.value = def.currid;
+        syncExchRow();
       }
     } catch (err) {
       console.error("Failed to load customer DCs:", err);
@@ -605,48 +648,79 @@
   });
 
   if (dom.posState) dom.posState.addEventListener("change", recalcTotals);
+  if (dom.supplyType) dom.supplyType.addEventListener("change", recalcTotals);
+  dom.curr.addEventListener("change", syncExchRow);
 
   // Toolbar Actions
   dom.btnNew.addEventListener("click", async () => {
     await fetchBundle(null, true);
   });
 
+  // Entry errors: shown inside the field label (invoice-mfg-layout.css), all at once, never as a pop-up.
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    const noteId = el.getAttribute("aria-describedby");
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    if (noteId) document.getElementById(noteId)?.remove();
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "invmfg-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    (dom.section.querySelector(`label[for="${el.id}"]`) || el.parentElement).appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+    return el;
+  }
+
+  function clearAllFlags() {
+    dom.section.querySelectorAll('[aria-invalid="true"]').forEach(clearFlag);
+    delete dom.btnSave.dataset.problems;
+  }
+
+  dom.section.addEventListener("input", (e) => clearFlag(e.target));
+  dom.section.addEventListener("change", (e) => clearFlag(e.target));
+
   dom.btnSave.addEventListener("click", async () => {
     if (isSaving) return;
     isSaving = true;
     try {
+    clearAllFlags();
     const custId = Number(dom.cust.value || 0);
-    if (!custId) {
-      alert("Select a customer Name.....");
-      dom.cust.focus();
-      return;
-    }
-
     const invNo = dom.no.value.trim();
-    if (!invNo) {
-      alert("Enter the Invoice Number .....");
-      dom.no.focus();
-      return;
-    }
-
     const currId = Number(dom.curr.value || 0);
-    if (!currId) {
-      alert("Please Select an existing Currency Name....");
-      dom.curr.focus();
-      return;
-    }
-
     const dcIds = Array.from(dom.dcs.selectedOptions).map(o => Number(o.value)).filter(Boolean);
-    if (dcIds.length === 0) {
-      alert("Select atleast a DC..... ");
-      dom.dcs.focus();
-      return;
-    }
-
     recalcTotals();
     const totVal = Number(dom.totVal.value || 0);
-    if (!(totVal > 0)) {
-      alert("Enter a Valid  Invoice Value .....");
+
+    const problems = []; // focus targets, in screen order
+    if (!custId) problems.push(flagField(dom.cust, "Choose the customer."));
+    if (custId && dcIds.length === 0) {
+      problems.push(flagField(dom.dcs, dom.dcs.options.length ? "Tick at least one DC to invoice." : "This customer has no DCs waiting for an invoice."));
+    }
+    if (!invNo) problems.push(flagField(dom.no, "Enter the invoice number."));
+    if (dcIds.length && !(totVal > 0)) problems.push(flagField(dom.totVal, "The invoice value is 0: check the rates on the DC lines."));
+    if (!currId) problems.push(flagField(dom.curr, "Choose the currency."));
+    if (currId && dom.todayVal && !isRupeeCurrency(currId) && !(Number(dom.todayVal.value) > 0)) {
+      problems.push(flagField(dom.todayVal, "Enter the exchange rate (Rs per unit of this currency)."));
+    }
+    if (custId && dom.supplyType) {
+      const cObj = (meta.allCustomers || []).find(c => c.id === custId) || (meta.customers || []).find(c => c.id === custId);
+      const party = window.erpSupplyTax.partyProblem(dom.supplyType.value, { posState: dom.posState ? dom.posState.value : "", gstin: cObj && cObj.gstin });
+      if (party) problems.push(flagField(dom.supplyType, party));
+    }
+    if (Number(dom.pfPerc.value || 0) > 0 && Number(dom.pfRs.value || 0) > 0) {
+      dom.pfRs.closest("details")?.setAttribute("open", ""); // P&F sits in the collapsed optional panel
+      problems.push(flagField(dom.pfRs, "Fill P&F % or P&F Rs, not both."));
+    }
+    if (problems.length) {
+      dom.btnSave.dataset.problems = String(problems.length);
+      problems[0].focus();
       return;
     }
 
@@ -656,6 +730,8 @@
     if (!okSave) return;
 
     const activePosState = dom.posState ? (dom.posState.value || factoryState || "29") : (factoryState || "29");
+    const supplyType = dom.supplyType ? dom.supplyType.value : "N";
+    const split = window.erpSupplyTax.gstSplit(0, supplyType, activePosState, factoryState);
     const payload = {
       isNew: (mode === "new"),
       custId,
@@ -679,16 +755,17 @@
       otherCharges: Number(dom.otherChrg.value || 0),
       totVal,
       currId,
-      todayVal: 1.0,
+      todayVal: dom.todayVal && !isRupeeCurrency(currId) ? Number(dom.todayVal.value) : 1,
       invRem: dom.rem.value.trim(),
       taxRegime: "GST",
       posState: activePosState,
+      supplyType,
       taxableAmt: Number(dom.taxableAmt ? dom.taxableAmt.value : 0) || 0,
-      cgstRate: (activePosState === factoryState) ? 9 : 0,
+      cgstRate: split.cgstRate,
       cgstAmt: Number(dom.cgstAmt ? dom.cgstAmt.value : 0) || 0,
-      sgstRate: (activePosState === factoryState) ? 9 : 0,
+      sgstRate: split.sgstRate,
       sgstAmt: Number(dom.sgstAmt ? dom.sgstAmt.value : 0) || 0,
-      igstRate: (activePosState !== factoryState) ? 18 : 0,
+      igstRate: split.igstRate,
       igstAmt: Number(dom.igstAmt ? dom.igstAmt.value : 0) || 0,
       totalGst: Number(dom.totGst ? dom.totGst.value : 0) || 0,
       roundOff: Number(dom.roundOff ? dom.roundOff.value : 0) || 0,
@@ -702,10 +779,16 @@
     };
 
     const res = await apiPost("/api/invoice-mfg/save", payload);
+    if (res.error && res.field === "supplyType" && dom.supplyType) {
+      dom.btnSave.dataset.problems = "1";
+      flagField(dom.supplyType, res.error).focus();
+      return;
+    }
     if (res.error) {
       alert(res.error);
       return;
     }
+    if (res.warning && typeof window.showToast === "function") window.showToast(res.warning, "warning", 10000);
 
     await fetchBundle(res.invNo || invNo, false);
     if (!window._erpSuppressSaveAlert) {
@@ -822,6 +905,12 @@
     return c ? (c.name || c.curr_name || "Rupees") : "Rupees";
   }
 
+  // LUT / IGST-paid export line on the prints (GLOSSARY.md: Supply type)
+  function exportDeclaration(note, compRaw) {
+    const text = window.erpSupplyTax.declaration(note.supplyType, compRaw && compRaw.lutNo);
+    return text ? `<div class="doc-note-alert">${window.PrintKit.esc(text)}</div>` : "";
+  }
+
   function printTaxInvoice(note, compRaw) {
     const PK = window.PrintKit;
     const comp = PK.companyContext(compRaw);
@@ -833,7 +922,7 @@
     const pfAmt = pfPerc > 0 ? (basicSum * pfPerc / 100) : pfRs;
     const assessable = basicSum + pfAmt;
 
-    const isInter = (note.posState && note.posState !== factoryState) || (note.igstAmt > 0);
+    const isInter = (note.posState && note.posState !== factoryState) || (note.igstAmt > 0) || (note.supplyType && note.supplyType !== "N");
     const posState = note.posState || comp.stateCode || "29";
     const taxableAmt = note.taxableAmt != null ? Number(note.taxableAmt) : assessable;
     const cgstAmt = note.cgstAmt != null ? Number(note.cgstAmt) : (!isInter ? Math.round(taxableAmt * 9) / 100 : 0);
@@ -872,6 +961,7 @@
             ["Transport / Veh", `${note.transport || "-"}${note.vehicleNo ? " (" + note.vehicleNo + ")" : ""}`]
           ])}
         </div>
+        ${exportDeclaration(note, compRaw)}
         ${note.areNo ? `<div class="doc-note-alert">${PK.esc(note.areType || "ARE-1")}: ${PK.esc(note.areNo)} Dt ${PK.fmtDate(note.areDate)}${note.d3SalesNo ? ` | D-3 Sales: ${PK.esc(note.d3SalesNo)} Dt ${PK.fmtDate(note.d3SalesDate)}` : ""}</div>` : ""}
         <table class="doc-table">
           <thead>
@@ -925,7 +1015,7 @@
               ${!isInter ? `
                 <tr><td>CGST @ 9%</td><td class="doc-num">${PK.fmtRs(cgstAmt)}</td></tr>
                 <tr><td>SGST @ 9%</td><td class="doc-num">${PK.fmtRs(sgstAmt)}</td></tr>
-              ` : `<tr><td>IGST @ 18%</td><td class="doc-num">${PK.fmtRs(igstAmt)}</td></tr>`}
+              ` : `<tr><td>IGST @ ${window.erpSupplyTax.needsLut(note.supplyType) ? 0 : 18}%</td><td class="doc-num">${PK.fmtRs(igstAmt)}</td></tr>`}
               <tr><td><strong>Total GST</strong></td><td class="doc-num"><strong>${PK.fmtRs(totalGst)}</strong></td></tr>
               ${otherChrg > 0 ? `<tr><td>Other Charges</td><td class="doc-num">${PK.fmtRs(otherChrg)}</td></tr>` : ""}
               ${roundOff !== 0 ? `<tr><td>Round Off</td><td class="doc-num">${PK.fmtRs(roundOff)}</td></tr>` : ""}
@@ -1053,7 +1143,7 @@
 
     const html = `
       <div class="doc-sheet">
-        ${PK.masthead(comp, { kicker: "Rule 19 / ARE-1 / EOU Export", title: "COMMERCIAL EXPORT INVOICE", subtitle: note.invNo, copyLabel: "EXPORT ORIGINAL" })}
+        ${PK.masthead(comp, { kicker: note.supplyType && note.supplyType !== "N" ? window.erpSupplyTax.SUPPLY_TYPES[note.supplyType] : "Export Invoice", title: "COMMERCIAL EXPORT INVOICE", subtitle: note.invNo, copyLabel: "EXPORT ORIGINAL" })}
         <div class="doc-meta-grid doc-meta-grid--3">
           ${PK.partyCard("Consignee / Importer", { name: note.custName, address: note.custAddr })}
           ${PK.partyCard("Buyer (If Other)", { name: note.altCustName || "Same as Consignee", address: note.altCustName ? note.altCustAddr : "" })}
@@ -1062,11 +1152,14 @@
             ["Invoice Date", PK.fmtDate(note.invDate)],
             ["Buyer Order / PO", note.poNo ? `${note.poNo}${note.poDate ? " Dt " + PK.fmtDate(note.poDate) : ""}` : ""],
             ["ARE Type / No.", `${note.areType || "ARE-1"} - ${note.areNo || "N/A"}`],
+            ...(note.shipBillNo ? [["Shipping Bill", `${note.shipBillNo}${note.shipBillDate ? " Dt " + PK.fmtDate(note.shipBillDate) : ""}`]] : []),
+            ...(note.portCode ? [["Port Code", note.portCode]] : []),
             ["Country of Origin", "INDIA"],
             ["Destination", note.transTo || "OVERSEAS"],
             ["Terms", note.payTerm || "LC / TT"]
           ])}
         </div>
+        ${exportDeclaration(note, compRaw)}
         <table class="doc-table">
           <thead>
             <tr>
@@ -1091,6 +1184,7 @@
             `).join("")}
           </tbody>
           <tfoot>
+            ${Number(note.igstAmt || 0) > 0 ? `<tr><td colspan="5" class="doc-num">IGST @ 18% (included in the total)</td><td class="doc-num">${PK.fmtNum(note.igstAmt, 2)}</td></tr>` : ""}
             <tr>
               <td colspan="2" class="doc-num">Total Quantity</td>
               <td class="doc-num">${PK.fmtNum(totalQty, 2)}</td>
@@ -1185,6 +1279,59 @@
     alert(res.message || "EOU Details saved successfully.");
     dom.eouModal.hidden = true;
   });
+
+  // Export Details: shipping bill and port code of a saved export invoice (the modal sits outside dom.section)
+  const expFlag = (el, message) => {
+    const note = document.createElement("span");
+    note.className = "invmfg-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    el.parentElement.appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+    el.focus();
+  };
+  const expClearFlags = () => dom.expModal.querySelectorAll(".invmfg-field-err").forEach((n) => {
+    const el = document.getElementById(n.id.replace(/-err$/, ""));
+    if (el) { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); }
+    n.remove();
+  });
+  if (dom.btnExport) {
+    dom.btnExport.addEventListener("click", () => {
+      if (!currentNote || !window.erpSupplyTax.isExport(currentNote.supplyType)) return;
+      expClearFlags();
+      dom.expLblInv.textContent = currentNote.invNo;
+      dom.expSbNo.value = currentNote.shipBillNo || "";
+      dom.expSbDate.value = currentNote.shipBillDate || "";
+      dom.expPort.value = currentNote.portCode || "";
+      dom.expModal.hidden = false;
+      dom.expSbNo.focus();
+    });
+    const closeExp = () => { dom.expModal.hidden = true; dom.btnExport.focus(); };
+    dom.btnExpClose.addEventListener("click", closeExp);
+    dom.btnExpX.addEventListener("click", closeExp);
+    dom.expModal.addEventListener("input", expClearFlags);
+    dom.btnExpSave.addEventListener("click", async () => {
+      expClearFlags();
+      const payload = {
+        invNo: currentNote.invNo,
+        shipBillNo: dom.expSbNo.value.trim(),
+        shipBillDate: dom.expSbDate.value,
+        portCode: dom.expPort.value.trim().toUpperCase()
+      };
+      if (payload.shipBillNo && !/^\d{1,7}$/.test(payload.shipBillNo)) return expFlag(dom.expSbNo, "The shipping bill number is up to 7 digits.");
+      if (payload.portCode && !/^[A-Z0-9]{6}$/.test(payload.portCode)) return expFlag(dom.expPort, "The port code is 6 letters or digits, for example INNSA1.");
+      const res = await apiPost("/api/invoice-mfg/export-details", payload);
+      if (res.error) {
+        const el = { shipBillNo: dom.expSbNo, shipBillDate: dom.expSbDate, portCode: dom.expPort }[res.field] || dom.expSbNo;
+        return expFlag(el, res.error);
+      }
+      Object.assign(currentNote, { shipBillNo: res.shipBillNo, shipBillDate: res.shipBillDate, portCode: res.portCode });
+      if (typeof window.showToast === "function") window.showToast("Export Details saved.", "success");
+      closeExp();
+    });
+  }
 
   // Debit Note Dialog (frmDbCrNote)
   let debitMaxAllowed = 0;
@@ -1342,7 +1489,7 @@
         heat = lines[0].heat_no || lines[0].heat || "";
       }
       if (!heat) {
-        heat = prompt("Enter Heat Number for MTC 3.1 Certificate:", "HT-BRASS-701");
+        heat = prompt("Enter Heat Number for MTC 3.1 Certificate:", "");
       }
       if (heat && heat.trim()) {
         const url = `/api/print?type=mtc&heat_no=${encodeURIComponent(heat.trim())}`;
@@ -1442,6 +1589,7 @@
   };
 
   window.openInvoiceMfgFromDc = async function (ctx) {
+    dockChrome();
     if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
     dom.section.classList.remove("erp-panel-parked");
     dom.section.removeAttribute("aria-hidden");
@@ -1465,7 +1613,25 @@
   dom.btnClose.addEventListener("click", () => window.closeInvoiceMfg());
 
   // Window openers
+  // Compact layout (invoice-mfg-layout.css): wizard bar joins the title bar, Find goes back to the search box and
+  // "More Actions" sits next to Save. Only with that stylesheet linked, so removing its <link> reverts it.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="invoice-mfg-layout.css"]')) return;
+    const title = dom.section.querySelector(".invmfg-titlebar");
+    const bar = dom.section.querySelector(".invmfg-card > .erp-wizard-bar");
+    if (title && bar) title.insertBefore(bar, title.lastElementChild);
+    if (dom.btnFind.parentElement !== dom.searchNo.parentElement) {
+      dom.btnFind.classList.remove("erp-more-menu-item");
+      dom.btnFind.removeAttribute("role");
+      dom.searchNo.after(dom.btnFind);
+    }
+    const more = dom.section.querySelector(".invmfg-footer > .erp-more-actions-wrap");
+    if (more) dom.btnSave.after(more);
+  }
+  window.addEventListener("load", dockChrome);
+
   window.openInvoiceMfg = async function (isNew = false) {
+    dockChrome();
     if (!window.ERP_MULTI_TAB) {
       if (window.closeCompany) window.closeCompany();
       if (window.closeProdn) window.closeProdn();

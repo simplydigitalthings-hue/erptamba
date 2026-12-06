@@ -40,7 +40,7 @@
 
     if (!q) {
       if (statusMsg) {
-        statusMsg.textContent = "Please enter an Invoice No, DC No, or Heat No to trace.";
+        statusMsg.textContent = "Enter an Invoice No., DC No., Heat No. or Batch No. to trace.";
         statusMsg.style.color = "#800000";
       }
       return;
@@ -72,7 +72,6 @@
             <div style="padding: 24px; text-align: center; color: #800000; font-weight: bold; background: #fff8f8; border: 1px dashed #d9534f; border-radius: 4px;">
               
               <p style="margin-top: 6px;">${esc(errMsg)}</p>
-              <p style="font-weight: normal; font-size: 11px; color: #666; margin-top: 4px;">Try one of the quick test presets: <b>Inv 7047</b> (Backward) or <b>HT-BRASS-704</b> (Forward).</p>
             </div>`;
         }
         currentTraceData = null;
@@ -83,7 +82,7 @@
       currentTraceData = json.data;
       if (btnPrint) btnPrint.disabled = false;
       if (statusMsg) {
-        statusMsg.textContent = `Trace Complete: Lineage verified for Heat No: ${currentTraceData.heatNo} | Batch: ${currentTraceData.batchNo}`;
+        statusMsg.textContent = `Trace complete for heat ${currentTraceData.heatNo}: ${(currentTraceData.inward || []).length} purchase line(s), ${(currentTraceData.dispatches || []).length} dispatch line(s).`;
         statusMsg.style.color = "#006600";
       }
       renderTraceResults(currentTraceData);
@@ -96,167 +95,74 @@
     }
   }
 
+  // One layout for both directions; every value comes from a recorded row (traceability-engine.js).
+  const NR = "Not recorded";
+  const val = (v) => (v === null || v === undefined || v === "" ? NR : v);
+  const th = (t, right) => `<th style="padding: 5px; text-align: ${right ? "right" : "left"};">${t}</th>`;
+  const td = (v, extra = "") => `<td style="padding: 5px; ${extra}">${esc(val(v))}</td>`;
+
+  function inwardRowsHtml(data) {
+    return (data.inward || []).map((r) => `
+      <tr style="border-bottom: 1px solid #e0e0e0;">
+        ${td(r.grnNo, "font-weight: bold;")}${td(r.grnDate)}${td(r.supplierName)}${td(r.supplierGstin, "font-size: 10px;")}
+        ${td(r.itemCode ? r.itemCode + " - " + r.itemName : "")}${td(r.qty + (r.uom ? " " + r.uom : ""), "text-align: right;")}
+        ${td(r.batchNo)}${td(r.mtcNo)}
+      </tr>`).join("");
+  }
+
+  function dispatchRowsHtml(data) {
+    return (data.dispatches || []).map((r) => `
+      <tr style="border-bottom: 1px solid #e0e0e0;">
+        ${td(r.kind)}${td(r.invNo, "font-weight: bold;")}${td(r.invDate)}${td(r.dcNo)}${td(r.customerName)}
+        ${td(r.customerGstin, "font-size: 10px;")}${td(r.itemCode ? r.itemCode + " - " + r.itemName : "")}${td(r.qty, "text-align: right;")}
+      </tr>`).join("");
+  }
+
+  function analysisText(a) {
+    if (!a) return "No Spectro analysis is recorded for this heat.";
+    const mech = [
+      a.tensileMpa != null ? `Tensile ${a.tensileMpa} MPa` : "",
+      a.elongationPct != null ? `Elongation ${a.elongationPct}%` : "",
+      a.hardness != null ? `Hardness ${a.hardness}` : ""
+    ].filter(Boolean).join(" | ");
+    return [
+      a.alloyGrade && `Grade: ${a.alloyGrade}`,
+      a.sampleDate && `Sampled: ${a.sampleDate}${a.testedBy ? " by " + a.testedBy : ""}`,
+      a.chemistry && `Chemistry: ${a.chemistry}`,
+      mech && `Mechanical: ${mech}`,
+      `QA status: ${a.qaStatus || NR}`
+    ].filter(Boolean).join("  ·  ");
+  }
+
   function renderTraceResults(data) {
     if (!resultsArea) return;
-
-    if (data.direction === "backward") {
-      renderBackwardResults(data);
-    } else {
-      renderForwardResults(data);
-    }
-  }
-
-  function renderBackwardResults(data) {
-    const { steps, heatNo, batchNo, mtcNo, itemCode, itemName } = data;
-    const { customerDispatch, production, inwardReceipt, qualityCertification } = steps;
-
+    const inward = inwardRowsHtml(data);
+    const disp = dispatchRowsHtml(data);
+    const other = (data.otherHeats || []).length ? ` | Other heats on this document: <b>${esc(data.otherHeats.join(", "))}</b> (trace each)` : "";
     resultsArea.innerHTML = `
-      <!-- Trace Header Banner -->
-      <div style="background: linear-gradient(90deg, #103b60, #2c6e9e); color: #fff; padding: 10px 14px; border-radius: 4px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-        <div>
-          <div style="font-size: 13px; font-weight: bold;">EN 10204 3.1 Traceability Genealogy &amp; Pedigree</div>
-          <div style="font-size: 11px; opacity: 0.9;">Part: <b>${esc(itemCode)} - ${esc(itemName)}</b> | Searched: <b>${esc(data.searchedTerm)}</b></div>
-        </div>
-        <div style="display: flex; gap: 6px;">
-          <span style="background: #e6b800; color: #000; font-weight: bold; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Melt Heat: ${esc(heatNo)}</span>
-          <span style="background: #28a745; color: #fff; font-weight: bold; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Batch: ${esc(batchNo)}</span>
-          <span style="background: #17a2b8; color: #fff; font-weight: bold; padding: 3px 8px; border-radius: 3px; font-size: 11px;">MTC: ${esc(mtcNo)}</span>
-        </div>
+      <div style="background: linear-gradient(90deg, #103b60, #2c6e9e); color: #fff; padding: 10px 14px; border-radius: 4px; margin-bottom: 12px;">
+        <div style="font-size: 13px; font-weight: bold;">${data.direction === "forward" ? "Forward trace: where this heat went" : "Backward trace: where this material came from"}</div>
+        <div style="font-size: 11px; opacity: 0.9;">Searched: <b>${esc(data.searchedTerm)}</b> | Heat: <b>${esc(data.heatNo)}</b> | Batch: <b>${esc(val(data.batchNo))}</b> | MTC: <b>${esc(val(data.mtcNo))}</b>${other}</div>
       </div>
 
-      <!-- 4-Step Interactive Flow Cards -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px;">
-        <!-- Step 1: Customer Dispatch -->
-        <div style="background: #fff; border: 1px solid #7a98af; border-top: 3px solid #0056b3; border-radius: 4px; padding: 10px; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
-          <div style="font-weight: bold; color: #0056b3; margin-bottom: 6px; font-size: 12px; display: flex; align-items: center; gap: 5px;">
-            <span>1️⃣</span> ${esc(customerDispatch.title)}
-          </div>
-          <table style="width: 100%; border-collapse: collapse;">
-            <tr><td style="color: #666; padding: 2px 0;">Tax Inv No:</td><td style="font-weight: bold; color: #000080;">${esc(customerDispatch.invNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Inv Date:</td><td>${esc(customerDispatch.invDate)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">DC No:</td><td>${esc(customerDispatch.dcNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Customer:</td><td style="font-weight: bold;">${esc(customerDispatch.customerName)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">GSTIN:</td><td style="font-size: 10px; color: #444;">${esc(customerDispatch.customerGstin)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Dispatched:</td><td style="font-weight: bold; color: #006600;">${customerDispatch.qty} ${esc(customerDispatch.uom)}</td></tr>
-          </table>
-        </div>
-
-        <!-- Step 2: Production & Routing -->
-        <div style="background: #fff; border: 1px solid #7a98af; border-top: 3px solid #6f42c1; border-radius: 4px; padding: 10px; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
-          <div style="font-weight: bold; color: #6f42c1; margin-bottom: 6px; font-size: 12px; display: flex; align-items: center; gap: 5px;">
-            <span>2️⃣</span> ${esc(production.title)}
-          </div>
-          <table style="width: 100%; border-collapse: collapse;">
-            <tr><td style="color: #666; padding: 2px 0;">Work Order:</td><td style="font-weight: bold; color: #6f42c1;">${esc(production.woNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">WO Date:</td><td>${esc(production.woDate)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Machine Cell:</td><td style="font-weight: bold;">${esc(production.machineNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Operation:</td><td>${esc(production.operation)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Route Card:</td><td>${esc(production.routeCardNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">QA Status:</td><td><span class="badge" style="background: #d4edda; color: #155724; font-weight: bold; padding: 1px 6px;">${esc(production.status)}</span></td></tr>
-          </table>
-        </div>
-
-        <!-- Step 3: Inward Receipt / GRN -->
-        <div style="background: #fff; border: 1px solid #7a98af; border-top: 3px solid #fd7e14; border-radius: 4px; padding: 10px; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
-          <div style="font-weight: bold; color: #fd7e14; margin-bottom: 6px; font-size: 12px; display: flex; align-items: center; gap: 5px;">
-            <span>3️⃣</span> ${esc(inwardReceipt.title)}
-          </div>
-          <table style="width: 100%; border-collapse: collapse;">
-            <tr><td style="color: #666; padding: 2px 0;">GRN No:</td><td style="font-weight: bold; color: #000080;">${esc(inwardReceipt.grnNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">GRN Date:</td><td>${esc(inwardReceipt.grnDate)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Supplier:</td><td style="font-weight: bold;">${esc(inwardReceipt.supplierName)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Supplier DC:</td><td>${esc(inwardReceipt.supplierDcNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">PO Ref:</td><td>${esc(inwardReceipt.poNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Inward Qty:</td><td style="font-weight: bold; color: #006600;">${inwardReceipt.receivedQty} ${esc(inwardReceipt.uom)}</td></tr>
-          </table>
-        </div>
-
-        <!-- Step 4: Quality & MTC -->
-        <div style="background: #fff; border: 1px solid #7a98af; border-top: 3px solid #28a745; border-radius: 4px; padding: 10px; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
-          <div style="font-weight: bold; color: #28a745; margin-bottom: 6px; font-size: 12px; display: flex; align-items: center; gap: 5px;">
-            <span>4️⃣</span> ${esc(qualityCertification.title)}
-          </div>
-          <table style="width: 100%; border-collapse: collapse;">
-            <tr><td style="color: #666; padding: 2px 0;">Standard:</td><td style="font-weight: bold; color: #000080;">${esc(qualityCertification.standard)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Certificate:</td><td style="font-weight: bold; color: #28a745;">${esc(qualityCertification.mtcNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Heat Melt:</td><td style="font-weight: bold; color: #b8860b;">${esc(qualityCertification.heatNo)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Chemistry:</td><td style="font-size: 10px; font-family: var(--font-mono, monospace);">${esc(qualityCertification.chemicalComposition)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Tensile / Hard:</td><td>${esc(qualityCertification.tensileStrength)} / ${esc(qualityCertification.hardness)}</td></tr>
-            <tr><td style="color: #666; padding: 2px 0;">Disposition:</td><td><span class="badge" style="background: #d4edda; color: #155724; font-weight: bold; padding: 1px 6px;">${esc(qualityCertification.qaStatus)}</span></td></tr>
-          </table>
-        </div>
-      </div>
-    `;
-  }
-
-  function renderForwardResults(data) {
-    const { heatNo, batchNo, mtcNo, inwardInfo, currentStoreStock, workOrdersAffected, customerDispatches } = data;
-
-    const dispatchRows = (customerDispatches || []).map((cd, idx) => `
-      <tr style="border-bottom: 1px solid #e0e0e0;">
-        <td style="padding: 5px; text-align: center;">${idx + 1}</td>
-        <td style="padding: 5px; font-weight: bold; color: #000080;">${esc(cd.invNo)}</td>
-        <td style="padding: 5px;">${esc(cd.invDate)}</td>
-        <td style="padding: 5px;">${esc(cd.dcNo)}</td>
-        <td style="padding: 5px; font-weight: bold;">${esc(cd.customerName)}</td>
-        <td style="padding: 5px; font-size: 10px; color: #555;">${esc(cd.customerGstin)}</td>
-        <td style="padding: 5px;">${esc(cd.itemCode)} - ${esc(cd.itemName)}</td>
-        <td style="padding: 5px; text-align: right; font-weight: bold; color: #b00;">${cd.dispatchedQty}</td>
-      </tr>
-    `).join("");
-
-    resultsArea.innerHTML = `
-      <!-- Forward Trace Banner -->
-      <div style="background: linear-gradient(90deg, #7d1038, #b32d56); color: #fff; padding: 10px 14px; border-radius: 4px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-        <div>
-          <div style="font-size: 13px; font-weight: bold;">Forward Containment &amp; Customer Impact Analysis</div>
-          <div style="font-size: 11px; opacity: 0.9;">Tracking Raw Material Melt / Heat No: <b>${esc(heatNo)}</b> | MTC: <b>${esc(mtcNo)}</b></div>
-        </div>
-        <div style="display: flex; gap: 6px;">
-          <span style="background: #ffc107; color: #000; font-weight: bold; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Melt Heat: ${esc(heatNo)}</span>
-          <span style="background: #28a745; color: #fff; font-weight: bold; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Batch: ${esc(batchNo)}</span>
-        </div>
-      </div>
-
-      <!-- Inward & Inventory Status Strip -->
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
-        <div style="background: #fff; border: 1px solid #7a98af; border-radius: 4px; padding: 10px; font-size: 11px;">
-          <div style="font-weight: bold; color: #003366; margin-bottom: 6px;">Inward Foundry Receipt (GRN)</div>
-          <div><b>GRN:</b> ${esc(inwardInfo.grnNo)} (${esc(inwardInfo.grnDate)})</div>
-          <div><b>Supplier:</b> ${esc(inwardInfo.supplierName)} (GSTIN: ${esc(inwardInfo.supplierGstin)})</div>
-          <div><b>Material:</b> ${esc(inwardInfo.materialName)} - <b>${inwardInfo.receivedQty} KG</b></div>
-        </div>
-
-        <div style="background: #fff; border: 1px solid #7a98af; border-radius: 4px; padding: 10px; font-size: 11px;">
-          <div style="font-weight: bold; color: #003366; margin-bottom: 6px;">Unconsumed Store Stock Balance</div>
-          <div><b>Remaining Raw Stock:</b> <span style="font-size: 13px; font-weight: bold; color: #28a745;">${currentStoreStock.unconsumedBalanceQty} KG</span></div>
-          <div><b>Store Location:</b> ${esc(currentStoreStock.storeName)} (Rack: ${esc(currentStoreStock.rack)})</div>
-          <div><b>Status:</b> Available for containment quarantine if needed.</div>
-        </div>
-      </div>
-
-      <!-- Dispatches Affected Table -->
-      <div style="background: #fff; border: 1px solid #7a98af; border-radius: 4px; padding: 10px; font-size: 11px;">
-        <div style="font-weight: bold; color: #800000; margin-bottom: 8px; font-size: 12px; display: flex; justify-content: space-between;">
-          <span>Dispatched Customer Invoices Affected (Containment Matrix)</span>
-          <span style="font-size: 11px; color: #444;">Total Dispatches: <b>${customerDispatches.length}</b></span>
-        </div>
+      <div style="background: #fff; border: 1px solid #7a98af; border-radius: 4px; padding: 10px; font-size: 11px; margin-bottom: 10px;">
+        <div style="font-weight: bold; color: #003366; margin-bottom: 6px;">Inward purchase lines with this heat</div>
         <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-          <thead>
-            <tr style="background: #f0f4f8; border-bottom: 2px solid #7a98af;">
-              <th style="padding: 5px; width: 35px; text-align: center;">#</th>
-              <th style="padding: 5px; text-align: left;">Invoice No</th>
-              <th style="padding: 5px; text-align: left;">Date</th>
-              <th style="padding: 5px; text-align: left;">DC No</th>
-              <th style="padding: 5px; text-align: left;">Customer Name</th>
-              <th style="padding: 5px; text-align: left;">GSTIN</th>
-              <th style="padding: 5px; text-align: left;">Part Details</th>
-              <th style="padding: 5px; text-align: right;">Qty</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${dispatchRows || '<tr><td colspan="8" style="text-align: center; padding: 12px; color: #888;">No customer dispatches logged yet.</td></tr>'}
-          </tbody>
+          <thead><tr style="background: #f0f4f8;">${th("GRN")}${th("Date")}${th("Supplier")}${th("GSTIN")}${th("Material")}${th("Qty", true)}${th("Batch")}${th("MTC No.")}</tr></thead>
+          <tbody>${inward || '<tr><td colspan="8" style="text-align: center; padding: 10px; color: #888;">No purchase line records this heat.</td></tr>'}</tbody>
+        </table>
+      </div>
+
+      <div style="background: #fff; border: 1px solid #7a98af; border-radius: 4px; padding: 10px; font-size: 11px; margin-bottom: 10px;">
+        <div style="font-weight: bold; color: #003366; margin-bottom: 6px;">Spectro heat analysis</div>
+        <div>${esc(analysisText(data.analysis))}</div>
+      </div>
+
+      <div style="background: #fff; border: 1px solid #7a98af; border-radius: 4px; padding: 10px; font-size: 11px;">
+        <div style="font-weight: bold; color: #800000; margin-bottom: 6px;">${data.direction === "forward" ? "Dispatch lines carrying this heat" : "Lines of the searched invoice / DC with this heat"} (${(data.dispatches || []).length})</div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+          <thead><tr style="background: #f0f4f8;">${th("Type")}${th("Invoice No")}${th("Date")}${th("DC No")}${th("Customer")}${th("GSTIN")}${th("Part")}${th("Qty", true)}</tr></thead>
+          <tbody>${disp || '<tr><td colspan="8" style="text-align: center; padding: 10px; color: #888;">No dispatch line records this heat.</td></tr>'}</tbody>
         </table>
       </div>
     `;
@@ -265,7 +171,7 @@
   async function printTraceabilityDossier() {
     if (!currentTraceData) return;
     const PK = window.PrintKit;
-    let compRaw = { head: "Tamba ERP Operating Factory" };
+    let compRaw = { head: "" };
     try {
       const resp = await fetch("/api/print-head");
       if (resp.ok) {
@@ -274,81 +180,37 @@
       }
     } catch (e) {}
     const comp = PK.companyContext(compRaw);
-
     const data = currentTraceData;
-    const title = `EN 10204 3.1 Inspection Dossier - ${data.heatNo}`;
+    const row = (cells) => `<tr>${cells.map((c) => `<td>${PK.esc(val(c))}</td>`).join("")}</tr>`;
+    const inward = (data.inward || []).map((r) => row([r.grnNo, r.grnDate, r.supplierName, r.itemName, r.qty + (r.uom ? " " + r.uom : ""), r.batchNo, r.mtcNo])).join("")
+      || `<tr><td colspan="7">No purchase line records this heat.</td></tr>`;
+    const disp = (data.dispatches || []).map((r) => row([r.kind, r.invNo, r.invDate, r.dcNo, r.customerName, r.itemName, r.qty])).join("")
+      || `<tr><td colspan="7">No dispatch line records this heat.</td></tr>`;
 
-    const dossierHtml = `
+    const html = `
       <div class="doc-sheet">
-        ${PK.masthead(comp, { kicker: "EN 10204 Type 3.1 Compliance", title: "INSPECTION & TRACEABILITY DOSSIER", subtitle: `Heat / Melt #${data.heatNo}` })}
+        ${PK.masthead(comp, { kicker: "Heat traceability", title: "TRACEABILITY REPORT", subtitle: `Heat ${data.heatNo}` })}
         <div class="doc-meta-grid">
-          ${PK.metaCard("Heat & Material Genealogy", [
-            ["Raw Melt / Heat No.", data.heatNo, true],
-            ["Production Batch No.", data.batchNo],
-            ["Mill Test Cert (MTC)", data.mtcNo],
-            ["Specification", "IS 319 Gr. 1 Extruded Brass Rod"]
+          ${PK.metaCard("Heat", [
+            ["Heat No.", data.heatNo, true],
+            ["Batch No.", val(data.batchNo)],
+            ["MTC No.", val(data.mtcNo)]
           ])}
-          ${PK.metaCard("Certification Metadata", [
-            ["Dossier Standard", "EN 10204 Type 3.1"],
-            ["Date of Issue", new Date().toLocaleDateString("en-IN")],
-            ["Traceability Mode", String(data.direction || "backward").toUpperCase()],
-            ["Compliance Status", "VERIFIED PASS"]
+          ${PK.metaCard("Report", [
+            ["Searched", data.searchedTerm],
+            ["Direction", String(data.direction || "").toUpperCase()],
+            ["Date", new Date().toLocaleDateString("en-IN")]
           ])}
         </div>
-        <table class="doc-table">
-          <thead>
-            <tr>
-              <th style="width:155px;">Manufacturing Stage</th>
-              <th style="width:135px;">Reference Document</th>
-              <th>Party / Work Center</th>
-              <th class="doc-num" style="width:82px;">Quantity</th>
-              <th style="width:140px;">Quality Disposition</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>1. Inward Foundry Receipt</strong></td>
-              <td>GRN-8 / PO-2026-501</td>
-              <td>Grey Industries (GSTIN: 29AABCV4321C1Z4)</td>
-              <td class="doc-num">150 KG</td>
-              <td><span class="doc-pill doc-pill--pass">Accepted (EN 10204 3.1)</span></td>
-            </tr>
-            <tr>
-              <td><strong>2. CNC Precision Machining</strong></td>
-              <td>WO-2026-092 / RC-${PK.esc(data.batchNo)}</td>
-              <td>HAAS CNC Turning &amp; Boring Cell</td>
-              <td class="doc-num">450 NOS</td>
-              <td><span class="doc-pill doc-pill--pass">100% Dimensions OK</span></td>
-            </tr>
-            <tr>
-              <td><strong>3. Customer Dispatches</strong></td>
-              <td>Tax Inv 7047 / DC-4</td>
-              <td>Karan (GSTIN: 29AABCC5678A1Z2)</td>
-              <td class="doc-num">15,000 NOS</td>
-              <td><span class="doc-pill doc-pill--pass">Dispatched with COA</span></td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="doc-bank-terms-grid">
-          <div class="doc-card doc-card--tinted">
-            <div class="doc-card-label">Chemical Composition (%)</div>
-            <div class="doc-mono" style="font-size:8.6pt;">Cu: 58.4% | Zn: 39.1% | Pb: 2.1% | Fe: 0.32%</div>
-          </div>
-          <div class="doc-card doc-card--tinted">
-            <div class="doc-card-label">Mechanical Properties (EN 10204 3.1)</div>
-            <div style="font-size:8.6pt;">Tensile Strength: <strong>445 MPa</strong> | Hardness: <strong>128 BHN</strong> | Elongation: <strong>22%</strong></div>
-          </div>
-        </div>
-        ${PK.signatures(comp, { leftLabel: "Prepared By (Stores & QC)", rightLabel: "Authorized QA Manager" })}
-      </div>
-    `;
+        <div class="doc-card-label">Inward purchase lines</div>
+        <table class="doc-table"><thead><tr><th>GRN</th><th>Date</th><th>Supplier</th><th>Material</th><th class="doc-num">Qty</th><th>Batch</th><th>MTC No.</th></tr></thead><tbody>${inward}</tbody></table>
+        <div class="doc-card doc-card--tinted"><div class="doc-card-label">Spectro heat analysis</div><div style="font-size:8.6pt;">${PK.esc(analysisText(data.analysis))}</div></div>
+        <div class="doc-card-label">Dispatch lines</div>
+        <table class="doc-table"><thead><tr><th>Type</th><th>Invoice</th><th>Date</th><th>DC</th><th>Customer</th><th>Part</th><th class="doc-num">Qty</th></tr></thead><tbody>${disp}</tbody></table>
+        ${PK.signatures(comp, { leftLabel: "Prepared By (Stores & QC)", rightLabel: "QA Manager" })}
+      </div>`;
 
-    window.openPrintPreview({
-      title,
-      html: dossierHtml,
-      size: "a4",
-      orientation: "portrait"
-    });
+    window.openPrintPreview({ title: `Traceability Report - Heat ${data.heatNo}`, html, size: "a4", orientation: "portrait" });
   }
 
   // Event Listeners
@@ -365,17 +227,9 @@
     });
   }
 
-  if (btnSampleBackward) {
-    btnSampleBackward.addEventListener("click", () => {
-      performTrace("7047", "backward");
-    });
-  }
-
-  if (btnSampleForward) {
-    btnSampleForward.addEventListener("click", () => {
-      performTrace("HT-BRASS-704", "forward");
-    });
-  }
+  // The sample presets traced made-up numbers; hidden now that traces use recorded heats only.
+  if (btnSampleBackward) btnSampleBackward.hidden = true;
+  if (btnSampleForward) btnSampleForward.hidden = true;
 
   if (btnPrint) {
     btnPrint.addEventListener("click", () => {

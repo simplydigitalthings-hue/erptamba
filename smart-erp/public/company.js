@@ -85,6 +85,8 @@ function fillCompany(data) {
   if (document.querySelector("#company-bank-ac")) document.querySelector("#company-bank-ac").value = data.bankAcNo || "";
   if (document.querySelector("#company-bank-ifsc")) document.querySelector("#company-bank-ifsc").value = data.bankIfsc || "";
   if (document.querySelector("#company-bank-branch")) document.querySelector("#company-bank-branch").value = data.bankBranch || "";
+  if (document.querySelector("#my-lut-no")) document.querySelector("#my-lut-no").value = data.lutNo || "";
+  if (document.querySelector("#my-lut-upto")) document.querySelector("#my-lut-upto").value = data.lutUpto || "";
   setLogoPreview(data.printLogoData || "");
   document.querySelector("#my-kst").value = data.myKst;
   document.querySelector("#my-cst").value = data.myCst;
@@ -263,6 +265,8 @@ companyModify.addEventListener("click", async () => {
     bankAcNo: document.querySelector("#company-bank-ac")?.value || "",
     bankIfsc: document.querySelector("#company-bank-ifsc")?.value || "",
     bankBranch: document.querySelector("#company-bank-branch")?.value || "",
+    lutNo: document.querySelector("#my-lut-no")?.value || "",
+    lutUpto: document.querySelector("#my-lut-upto")?.value || "",
     printLogoData: companyLogoData,
     myKst: document.querySelector("#my-kst").value,
     myCst: document.querySelector("#my-cst").value,
@@ -301,6 +305,11 @@ companyModify.addEventListener("click", async () => {
     return;
   }
   const saved = await response.json();
+  if (saved.error) {
+    const section = document.querySelector("#company");
+    const flags = section.__erpSaveFlags || (section.__erpSaveFlags = window.erpFlags(section, companyModify));
+    return flags.stop(saved.field === "gstin" ? document.querySelector("#my-gstin") : null, saved.error);
+  }
   companyModify.textContent = saved.modifyCaption;
   document.querySelector("#company-more").hidden = !saved.showMore;
   document.querySelector("#company-eou").hidden = !saved.showEou;

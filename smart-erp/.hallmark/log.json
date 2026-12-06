@@ -1,0 +1,115 @@
+[
+ {
+  "shape": "app-wide theme sweep",
+  "theme": "dark foundry (house)",
+  "axes": "dark-foundry/sans/copper",
+  "hero": "none",
+  "nav": "top bar and tab strip",
+  "footer": "app footer",
+  "imagery": "none",
+  "photos": 0,
+  "entry": "shell, login, remaining windows",
+  "fingerprint": "dark-sweep-frame-login-inline",
+  "sections": [
+   "frame",
+   "windows",
+   "dialogs",
+   "login"
+  ],
+  "signature": "one dark surface across frame, rail and windows",
+  "waived": [],
+  "prompt": "apply our dark theme where it is pending",
+  "date": "2026-12-06",
+  "mode": "build"
+ },
+ {
+  "shape": "app screen: command palette",
+  "theme": "dark foundry (house)",
+  "axes": "dark-foundry/sans/copper",
+  "hero": "none (component)",
+  "nav": "n/a",
+  "footer": "key hints",
+  "imagery": "none",
+  "photos": 0,
+  "entry": "palette",
+  "fingerprint": "palette-dark-flat-list",
+  "sections": [
+   "search",
+   "results",
+   "footer"
+  ],
+  "signature": "copper bar on the selected row, shared with the rail",
+  "waived": [],
+  "prompt": "improve the command palette",
+  "date": "2026-12-06",
+  "mode": "build"
+ },
+ {
+  "shape": "app screen: navigation rail",
+  "theme": "dark foundry (house)",
+  "axes": "dark-foundry/sans/copper",
+  "hero": "none (component)",
+  "nav": "the rail itself, 248px",
+  "footer": "none",
+  "imagery": "none",
+  "photos": 0,
+  "entry": "sidebar",
+  "sections": [
+   "search",
+   "cockpit",
+   "quick pins",
+   "domains"
+  ],
+  "signature": "copper-tinted quick pins",
+  "waived": [],
+  "prompt": "redesign this bar (left sidebar)",
+  "date": "2026-12-06",
+  "mode": "build"
+ },
+ {
+  "shape": "app screen",
+  "theme": "brand (foundry dark)",
+  "axes": "dark-foundry/sans/copper",
+  "hero": "none (app screen)",
+  "nav": "kept: ERP window title bar",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "entry": "redesign full",
+  "fingerprint": "roll-call grid in status colours, salary form columns, net pay figure, staff rail",
+  "sections": [
+   "attendance",
+   "salary",
+   "staff-loan"
+  ],
+  "signature": "the month of roll call as a grid of coloured status letters",
+  "waived": [],
+  "prompt": "redesign the human resource module",
+  "date": "2026-12-06",
+  "mode": "build"
+ },
+ {
+  "shape": "app screen",
+  "theme": "brand (foundry dark)",
+  "axes": "dark-foundry/sans/copper",
+  "hero": "none (app screen)",
+  "nav": "kept: title bar + underline tabs",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "entry": "redesign full",
+  "fingerprint": "stat-strip, account rows, underline tabs, paper voucher slip",
+  "sections": [
+   "overview",
+   "book",
+   "batch",
+   "voucher",
+   "advadjust"
+  ],
+  "signature": "the voucher slip on paper beside its form",
+  "waived": [],
+  "prompt": "redesign this cashflow page",
+  "date": "2026-12-06",
+  "mode": "build"
+ }
+]

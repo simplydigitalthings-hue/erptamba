@@ -32,10 +32,11 @@ test('HR Module: Zero emojis in modernized HR files', () => {
   assert.equal(emojiRegex.test(loanMatch[0]), false, 'staff-loan section HTML contains emojis');
 });
 
-test('HR Module: All 3 screens have .no-layout-override to prevent workspace-layout hijacking', () => {
-  assert.match(indexHtml, /<section id="attendance"[^>]*class="[^"]*no-layout-override/);
-  assert.match(indexHtml, /<section id="salary"[^>]*class="[^"]*no-layout-override/);
-  assert.match(indexHtml, /<section id="staff-loan"[^>]*class="[^"]*no-layout-override/);
+test('HR Module: All 3 screens are invmfg windows and workspace-layout keeps its HR exclusions', () => {
+  // The sections moved from no-layout-override to the shared invmfg-window shell; hr-layout.css styles them
+  assert.match(indexHtml, /<section id="attendance"[^>]*class="[^"]*invmfg-window/);
+  assert.match(indexHtml, /<section id="salary"[^>]*class="[^"]*invmfg-window/);
+  assert.match(indexHtml, /<section id="staff-loan"[^>]*class="[^"]*invmfg-window/);
 
   // Check workspace-layout.js exclusions
   assert.match(workspaceLayoutJs, /\.no-layout-override/);
@@ -92,12 +93,18 @@ test('HR Module: Salary batch processing engine on server and client', () => {
   assert.match(salaryJs, /handleBatchProcess/);
 });
 
-test('HR Module: Industrial printable payslip template with DM Sans / DM Mono', () => {
-  assert.match(serverJs, /DM\+Sans/);
-  assert.match(serverJs, /DM\+Mono/);
-  assert.match(serverJs, /payslip-container/);
-  assert.match(serverJs, /net-pay-highlight/);
-  assert.match(serverJs, /1c625a/);
+test('HR Module: printable payslip comes from the shared print templates', () => {
+  // The payslip moved out of server.js into print-templates.js (shared document styles)
+  assert.match(serverJs, /printTemplates\.renderSalaryPayslip\(company, salQ\.rows\[0\]\)/);
+  const { renderSalaryPayslip } = require('../print-templates');
+  const html = renderSalaryPayslip({ name: 'TEST CO' }, {
+    staff_name: 'Test Worker', monthname: 'June', salyear: 2026,
+    basic: 1000, pf: 100, gross: 1000, totded: 100, netpay: 900
+  });
+  assert.match(html, /SALARY SLIP/);
+  assert.match(html, /Provident Fund \(PF\)/);
+  assert.match(html, /doc-netpay-banner/);
+  assert.match(html, /900\.00/);
 });
 
 test('HR Module: Staff loan deduction history toggle and ledger rendering', () => {

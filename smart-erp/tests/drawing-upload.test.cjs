@@ -111,7 +111,7 @@ test('Setup Sheet & Route Card print templates handle blank fields and embedded 
     { comp_name: 'TEST CO' },
     { file_name: 'part-1.png', mime_type: 'image/png', file_data: pngBytes }
   );
-  assert.ok(setupHtml.includes('ENGINEERING DRAWING REFERENCE (part-1.png)'));
+  assert.ok(setupHtml.includes('Engineering Drawing Reference (part-1.png)'));
   assert.ok(setupHtml.includes('data:image/png;base64,'));
 
   const travelerHtml = await renderTravelerPrintHtml({

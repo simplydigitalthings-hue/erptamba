@@ -56,6 +56,7 @@
     btnLast: document.getElementById("labpo-btn-last"),
     btnPrint: document.getElementById("labpo-btn-print")
   };
+  const flags = window.erpFlags(dom.section, dom.btnSave); // inline Save errors (window-kit.js)
 
   function fmt2(v) {
     const n = Number(v);
@@ -210,7 +211,7 @@
       dom.payterm.value = "";
       dom.rem.value = "";
       dom.no.value = "";
-      const today = new Date().toISOString().slice(0, 10);
+      const today = window.erpToday();
       dom.date.value = today;
       dom.validFrom.value = today;
       dom.validTo.value = today;
@@ -290,7 +291,7 @@
       dom.payterm.value = "30 Days Net";
       dom.rem.value = "";
       dom.no.value = "";
-      const today = new Date().toISOString().slice(0, 10);
+      const today = window.erpToday();
       dom.date.value = today;
       dom.validFrom.value = today;
       dom.validTo.value = today;
@@ -384,23 +385,17 @@
   dom.btnSave.addEventListener("click", async () => {
     const custId = Number(dom.cust.value || 0);
     if (!custId) {
-      alert("Please Select a Customer.....");
-      dom.cust.focus();
-      return;
+      return flags.stop(dom.cust, "Choose the customer.");
     }
 
     const poNo = dom.no.value.trim();
     if (!poNo) {
-      alert("Enter the Work Order Number..... ");
-      dom.no.focus();
-      return;
+      return flags.stop(dom.no, "Enter the work order number.");
     }
 
     const costCntrId = Number(dom.cost.value || 0);
     if (!costCntrId) {
-      alert("Please Select an existing CostCenter....");
-      dom.cost.focus();
-      return;
+      return flags.stop(dom.cost, "Choose the cost center.");
     }
 
     const isOpenPo = dom.chkOpen.checked;
@@ -408,9 +403,11 @@
     const purchVal = Number(dom.val.value || 0);
 
     if (!isOpenPo && purchVal <= 0) {
-      alert("Enter the purchase Order Value!!! \r\n Double Click the box to obtain value from the system");
-      dom.val.focus();
-      return;
+      return flags.stop(dom.val, "Enter the work order value (double-click the box to total the items).");
+    }
+
+    if (!lines.length) {
+      return flags.stop(dom.lineItem, "Add at least one item before saving."); // it saved work orders with no items
     }
 
     if (!confirm("Are You Sure To Save ?")) return;
@@ -448,7 +445,8 @@
       return;
     }
 
-    alert(res.message || "Record Saved .");
+    if (typeof window.showToast === "function") window.showToast(res.message || "Work order saved.", "success");
+    else alert(res.message || "Record Saved .");
     await fetchBundle(res.note ? res.note.id : null, false, poNo);
   });
 

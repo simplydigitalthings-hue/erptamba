@@ -429,7 +429,8 @@ window.erpConfirm = function erpConfirm(opts = {}) {
     askEl.addEventListener("pointerdown", onPointerDown);
     askEl.addEventListener("click", onBackdrop);
     releaseTrap = window.erpTrapFocus(askEl, triggerEl);
-    requestAnimationFrame(() => noBtn.focus());
+    // focusConfirm: opt-in for routine saves, so Enter confirms; destructive asks keep the safe No default.
+    requestAnimationFrame(() => (options.focusConfirm ? yesBtn : noBtn).focus());
   });
 };
 

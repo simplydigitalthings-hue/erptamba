@@ -9,12 +9,34 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css?v=20261203_m4">
-  <link rel="stylesheet" href="/modern-theme.css?v=20261205_teal1">
+  <link rel="stylesheet" href="/modern-theme.css?v=20261206_units3">
   <link rel="stylesheet" href="/print-theme.css?v=20261130_4">
   <link rel="stylesheet" href="/premium-login.css?v=20261109_1">
+  <link rel="stylesheet" href="/login-dark.css?v=20261206_dk2"><!-- Sign-in page in dark Foundry (Hallmark); remove this line to revert -->
   <link rel="stylesheet" href="/workspace-layout.css?v=20261205_scroll1">
   <link rel="stylesheet" href="/onboarding.css?v=20261203_m4">
-  <script src="/modern-theme.js?v=20261203_m4"></script>
+  <link rel="stylesheet" href="/cockpit-foundry.css?v=20261205_a2">
+  <link rel="stylesheet" href="/window-foundry.css?v=20261206_f9"><!-- Live Dashboard theme on the PO, GRN, Enquiry, Material Inspection, Purchase Invoice, Quotation, Customer PO, Delivery Challan, Sales Invoice, Labour and SubCon windows; remove this line to revert -->
+  <link rel="stylesheet" href="/po-layout.css?v=20261205_m1"><!-- PO layout option A; remove this line to revert -->
+  <link rel="stylesheet" href="/grn-layout.css?v=20261205_k1"><!-- GRN compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/enq-layout.css?v=20261205_e2"><!-- Enquiry compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/scnpurch-layout.css?v=20261206_s5"><!-- Material Inspection & Acceptance compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/invpurch-layout.css?v=20261206_i7"><!-- Purchase Invoice compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/quote-layout.css?v=20261206_q5"><!-- Quotation compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/mfgpo-layout.css?v=20261206_m4"><!-- Customer PO compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/dc-layout.css?v=20261206_d4"><!-- Delivery Challan compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/invoice-mfg-layout.css?v=20261206_v9"><!-- Sales Invoice (Mfg) compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/family-po-layout.css?v=20261206_f8"><!-- Labour / SubCon order and DC windows compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/inspection-layout.css?v=20261206_i3"><!-- Inspection windows compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/foundry-generic.css?v=20261206_g14"><!-- Stores / Production / Masters / Finance / HR / Maintenance: theme follow-ups; remove this line to revert -->
+  <link rel="stylesheet" href="/scnpurch-insp.css?v=20261206_s2"><!-- Material Inspection & Acceptance: inspection panel and inline errors -->
+  <link rel="stylesheet" href="/cashflow-layout.css?v=20261206_hm4"><!-- Cash flow hub redesign (Hallmark); remove this line to revert -->
+  <link rel="stylesheet" href="/hr-layout.css?v=20261206_hr4"><!-- HR: Attendance, Salary, Staff Loan redesign (Hallmark); remove this line to revert -->
+  <link rel="stylesheet" href="/palette-layout.css?v=20261206_pl2"><!-- Command palette redesign (Hallmark): dark Foundry; remove this line to revert -->
+  <link rel="stylesheet" href="/shell-layout.css?v=20261206_dk2"><!-- App frame (top bar, tab strip, workspace, footer) in dark Foundry (Hallmark); remove this line to revert -->
+  <link rel="stylesheet" href="/foundry-inline.css?v=20261206_dk5"><!-- Dark Foundry for light inline style colours inside themed windows (generated); remove this line to revert -->
+  <link rel="stylesheet" href="/sidebar-layout.css?v=20261206_sb1"><!-- Left navigation rail redesign (Hallmark): dark Foundry, 248px; remove this line to revert -->
+  <script src="/modern-theme.js?v=20261206_sb1"></script>
 </head>
 <body>
   <div id="closed" class="closed" hidden>
@@ -140,7 +162,6 @@ License Date   :   01/04/2008</div>
         <kbd class="cmd-kbd">Ctrl+K</kbd>
       </button>
       <div class="main-bar-right">
-        <button id="btn-toggle-theme" type="button" class="theme-toggle-btn" title="Switch between Dark and Light theme"><svg class="icon-svg icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg><span class="theme-label">Dark Theme</span></button>
         <button id="btn-toggle-dashboard" type="button" class="theme-toggle-btn is-active" aria-pressed="true" title="Toggle Operations Dashboard">Live Dashboard</button>
         <div id="topbar-user-menu-wrap" class="topbar-user-menu-wrap" hidden>
           <button id="topbar-user-pill" type="button" class="topbar-user-pill" aria-haspopup="menu" aria-expanded="false" hidden>
@@ -155,6 +176,16 @@ License Date   :   01/04/2008</div>
         </div>
       </div>
     </header>
+    <!-- Live metal rates band: shown with the Live Dashboard or when idle (dashboard.js syncMetalTicker) -->
+    <div id="metal-ticker" class="metal-ticker" role="region" aria-label="Live metal rates" hidden>
+      <span class="metal-ticker-label">Live Rates <span class="metal-ticker-badge">MCX/Mandi</span></span>
+      <div id="metal-ticker-items" class="metal-ticker-items"></div>
+      <span class="metal-ticker-actions">
+        <span id="dash-metal-timestamp" class="metal-ticker-time"></span>
+        <button type="button" id="btn-metal-edit-modal" class="metal-ticker-btn" title="Set Today's Factory / Mandi Yard Rates">Set Mandi Rates</button>
+        <button type="button" id="btn-metal-refresh" class="metal-ticker-btn" title="Refresh Live Market Rates" aria-label="Refresh live market rates">↻</button>
+      </span>
+    </div>
     <div class="workspace">
       <nav class="sidebar" role="navigation" aria-label="Main menu">
         <button type="button" data-menu="master">Master</button>
@@ -248,6 +279,8 @@ License Date   :   01/04/2008</div>
               <fieldset>
                 <legend>Tax Identification Details (GST &amp; Legacy)</legend>
                 <label class="line" style="font-weight: bold; color: #005a9e;"><span>* My GSTIN (15 Digits)</span><input id="my-gstin" maxlength="15"></label>
+                <label class="line"><span>* LUT No. (exports without GST)</span><input id="my-lut-no" maxlength="30"></label>
+                <label class="line"><span>* LUT Valid Till</span><input id="my-lut-upto" type="date"></label>
                 <label class="line"><span>* My PAN. No.</span><input id="my-pan"></label>
                 <label class="line"><span>* My LST No.</span><input id="my-kst"></label>
                 <label class="line"><span>* My CST No.</span><input id="my-cst"></label>
@@ -833,6 +866,15 @@ License Date   :   01/04/2008</div>
                 <p class="item-unit-note"><span>1 Ordering Unit</span><span>Stock Units</span></p>
                 <p class="item-convert-help">Stock quantity = ordering quantity × this factor.</p>
                 <button id="item-add-units" type="button">Add Units</button>
+                <span class="item-units-hint" tabindex="0" aria-describedby="item-units-hint-text">How do the two units work?
+                  <span class="item-units-hint-box" id="item-units-hint-text" role="tooltip">
+                    <b>Unit of Measurement (for Stock Purpose)</b> - the unit your store counts in. Example: KGs.<br>
+                    <b>Ordering Unit (for Purchase)</b> - the unit you buy in from the supplier. Example: PIPES.<br>
+                    <b>Factor</b> - how much one bought unit is in store units. Example: 1 PIPES = 18 KGs, so 10 pipes = 180 KGs.<br>
+                    <b>Same unit for both</b> (for example NOS and NOS) - nothing to convert, the factor stays 1.<br>
+                    <b>Note:</b> the system does not convert yet. At goods receipt, enter the stock quantity yourself (180 KGs, not 10 pipes).
+                  </span>
+                </span>
               </div>
             </div>
             <p class="item-foot"><span class="item-f6">F6 --&gt; change Category</span> <span class="optional">* Optional Fields</span></p>
@@ -2140,7 +2182,7 @@ License Date   :   01/04/2008</div>
               </label>
             </div>
             <div style="display: flex; align-items: center; gap: 6px;">
-              <input type="text" id="trace-query-input" placeholder="Invoice No, DC No, Heat No (e.g. 7047, HT-BRASS-704)..." style="width: 260px; font-size: 11px; padding: 3px 6px; border: 1px solid #7a98af; border-radius: 2px;">
+              <input type="text" id="trace-query-input" placeholder="Invoice No, DC No, Heat No or Batch No" style="width: 260px; font-size: 11px; padding: 3px 6px; border: 1px solid #7a98af; border-radius: 2px;">
               <button type="button" id="trace-btn-run" class="invmfg-btn" style="background: #0056b3; color: #fff; font-weight: bold; padding: 3px 12px; font-size: 11px; cursor: pointer;">Trace Now</button>
             </div>
           </div>
@@ -2452,7 +2494,7 @@ License Date   :   01/04/2008</div>
               </div>
               <div>
                 <label style="display: block; font-weight: bold; margin-bottom: 3px; color: #334155;">Calibrated By / Metrologist</label>
-                <input type="text" id="calib-modal-by" placeholder="Quality Metrology Lab" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px;">
+                <input type="text" id="calib-modal-by" placeholder="Name of metrologist / lab" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px;">
               </div>
               <div>
                 <label style="display: block; font-weight: bold; margin-bottom: 3px; color: #334155;">Go Pitch Dia Measured (mm)</label>
@@ -2465,6 +2507,7 @@ License Date   :   01/04/2008</div>
               <div>
                 <label style="display: block; font-weight: bold; margin-bottom: 3px; color: #334155;">Overall Inspection Result *</label>
                 <select id="calib-modal-result" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-weight: bold;">
+                  <option value="">-- Pick result --</option>
                   <option value="PASS">PASS (Within Tolerance)</option>
                   <option value="FAIL_SCRAP">FAIL (Worn Out / Scrap)</option>
                   <option value="CONDITION_MONITORED">CONDITION MONITORED (Quarantined)</option>
@@ -2962,6 +3005,7 @@ License Date   :   01/04/2008</div>
                   <span class="grn-lbl-blue" style="font-weight:bold;">Note--&gt;</span>
                   <span>Press <strong>F5</strong> Key ---&gt; Item Master</span>
                   <span>Press <strong>F11</strong> Key ---&gt; PO Details</span>
+                  <span>Press <strong>Ctrl+S</strong> ---&gt; Save</span>
                   <span class="grn-opt-txt">* Optional Fields</span>
                 </div>
               </div>
@@ -3094,6 +3138,7 @@ License Date   :   01/04/2008</div>
                       <th style="width: 85px;">Qty Accp.</th>
                       <th style="width: 85px;">Qty Rej.</th>
                       <th style="width: 180px;">Remarks</th>
+                      <th style="width: 120px;">Inspection</th>
                       <th style="width: 90px;">Qty. ToStock</th>
                       <th style="width: 100px;">Current Stk.Qty</th>
                     </tr>
@@ -3134,6 +3179,43 @@ License Date   :   01/04/2008</div>
               <div class="scnpurch-btn-group">
                 <button type="button" class="btn" id="scnpurch-btn-print">Printer</button>
                 <button type="button" class="btn" id="scnpurch-btn-close">Close</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Incoming inspection for one item line (scnpurch.js openInsp). Saved with the SCN. -->
+          <div id="scnpurch-insp" class="scnpurch-insp" hidden>
+            <div class="scnpurch-insp-card" role="dialog" aria-modal="true" aria-labelledby="scnpurch-insp-title">
+              <div class="scnpurch-insp-head">
+                <div>
+                  <h2 id="scnpurch-insp-title">Inspection</h2>
+                  <p id="scnpurch-insp-item" class="scnpurch-insp-item"></p>
+                </div>
+                <button type="button" class="scnpurch-close-btn" id="scnpurch-insp-x" title="Close [Esc]" aria-label="Close inspection">×</button>
+              </div>
+              <div class="scnpurch-insp-fields">
+                <label for="scnpurch-insp-by">Inspected By</label>
+                <input type="text" id="scnpurch-insp-by" list="scnpurch-insp-by-list" maxlength="50" autocomplete="off" />
+                <datalist id="scnpurch-insp-by-list"></datalist>
+                <label for="scnpurch-insp-date">Date</label>
+                <input type="date" id="scnpurch-insp-date" />
+                <label for="scnpurch-insp-n">Samples</label>
+                <input type="number" id="scnpurch-insp-n" min="1" max="10" step="1" />
+                <span id="scnpurch-insp-recd" class="scnpurch-insp-recd"></span>
+              </div>
+              <div class="scnpurch-insp-grid">
+                <table class="scnpurch-insp-table">
+                  <thead id="scnpurch-insp-thead"></thead>
+                  <tbody id="scnpurch-insp-body"></tbody>
+                </table>
+              </div>
+              <p class="scnpurch-insp-hint">Readings outside Dimension &minus; Lo Tol to Dimension + Hi Tol turn red. For checks without a number, type OK or NG.</p>
+              <div class="scnpurch-insp-foot">
+                <button type="button" class="btn" id="scnpurch-insp-add">+ Add Check</button>
+                <button type="button" class="btn" id="scnpurch-insp-del">Remove Last</button>
+                <span id="scnpurch-insp-summary" class="scnpurch-insp-summary" aria-live="polite"></span>
+                <button type="button" class="btn" id="scnpurch-insp-cancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="scnpurch-insp-done">Done</button>
               </div>
             </div>
           </div>
@@ -3375,7 +3457,7 @@ License Date   :   01/04/2008</div>
                 <div class="quote-form-row quote-row-tot-val">
                   <label class="quote-lbl-blue">Total Quote Value</label>
                   <div class="quote-tot-group">
-                    <input type="text" id="quote-tot-val" class="quote-ctrl quote-tot-input" title="Double click to recalculate">
+                    <input type="text" id="quote-tot-val" class="quote-ctrl quote-tot-input" title="Sum of the rows; updates as you edit" readonly>
                     <span class="quote-unit-rs">(In Rs)</span>
                   </div>
                 </div>
@@ -3835,6 +3917,12 @@ License Date   :   01/04/2008</div>
                         <select id="invmfg-pos-state" class="invmfg-select" style="font-size: 11px; flex: 1;"></select>
                       </div>
                     </div>
+                    <div class="invmfg-row" style="margin-bottom: 4px;">
+                      <div class="invmfg-field-inline" style="width: 100%;">
+                        <label for="invmfg-supply-type" style="font-weight: bold;">Supply Type:</label>
+                        <select id="invmfg-supply-type" class="invmfg-select" style="font-size: 11px; flex: 1;"><option value="N">Normal</option><option value="LUT">Export under LUT (0%)</option><option value="IGST">Export with IGST paid</option><option value="SEZLUT">SEZ under LUT (0%)</option><option value="SEZIGST">SEZ with IGST paid</option></select>
+                      </div>
+                    </div>
                     <div style="font-size: 10px; color: #0066cc; font-weight: bold; margin-bottom: 6px;" id="invmfg-supply-nature">Intra-State Supply (CGST + SGST)</div>
                     <div class="invmfg-row" style="margin-bottom: 3px;">
                       <div class="invmfg-field-inline">
@@ -3874,6 +3962,10 @@ License Date   :   01/04/2008</div>
                     <label for="invmfg-tot-val">Total Invoice Value</label>
                     <input type="text" id="invmfg-tot-val" class="invmfg-input invmfg-tot-input" readonly value="0.00">
                     <select id="invmfg-curr" class="invmfg-select invmfg-curr-select"></select>
+                  </div>
+                  <div id="invmfg-exch-row" style="display: none; align-items: center; gap: 8px;">
+                    <label for="invmfg-today-val">Exchange Rate (Rs per unit)</label>
+                    <input type="number" id="invmfg-today-val" class="invmfg-input" min="0" step="0.0001" value="1" style="width: 110px;">
                   </div>
                   <div class="invmfg-tot-hints">
                     <span>(In Rs)</span>
@@ -3994,6 +4086,7 @@ License Date   :   01/04/2008</div>
                     </div>
                     <div class="invmfg-action-misc">
                       <button type="button" class="btn invmfg-btn-eou" id="invmfg-btn-eou">EOU</button>
+                      <button type="button" class="btn" id="invmfg-btn-export" title="Shipping bill and port code of an export invoice">Export Details</button>
                       <button type="button" class="btn" id="invmfg-btn-close">Close</button>
                     </div>
                   </div>
@@ -4611,6 +4704,12 @@ License Date   :   01/04/2008</div>
                         <select id="invlab-pos-state" class="invmfg-select" style="font-size: 11px; flex: 1;"></select>
                       </div>
                     </div>
+                    <div class="invmfg-row" style="margin-bottom: 4px;">
+                      <div class="invmfg-field-inline" style="width: 100%;">
+                        <label for="invlab-supply-type" style="font-weight: bold;">Supply Type:</label>
+                        <select id="invlab-supply-type" class="invmfg-select" style="font-size: 11px; flex: 1;"><option value="N">Normal</option><option value="LUT">Export under LUT (0%)</option><option value="IGST">Export with IGST paid</option><option value="SEZLUT">SEZ under LUT (0%)</option><option value="SEZIGST">SEZ with IGST paid</option></select>
+                      </div>
+                    </div>
                     <div style="font-size: 10px; color: #0066cc; font-weight: bold; margin-bottom: 6px;" id="invlab-supply-nature">Intra-State Supply (CGST + SGST)</div>
                     <div class="invmfg-row" style="margin-bottom: 3px;">
                       <div class="invmfg-field-inline">
@@ -5004,7 +5103,7 @@ License Date   :   01/04/2008</div>
                   <div style="border-bottom: 1px dashed #ccc; padding-bottom: 8px;">
                     <div style="font-weight: bold; color: #800000; margin-bottom: 4px;">Purchase Order (With Delivery Terms)</div>
                     <div style="display: flex; gap: 4px; align-items: center;">
-                      <input type="text" id="exp-input-pono" value="PO-TEST-2598" placeholder="PO No / ID" style="width: 110px; font-size: 11px; padding: 2px 4px; border: 1px solid #7f9db9;">
+                      <input type="text" id="exp-input-pono" value="" placeholder="PO No / ID" style="width: 110px; font-size: 11px; padding: 2px 4px; border: 1px solid #7f9db9;">
                       <button type="button" id="exp-btn-po-pdf" class="btn" style="background: #800000; color: #fff; font-weight: bold; font-size: 10px; padding: 3px 8px; cursor: pointer;">PDF</button>
                     </div>
                   </div>
@@ -5013,7 +5112,7 @@ License Date   :   01/04/2008</div>
                   <div>
                     <div style="font-weight: bold; color: #800000; margin-bottom: 4px;">Inspection Cert (EN 10204 3.1 Dossier)</div>
                     <div style="display: flex; gap: 4px; align-items: center;">
-                      <input type="text" id="exp-input-trace" value="HT-BRASS-704" placeholder="Melt / Inv No" style="width: 110px; font-size: 11px; padding: 2px 4px; border: 1px solid #7f9db9;">
+                      <input type="text" id="exp-input-trace" value="" placeholder="Heat / Batch No" style="width: 110px; font-size: 11px; padding: 2px 4px; border: 1px solid #7f9db9;">
                       <button type="button" id="exp-btn-trace-pdf" class="btn" style="background: #800000; color: #fff; font-weight: bold; font-size: 10px; padding: 3px 8px; cursor: pointer;">PDF</button>
                     </div>
                   </div>
@@ -5266,33 +5365,33 @@ License Date   :   01/04/2008</div>
               <div style="display: grid; grid-template-columns: 1.2fr 2fr 1fr 1fr; gap: 8px; margin-bottom: 6px;">
                 <div>
                   <label style="display: block; font-size: 10px; color: #475569; font-weight: bold;">Part Code:</label>
-                  <input type="text" id="barcode-meta-code" value="B1" style="width: 100%; box-sizing: border-box; padding: 3px 5px; font-weight: bold; border: 1px solid #7f9db9;">
+                  <input type="text" id="barcode-meta-code" value="" style="width: 100%; box-sizing: border-box; padding: 3px 5px; font-weight: bold; border: 1px solid #7f9db9;">
                 </div>
                 <div>
                   <label style="display: block; font-size: 10px; color: #475569; font-weight: bold;">Description:</label>
-                  <input type="text" id="barcode-meta-desc" value="BRASS BALL VALVE" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
+                  <input type="text" id="barcode-meta-desc" value="" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
                 </div>
                 <div>
                   <label style="display: block; font-size: 10px; color: #475569; font-weight: bold;">Drawing No:</label>
-                  <input type="text" id="barcode-meta-drg" value="D1" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
+                  <input type="text" id="barcode-meta-drg" value="" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
                 </div>
                 <div>
                   <label style="display: block; font-size: 10px; color: #475569; font-weight: bold;">Material Grade:</label>
-                  <input type="text" id="barcode-meta-grade" value="SS-304" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
+                  <input type="text" id="barcode-meta-grade" value="" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
                 </div>
               </div>
               <div style="display: grid; grid-template-columns: 1.2fr 1.2fr 0.8fr 0.8fr 2fr; gap: 8px; align-items: flex-end;">
                 <div>
                   <label style="display: block; font-size: 10px; color: #0369a1; font-weight: bold;">Heat / Melt No (Trace):</label>
-                  <input type="text" id="barcode-meta-heat" value="HT-BRASS-704" style="width: 100%; box-sizing: border-box; padding: 3px 5px; font-weight: bold; border: 1px solid #7f9db9;">
+                  <input type="text" id="barcode-meta-heat" value="" style="width: 100%; box-sizing: border-box; padding: 3px 5px; font-weight: bold; border: 1px solid #7f9db9;">
                 </div>
                 <div>
                   <label style="display: block; font-size: 10px; color: #475569; font-weight: bold;">Batch / Lot No:</label>
-                  <input type="text" id="barcode-meta-batch" value="BT-2026-081" style="width: 100%; box-sizing: border-box; padding: 3px 5px; font-weight: bold; border: 1px solid #7f9db9;">
+                  <input type="text" id="barcode-meta-batch" value="" style="width: 100%; box-sizing: border-box; padding: 3px 5px; font-weight: bold; border: 1px solid #7f9db9;">
                 </div>
                 <div>
                   <label style="display: block; font-size: 10px; color: #475569; font-weight: bold;">Qty:</label>
-                  <input type="text" id="barcode-meta-qty" value="100" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
+                  <input type="text" id="barcode-meta-qty" value="" style="width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #7f9db9;">
                 </div>
                 <div>
                   <label style="display: block; font-size: 10px; color: #475569; font-weight: bold;">UOM:</label>
@@ -6261,85 +6360,78 @@ License Date   :   01/04/2008</div>
             <!-- Header Bar -->
             <div class="cf-header">
               <div class="cf-title-group">
-                <h2><span></span> Cash Flow &amp; Treasury Command Center</h2>
-                <p>Real-Time Liquidity Cockpit, Daily Passbook Register &amp; Rapid Batch Vouchers</p>
+                <h2>Cash flow</h2>
+                <p>Cash and bank balances, the day book and vouchers.</p>
               </div>
               <div class="cf-header-actions">
                 <div class="cf-liquid-badge" id="cf-total-liquid-badge">
-                  <span>Liquid Funds:</span>
+                  <span>Liquid funds</span>
                   <span id="cf-total-liquid-val">₹0.00</span>
                 </div>
                 <button type="button" class="cf-btn" id="cf-btn-refresh" title="Refresh Live Balances">Refresh</button>
-                <button type="button" class="cf-btn" id="cf-btn-close" style="font-size: 16px; font-weight: bold;" title="Close Hub">×</button>
+                <button type="button" class="cf-btn cf-btn-close" id="cf-btn-close" title="Close Hub" aria-label="Close cash flow">×</button>
               </div>
             </div>
 
             <!-- Tab Navigation Rail -->
             <div class="cf-tabs">
-              <button type="button" class="cf-tab-btn active" data-tab="overview" id="cf-tabnav-overview">1. Overview &amp; Liquidity Cockpit</button>
-              <button type="button" class="cf-tab-btn" data-tab="book" id="cf-tabnav-book"> 2. Daily Cash &amp; Bank Book</button>
-              <button type="button" class="cf-tab-btn" data-tab="batch" id="cf-tabnav-batch">3. Batch Spreadsheet Entry (Fast Grid)</button>
-              <button type="button" class="cf-tab-btn" data-tab="voucher" id="cf-tabnav-voucher">4. Single Voucher Studio</button>
-              <button type="button" class="cf-tab-btn" data-tab="advadjust" id="cf-tabnav-advadjust">5. Advance Adjustments</button>
+              <button type="button" class="cf-tab-btn active" data-tab="overview" id="cf-tabnav-overview">Overview</button>
+              <button type="button" class="cf-tab-btn" data-tab="book" id="cf-tabnav-book">Cash &amp; bank book</button>
+              <button type="button" class="cf-tab-btn" data-tab="batch" id="cf-tabnav-batch">Batch entry</button>
+              <button type="button" class="cf-tab-btn" data-tab="voucher" id="cf-tabnav-voucher">Single voucher</button>
+              <button type="button" class="cf-tab-btn" data-tab="advadjust" id="cf-tabnav-advadjust">Advance adjustments</button>
             </div>
 
-            <!-- TAB 1: OVERVIEW & LIQUIDITY COCKPIT -->
+            <!-- TAB 1: OVERVIEW -->
             <div id="cf-view-overview" class="cf-tab-content">
-              <!-- KPI Cards Deck -->
+              <!-- One stat strip -->
               <div class="cf-kpi-grid">
                 <div class="cf-kpi-card">
                   <span class="cf-kpi-label">Total Liquid Capital</span>
-                  <span class="cf-kpi-value" id="cf-kpi-liquid" style="color: var(--primary);">₹0.00</span>
+                  <span class="cf-kpi-value" id="cf-kpi-liquid">₹0.00</span>
                   <span class="cf-kpi-sub">Cash in hand + all bank accounts</span>
                 </div>
                 <div class="cf-kpi-card">
                   <span class="cf-kpi-label">Month-To-Date Collections (Inflow)</span>
-                  <span class="cf-kpi-value" id="cf-kpi-mtd-in" style="color: var(--success);">₹0.00</span>
+                  <span class="cf-kpi-value cf-in" id="cf-kpi-mtd-in">₹0.00</span>
                   <span class="cf-kpi-sub" id="cf-kpi-mtd-in-sub">Customer receipts &amp; deposits</span>
                 </div>
                 <div class="cf-kpi-card">
                   <span class="cf-kpi-label">Month-To-Date Disbursements (Outflow)</span>
-                  <span class="cf-kpi-value" id="cf-kpi-mtd-out" style="color: var(--danger);">₹0.00</span>
+                  <span class="cf-kpi-value cf-out" id="cf-kpi-mtd-out">₹0.00</span>
                   <span class="cf-kpi-sub" id="cf-kpi-mtd-out-sub">Vendor payments &amp; factory overheads</span>
                 </div>
                 <div class="cf-kpi-card">
                   <span class="cf-kpi-label">30-Day Liquidity Forecast</span>
-                  <span class="cf-kpi-value" id="cf-kpi-forecast" style="color: var(--primary);">₹0.00</span>
+                  <span class="cf-kpi-value" id="cf-kpi-forecast">₹0.00</span>
                   <span class="cf-kpi-sub" id="cf-kpi-forecast-sub">Projected net position after due invoices</span>
                 </div>
               </div>
 
-              <!-- Bank Accounts & Cash in Hand Grid -->
-              <h3 style="font-size: 13.5px; margin: 0 0 10px 0; color: var(--text-main); font-weight: 700;">Account Balances Breakdown</h3>
-              <div class="cf-bank-grid" id="cf-bank-cards-container">
-                <!-- Dynamically populated bank cards -->
-              </div>
-
-              <!-- Analytics Row: Monthly Trend & Expense Breakdown -->
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; margin-bottom: 20px;">
-                <!-- Monthly Trend Card -->
-                <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 16px; box-shadow: var(--shadow-xs);">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <h4 style="margin: 0; font-size: 13px; font-weight: 700; color: var(--text-main);">Inflows vs Outflows (Past 6 Months)</h4>
-                    <span style="font-size: 11px; color: var(--text-muted);">Collections vs Payouts</span>
-                  </div>
-                  <div id="cf-monthly-chart-container" style="height: 180px; width: 100%; display: flex; align-items: flex-end; gap: 12px; padding-top: 10px; box-sizing: border-box; border-bottom: 1px solid var(--border-color);">
-                    <!-- Dynamic chart bars -->
-                  </div>
-                  <div id="cf-monthly-chart-labels" style="display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-muted); margin-top: 6px;">
-                    <!-- Month labels -->
+              <div class="cf-overview-body">
+                <!-- Account balances as rows -->
+                <div class="cf-panel cf-accounts">
+                  <h3 class="cf-panel-head">Account balances</h3>
+                  <div class="cf-bank-grid" id="cf-bank-cards-container">
+                    <p class="cf-empty">Loading balances…</p>
                   </div>
                 </div>
 
-                <!-- 30-Day Aging Forecast & Expense Categories -->
-                <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 16px; box-shadow: var(--shadow-xs);">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <h4 style="margin: 0; font-size: 13px; font-weight: 700; color: var(--text-main);">30-Day Liquidity Projections</h4>
-                    <span style="font-size: 11px; color: var(--text-muted);">Receivables vs Payables Aging</span>
+                <div class="cf-panel">
+                  <div class="cf-panel-bar">
+                    <h3 class="cf-panel-head">Inflows vs outflows, past 6 months</h3>
+                    <span class="cf-legend"><span class="cf-key cf-key-in"></span>Collections <span class="cf-key cf-key-out"></span>Payouts</span>
                   </div>
-                  <div id="cf-forecast-buckets-container" style="display: flex; flex-direction: column; gap: 8px;">
-                    <!-- Forecast bucket rows -->
+                  <div id="cf-monthly-chart-container" class="cf-chart"></div>
+                  <div id="cf-monthly-chart-labels" class="cf-chart-labels"></div>
+                </div>
+
+                <div class="cf-panel">
+                  <div class="cf-panel-bar">
+                    <h3 class="cf-panel-head">Next 30 days</h3>
+                    <span class="cf-panel-note">Receivables vs payables aging</span>
                   </div>
+                  <div id="cf-forecast-buckets-container" class="cf-forecast"></div>
                 </div>
               </div>
             </div>
@@ -6354,13 +6446,13 @@ License Date   :   01/04/2008</div>
                   <button type="button" class="cf-btn" id="cf-book-preset-month">This Month</button>
                   <label>From: <input type="date" id="cf-book-from" class="cf-input"></label>
                   <label>To: <input type="date" id="cf-book-to" class="cf-input"></label>
-                  <label>Account: 
+                  <label>Account:
                     <select id="cf-book-account" class="cf-select">
                       <option value="all">All Accounts (Consolidated)</option>
                       <option value="cash">Cash in Hand / Petty Cash</option>
                     </select>
                   </label>
-                  <input type="text" id="cf-book-search" class="cf-input" placeholder="Search party, voucher or UTR..." style="width: 180px;">
+                  <input type="text" id="cf-book-search" class="cf-input cf-book-search" placeholder="Search party, voucher or UTR…" aria-label="Search party, voucher or UTR">
                   <button type="button" class="cf-btn cf-btn-primary" id="cf-book-btn-filter">Search</button>
                 </div>
                 <div class="cf-filter-group">
@@ -6369,12 +6461,12 @@ License Date   :   01/04/2008</div>
                 </div>
               </div>
 
-              <!-- Passbook Running Summary Bar -->
-              <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-toolbar); padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); margin-bottom: 10px; font-size: 11.5px; font-weight: 600; flex-wrap: wrap; gap: 10px;">
-                <span>Opening Balance: <b id="cf-book-opening-bal" style="font-family: var(--font-mono);">₹0.00</b></span>
-                <span style="color: var(--success);">Total Inflow (Receipts): <b id="cf-book-total-in" style="font-family: var(--font-mono);">₹0.00</b></span>
-                <span style="color: var(--danger);">Total Outflow (Payments): <b id="cf-book-total-out" style="font-family: var(--font-mono);">₹0.00</b></span>
-                <span>Closing Balance: <b id="cf-book-closing-bal" style="font-family: var(--font-mono); color: var(--primary);">₹0.00</b></span>
+              <!-- Passbook Running Summary -->
+              <div class="cf-book-summary">
+                <span>Opening Balance <b id="cf-book-opening-bal">₹0.00</b></span>
+                <span>Total Inflow (Receipts) <b id="cf-book-total-in" class="cf-in">₹0.00</b></span>
+                <span>Total Outflow (Payments) <b id="cf-book-total-out" class="cf-out">₹0.00</b></span>
+                <span>Closing Balance <b id="cf-book-closing-bal">₹0.00</b></span>
               </div>
 
               <!-- Passbook Register Table -->
@@ -6406,12 +6498,12 @@ License Date   :   01/04/2008</div>
               <!-- Batch Grid Controls -->
               <div class="cf-toolbar">
                 <div class="cf-filter-group">
-                  <span style="font-size: 11.5px; color: var(--text-muted); font-weight: 600;">
-                    <b>Rapid Entry Mode:</b> Press <code>Tab</code> / <code>Enter</code> to navigate cells. Click <b>"Match Bills"</b> or press <code>F4</code> to hand-pick invoices.
+                  <span class="cf-hint">
+                    Press <kbd>Tab</kbd> or <kbd>Enter</kbd> to move between cells. Click <b>Match Bills</b> or press <kbd>F4</kbd> to pick invoices.
                   </span>
                 </div>
                 <div class="cf-filter-group">
-                  <span style="font-size: 12px; font-weight: 700;">Total Batch: <span id="cf-batch-total-val" style="font-family: var(--font-mono); color: var(--primary);">₹0.00</span></span>
+                  <span class="cf-batch-total">Total Batch <span id="cf-batch-total-val">₹0.00</span></span>
                   <button type="button" class="cf-btn" id="cf-btn-add-batch-row">+ Add Row (Enter)</button>
                   <button type="button" class="cf-btn" id="cf-btn-clear-batch">Clear All</button>
                   <button type="button" class="cf-btn cf-btn-success" id="cf-btn-save-batch">Save All Vouchers (Ctrl+S)</button>
@@ -6445,102 +6537,102 @@ License Date   :   01/04/2008</div>
               </div>
             </div>
 
-            <!-- TAB 4: SINGLE VOUCHER STUDIO & PRINT -->
+            <!-- TAB 4: SINGLE VOUCHER & PRINT -->
             <div id="cf-view-voucher" class="cf-tab-content" hidden>
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                <!-- Single Voucher Entry / View Card -->
-                <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 16px; box-shadow: var(--shadow-xs);">
-                  <h3 style="font-size: 14px; margin: 0 0 12px 0; color: var(--primary);">Voucher Details</h3>
-                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-                    <label style="font-size: 11.5px; font-weight: 600;">Type:
-                      <select id="cf-sv-type" class="cf-select" style="width: 100%;">
+              <div class="cf-voucher-layout">
+                <!-- Single Voucher Entry -->
+                <div class="cf-panel cf-voucher-form">
+                  <h3 class="cf-panel-head">Voucher details</h3>
+                  <div class="cf-form-row">
+                    <label>Type:
+                      <select id="cf-sv-type" class="cf-select">
                         <option value="Payment">Payment Voucher (Disbursement)</option>
                         <option value="Receipt">Receipt Voucher (Collection)</option>
                       </select>
                     </label>
-                    <label style="font-size: 11.5px; font-weight: 600;">Voucher Date:
-                      <input type="date" id="cf-sv-date" class="cf-input" style="width: 100%;">
+                    <label>Voucher Date:
+                      <input type="date" id="cf-sv-date" class="cf-input">
                     </label>
                   </div>
-                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-                    <label style="font-size: 11.5px; font-weight: 600;">Account:
-                      <select id="cf-sv-account-type" class="cf-select" style="width: 100%;">
+                  <div class="cf-form-row">
+                    <label>Account:
+                      <select id="cf-sv-account-type" class="cf-select">
                         <option value="Cash">Cash Account</option>
                         <option value="Bank">Bank Account</option>
                       </select>
                     </label>
-                    <label style="font-size: 11.5px; font-weight: 600;">Select Bank:
-                      <select id="cf-sv-bank" class="cf-select" style="width: 100%;" disabled>
+                    <label>Select Bank:
+                      <select id="cf-sv-bank" class="cf-select" disabled>
                         <option value="">-- Choose Bank --</option>
                       </select>
                     </label>
                   </div>
-                  <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-bottom: 10px;">
-                    <label style="font-size: 11.5px; font-weight: 600;">Party Type:
-                      <select id="cf-sv-party-type" class="cf-select" style="width: 100%;">
+                  <div class="cf-form-row cf-form-row-wide">
+                    <label>Party Type:
+                      <select id="cf-sv-party-type" class="cf-select">
                         <option value="Vendor">Vendor</option>
                         <option value="Customer">Customer</option>
                         <option value="Sub-Contractor">Sub-Contractor</option>
                         <option value="Expense">Expense</option>
                       </select>
                     </label>
-                    <label style="font-size: 11.5px; font-weight: 600;">Party / Ledger Name:
-                      <input type="text" id="cf-sv-party-name" class="cf-input" style="width: 100%;" list="cf-parties-datalist" placeholder="Search or select party...">
+                    <label>Party / Ledger Name:
+                      <input type="text" id="cf-sv-party-name" class="cf-input" list="cf-parties-datalist" placeholder="Search or select party…">
                     </label>
                   </div>
-                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-                    <label style="font-size: 11.5px; font-weight: 600;">Payment Mode:
-                      <select id="cf-sv-mode" class="cf-select" style="width: 100%;">
+                  <div class="cf-form-row">
+                    <label>Payment Mode:
+                      <select id="cf-sv-mode" class="cf-select">
                         <option value="NEFT/RTGS">NEFT / RTGS / IMPS</option>
                         <option value="UPI">UPI / QR Code</option>
                         <option value="Cheque">Cheque / DD</option>
                         <option value="Cash">Cash</option>
                       </select>
                     </label>
-                    <label style="font-size: 11.5px; font-weight: 600;">Cheque / UTR / Ref No:
-                      <input type="text" id="cf-sv-refno" class="cf-input" style="width: 100%;" placeholder="e.g. UTR / Cheque #">
+                    <label>Cheque / UTR / Ref No:
+                      <input type="text" id="cf-sv-refno" class="cf-input" placeholder="e.g. UTR / Cheque #">
                     </label>
                   </div>
-                  <div style="margin-bottom: 10px;">
-                    <label style="font-size: 11.5px; font-weight: 600;">Amount (₹):
-                      <input type="number" step="0.01" id="cf-sv-amount" class="cf-input" style="width: 100%; font-family: var(--font-mono); font-size: 15px; font-weight: 700;">
+                  <div class="cf-form-row cf-form-row-one">
+                    <label>Amount (₹):
+                      <input type="number" step="0.01" id="cf-sv-amount" class="cf-input cf-sv-amount">
                     </label>
-                    <div id="cf-sv-words" style="font-size: 11px; color: var(--text-muted); margin-top: 4px; font-style: italic;">Rupees Zero Only</div>
+                    <div id="cf-sv-words" class="cf-sv-words">Rupees Zero Only</div>
                   </div>
-                  <div style="margin-bottom: 14px;">
-                    <label style="font-size: 11.5px; font-weight: 600;">Narration / Purpose:
-                      <input type="text" id="cf-sv-narration" class="cf-input" style="width: 100%;" placeholder="e.g. Payment for raw material cut pieces">
+                  <div class="cf-form-row cf-form-row-one">
+                    <label>Narration / Purpose:
+                      <input type="text" id="cf-sv-narration" class="cf-input" placeholder="e.g. Payment for raw material cut pieces">
                     </label>
                   </div>
-                  <div style="display: flex; gap: 10px;">
-                    <button type="button" class="cf-btn cf-btn-success" id="cf-sv-btn-save" style="flex: 1;">Save &amp; Print Voucher</button>
-                    <button type="button" class="cf-btn" id="cf-sv-btn-preview" style="flex: 1;">Preview Voucher</button>
+                  <div class="cf-form-actions">
+                    <button type="button" class="cf-btn cf-btn-success" id="cf-sv-btn-save">Save &amp; Print Voucher</button>
+                    <button type="button" class="cf-btn" id="cf-sv-btn-preview">Preview Voucher</button>
                   </div>
                 </div>
 
-                <!-- Live Voucher Preview Frame -->
-                <div id="cf-voucher-preview-card" style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; justify-content: space-between; min-height: 380px;">
+                <!-- Live Voucher Preview: the printed slip on paper -->
+                <div id="cf-voucher-preview-card" class="cf-paper">
                   <div>
-                    <div style="text-align: center; border-bottom: 2px solid #1c625a; padding-bottom: 10px; margin-bottom: 14px;">
-                      <h3 style="margin: 0; font-size: 16px; color: #1c625a; font-weight: 800;">BHARANI BRASS INDUSTRIES</h3>
-                      <p style="margin: 2px 0 0 0; font-size: 11px; color: #586b65;">Foundry, Extrusion &amp; Precision CNC Machined Components</p>
-                      <h4 id="cf-pv-title" style="margin: 6px 0 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #192625;">PAYMENT VOUCHER</h4>
+                    <div class="cf-paper-head">
+                      <h3 id="cf-pv-company"></h3>
+                      <p id="cf-pv-tagline"></p>
+                      <h4 id="cf-pv-title">PAYMENT VOUCHER</h4>
                     </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 12px;">
+                    <div class="cf-paper-meta">
                       <span>Voucher No: <b id="cf-pv-no">NEW</b></span>
-                      <span>Date: <b id="cf-pv-date">16-11-2026</b></span>
+                      <span>Date: <b id="cf-pv-date">-</b></span>
                     </div>
-                    <table style="width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 14px;">
-                      <tr><td style="padding: 4px 0; color: #586b65; width: 110px;">Account:</td><td><b id="cf-pv-account">Cash</b></td></tr>
-                      <tr><td style="padding: 4px 0; color: #586b65;">Paid To / From:</td><td><b id="cf-pv-party">ABC Metals</b></td></tr>
-                      <tr><td style="padding: 4px 0; color: #586b65;">Amount:</td><td><b id="cf-pv-amount" style="font-family: var(--font-mono); font-size: 15px; color: #1c625a;">₹0.00</b></td></tr>
-                      <tr><td style="padding: 4px 0; color: #586b65;">In Words:</td><td id="cf-pv-words" style="font-style: italic;">Rupees Zero Only</td></tr>
-                      <tr><td style="padding: 4px 0; color: #586b65;">Payment Mode:</td><td id="cf-pv-mode">NEFT / RTGS</td></tr>
-                      <tr><td style="padding: 4px 0; color: #586b65;">Ref / UTR #:</td><td id="cf-pv-refno">-</td></tr>
-                      <tr><td style="padding: 4px 0; color: #586b65;">Narration:</td><td id="cf-pv-narration">-</td></tr>
+                    <table class="cf-paper-table">
+                      <tr><td>Account:</td><td><b id="cf-pv-account">Cash</b></td></tr>
+                      <tr><td>Paid To / From:</td><td><b id="cf-pv-party">-</b></td></tr>
+                      <tr><td>Amount:</td><td><b id="cf-pv-amount" class="cf-paper-amount">₹0.00</b></td></tr>
+                      <tr><td>In Words:</td><td id="cf-pv-words">Rupees Zero Only</td></tr>
+                      <tr><td>Payment Mode:</td><td id="cf-pv-mode">NEFT / RTGS</td></tr>
+                      <tr><td>Ref / UTR #:</td><td id="cf-pv-refno">-</td></tr>
+                      <tr><td>Narration:</td><td id="cf-pv-narration">-</td></tr>
                     </table>
                   </div>
-                  <div style="display: flex; justify-content: space-between; margin-top: 30px; padding-top: 10px; border-top: 1px dashed #d5dfd9; font-size: 11px; color: #586b65;">
+                  <div class="cf-paper-sign">
                     <div>Prepared By: <b>Accountant</b></div>
                     <div>Verified By: <b>Plant Manager</b></div>
                     <div>Authorized Signature: <b>Managing Director</b></div>
@@ -6551,26 +6643,27 @@ License Date   :   01/04/2008</div>
 
             <!-- TAB 5: ADVANCE ADJUSTMENTS -->
             <div id="cf-view-advadjust" class="cf-tab-content" hidden>
-              <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap;">
-                <label style="font-size: 12px; font-weight: 600;">Select Party Type:
-                  <select id="cf-aa-party-type" class="cf-select">
-                    <option value="Customer">Customer (Sales Advances)</option>
-                    <option value="Vendor">Vendor (Purchase Advances)</option>
-                    <option value="Sub-Contractor">Sub-Contractor</option>
-                  </select>
-                </label>
-                <label style="font-size: 12px; font-weight: 600;">Party:
-                  <input type="text" id="cf-aa-party-search" class="cf-input" placeholder="Search party..." list="cf-parties-datalist" style="width: 240px;">
-                </label>
-                <button type="button" class="cf-btn cf-btn-primary" id="cf-aa-btn-load">Load Open Balances</button>
+              <div class="cf-toolbar">
+                <div class="cf-filter-group">
+                  <label>Select Party Type:
+                    <select id="cf-aa-party-type" class="cf-select">
+                      <option value="Customer">Customer (Sales Advances)</option>
+                      <option value="Vendor">Vendor (Purchase Advances)</option>
+                      <option value="Sub-Contractor">Sub-Contractor</option>
+                    </select>
+                  </label>
+                  <label>Party:
+                    <input type="text" id="cf-aa-party-search" class="cf-input cf-aa-party" placeholder="Search party…" list="cf-parties-datalist">
+                  </label>
+                  <button type="button" class="cf-btn cf-btn-primary" id="cf-aa-btn-load">Load Open Balances</button>
+                </div>
               </div>
 
-              <!-- Unadjusted Advances & Open Invoices Grid -->
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 14px;">
-                <!-- Unadjusted Advances List -->
-                <div style="border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; background: var(--bg-card);">
-                  <h4 style="margin: 0 0 8px 0; font-size: 12.5px; color: var(--primary);">1. Available Unadjusted Advances</h4>
-                  <div style="height: 180px; overflow-y: auto; border: 1px solid var(--border-color); background: var(--bg-surface);">
+              <!-- Unadjusted Advances & Open Invoices -->
+              <div class="cf-aa-grid">
+                <div class="cf-panel">
+                  <h3 class="cf-panel-head">Available unadjusted advances</h3>
+                  <div class="cf-panel-scroll">
                     <table class="cf-table" id="cf-aa-table-advances">
                       <thead>
                         <tr>
@@ -6581,16 +6674,15 @@ License Date   :   01/04/2008</div>
                         </tr>
                       </thead>
                       <tbody id="cf-aa-tbody-advances">
-                        <tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 20px;">Select a party to load advances</td></tr>
+                        <tr><td colspan="4" class="cf-empty-cell">Select a party to load advances</td></tr>
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                <!-- Open Invoices List -->
-                <div style="border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; background: var(--bg-card);">
-                  <h4 style="margin: 0 0 8px 0; font-size: 12.5px; color: var(--primary);">2. Open Unpaid Invoices</h4>
-                  <div style="height: 180px; overflow-y: auto; border: 1px solid var(--border-color); background: var(--bg-surface);">
+                <div class="cf-panel">
+                  <h3 class="cf-panel-head">Open unpaid invoices</h3>
+                  <div class="cf-panel-scroll">
                     <table class="cf-table" id="cf-aa-table-bills">
                       <thead>
                         <tr>
@@ -6601,7 +6693,7 @@ License Date   :   01/04/2008</div>
                         </tr>
                       </thead>
                       <tbody id="cf-aa-tbody-bills">
-                        <tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 20px;">Select a party to load invoices</td></tr>
+                        <tr><td colspan="4" class="cf-empty-cell">Select a party to load invoices</td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -7964,7 +8056,7 @@ License Date   :   01/04/2008</div>
           <section id="attendance" class="invmfg-window" hidden>
             <div class="invmfg-card">
               <div class="invmfg-titlebar">
-                <span class="invmfg-title-text">Attendance &amp; Daily Roll Call</span>
+                <span class="invmfg-title-text">Attendance</span>
                 <button type="button" class="invmfg-close-btn window-close-btn-top" id="att-btn-close-top" data-close-target="#att-btn-close" title="Close [Esc]" aria-label="Close">✕</button>
               </div>
 
@@ -7974,7 +8066,7 @@ License Date   :   01/04/2008</div>
                   
                   <!-- Frame 1: Select Year & Active Month -->
                   <fieldset class="att-frame att-frame-year">
-                    <legend>Select Period</legend>
+                    <legend>Period</legend>
                     <div class="att-period-content">
                       <span class="att-frame-sublabel">Working Year</span>
                       <input type="number" id="att-year" class="att-year-input" value="2026">
@@ -7984,7 +8076,7 @@ License Date   :   01/04/2008</div>
 
                   <!-- Frame 2: Select a Month -->
                   <fieldset class="att-frame att-frame-month">
-                    <legend>Select Month</legend>
+                    <legend>Month</legend>
                     <div class="att-month-list-wrap">
                       <ul id="att-month-list" class="att-month-list">
                         <!-- populated dynamically -->
@@ -7994,7 +8086,7 @@ License Date   :   01/04/2008</div>
 
                   <!-- Frame 3: Alphabet Legend -->
                   <fieldset class="att-frame att-frame-legend">
-                    <legend>Status Codes</legend>
+                    <legend>Status codes</legend>
                     <div class="att-legend-grid">
                       <div class="att-legend-item"><span class="att-badge att-badge-p">P</span> Present</div>
                       <div class="att-legend-item"><span class="att-badge att-badge-l">L</span> Leave</div>
@@ -8007,7 +8099,7 @@ License Date   :   01/04/2008</div>
 
                   <!-- Frame 4: Mark Holidays -->
                   <fieldset class="att-frame att-frame-holidays">
-                    <legend>Mark Holidays</legend>
+                    <legend>Holidays</legend>
                     <div class="att-holiday-box">
                       <div id="att-day-names" class="att-day-names">
                         <!-- Day initials 1..7 -->
@@ -8019,7 +8111,7 @@ License Date   :   01/04/2008</div>
                       </div>
                     </div>
                     <div class="att-holiday-hint">
-                      Select Employee &amp; Press F5 Key &rarr; Leave Status
+                      Pick an employee and press F5 for their leave status.
                     </div>
                   </fieldset>
 
@@ -8027,10 +8119,9 @@ License Date   :   01/04/2008</div>
 
                 <!-- Note Bar -->
                 <div class="att-note-banner">
-                  <span class="att-note-badge" style="font-weight: 700; color: #1c625a; margin-right: 6px;">NOTE:</span>
                   <div class="att-note-content">
-                    <span>* Use white rows below staff names to enter Overtime (OT) hours.</span>
-                    <span>* Use BACKSPACE or Delete to clear/modify status or OT hours.</span>
+                    <span>Type a status code in each day. The OT hrs row under each name takes overtime hours.</span>
+                    <span>Backspace or Delete clears a cell.</span>
                   </div>
                 </div>
 
@@ -8059,8 +8150,8 @@ License Date   :   01/04/2008</div>
                         <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                       </svg>
                     </div>
-                    <h4>No Active Staff Records Found</h4>
-                    <p>No employees are currently active in Staff Master for this month. Register your plant workers to start recording daily muster roll and overtime hours.</p>
+                    <h4>No active staff this month</h4>
+                    <p>Add your workers in Staff Master to start the roll call.</p>
                     <button type="button" class="btn btn-primary att-empty-btn" onclick="if (window.closeAttendance) window.closeAttendance(); if (window.openStaff) window.openStaff();">
                       + Add Employee in Staff Master
                     </button>
@@ -8091,7 +8182,7 @@ License Date   :   01/04/2008</div>
           <section id="staff-loan" class="invmfg-window" hidden>
             <div class="invmfg-card">
               <div class="invmfg-titlebar">
-                <span class="invmfg-title-text">Staff Loan &amp; Advance Recovery</span>
+                <span class="invmfg-title-text">Staff loans</span>
                 <button type="button" class="invmfg-close-btn window-close-btn-top" id="loan-btn-close-top" data-close-target="#loan-btn-exit" title="Close [Esc]" aria-label="Close">✕</button>
               </div>
 
@@ -8113,7 +8204,7 @@ License Date   :   01/04/2008</div>
                     </div>
                     <div id="loan-empty-state" class="loan-empty-state" hidden>
                       <p>No active employees found.</p>
-                      <button type="button" class="btn btn-primary" onclick="if (window.closeSalary) window.closeSalary(); if (window.openStaff) window.openStaff();">
+                      <button type="button" class="btn btn-primary" onclick="if (window.closeStaffLoan) window.closeStaffLoan(); if (window.openStaff) window.openStaff();">
                         + Add Employee
                       </button>
                     </div>
@@ -8212,7 +8303,7 @@ License Date   :   01/04/2008</div>
           <section id="salary" class="invmfg-window" hidden>
             <div class="invmfg-card">
               <div class="invmfg-titlebar">
-                <span class="invmfg-title-text">Salary Processing &amp; Industrial Payroll</span>
+                <span class="invmfg-title-text">Salary</span>
                 <button type="button" class="invmfg-close-btn window-close-btn-top" id="sal-btn-close-top" data-close-target="#sal-btn-exit" title="Close [Esc]" aria-label="Close">✕</button>
               </div>
 
@@ -8362,7 +8453,7 @@ License Date   :   01/04/2008</div>
                       </div>
 
                       <div class="sal-gross-banner">
-                        <span>GROSS SALARY:</span>
+                        <span>Gross salary</span>
                         <input type="text" id="sal-gross" class="sal-total-readonly" readonly value="0.00" />
                       </div>
                     </div>
@@ -8445,8 +8536,9 @@ License Date   :   01/04/2008</div>
 
                       <!-- Net Payable Callout Card -->
                       <div class="sal-netpay-card">
-                        <div class="sal-netpay-meta">NET SALARY PAYABLE</div>
+                        <div class="sal-netpay-meta">Net salary payable</div>
                         <input type="text" id="sal-netpay" class="sal-netpay-amount" readonly value="0.00" />
+                        <div class="sal-netpay-split">Gross <b id="sal-net-gross">0.00</b> less deductions <b id="sal-net-ded">0.00</b></div>
                       </div>
 
                       <div class="sal-field-row">
@@ -9158,14 +9250,41 @@ License Date   :   01/04/2008</div>
       <div class="cmd-palette-card">
         <div class="cmd-palette-input-wrap">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input id="cmd-palette-input" type="text" placeholder="Type a screen name, shortcut, or module (e.g. Purchase Order, GRN, Route Card)..." autocomplete="off" aria-label="Quick search screens and actions">
+          <input id="cmd-palette-input" type="text" placeholder="Search screens, e.g. Purchase Order, GRN" autocomplete="off" aria-label="Quick search screens and actions">
           <button id="cmd-palette-close" type="button" class="cmd-esc-btn" title="Close (Esc)">Esc</button>
         </div>
         <div id="cmd-palette-label" class="sr-only" hidden>Quick Jump Command Palette</div>
         <div id="cmd-palette-results" class="cmd-palette-results" role="listbox"></div>
         <div class="cmd-palette-footer">
-          <span>Use Up/Down arrows to select, Enter to open, Esc to close</span>
-          <span>Permitted modules only</span>
+          <span><kbd>Up</kbd> <kbd>Down</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close</span>
+          <span>Only screens you can open</span>
+        </div>
+      </div>
+    </div>
+    <!-- Export Details of a saved export invoice: shipping bill and port code -->
+    <div id="invmfg-exp-modal" class="erp-workspace-modal" role="dialog" aria-modal="true" aria-labelledby="invmfg-exp-title" hidden>
+      <div class="ask-box" style="width: 420px; max-width: 95vw; background: #f0ede5; border: 2px outset #ffffff; padding: 10px;">
+        <div style="background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; font-weight: bold; padding: 4px 6px; margin: -10px -10px 10px -10px; display: flex; justify-content: space-between; align-items: center;">
+          <span id="invmfg-exp-title">Export Details</span>
+          <button type="button" id="invmfg-exp-btn-x" aria-label="Close" style="background:#d4d0c8; border:1px outset #fff; cursor:pointer; font-weight:bold; padding:0 4px;">×</button>
+        </div>
+        <div style="font-weight: bold; color: #000080; margin-bottom: 8px;">
+          Invoice No: <span id="invmfg-exp-lbl-inv" style="color: #cc0000;"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px; background: #fff; border: 1px solid #7f9db9; padding: 8px;">
+          <label for="invmfg-exp-sb-no">Shipping Bill No.
+            <input type="text" id="invmfg-exp-sb-no" class="invmfg-input" inputmode="numeric" maxlength="7" style="width: 100%;">
+          </label>
+          <label for="invmfg-exp-sb-date">Shipping Bill Date
+            <input type="date" id="invmfg-exp-sb-date" class="invmfg-input" style="width: 100%;">
+          </label>
+          <label for="invmfg-exp-port" style="grid-column: span 2;">Port Code (6 characters, e.g. INNSA1)
+            <input type="text" id="invmfg-exp-port" class="invmfg-input" maxlength="6" style="width: 100%; text-transform: uppercase;">
+          </label>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px;">
+          <button type="button" class="btn" id="invmfg-exp-btn-save">Save</button>
+          <button type="button" class="btn" id="invmfg-exp-btn-close">Close</button>
         </div>
       </div>
     </div>
@@ -9362,7 +9481,6 @@ License Date   :   01/04/2008</div>
         <div style="display: flex; align-items: center; gap: 6px;">
           <input type="file" id="gst-file-2b" accept=".json" style="display: none;">
           <button type="button" id="gst-btn-upload-2b" class="btn" style="background: #005a9e; color: #fff; font-weight: bold; padding: 3px 10px; cursor: pointer;" title="Upload GSTR-2B JSON downloaded from GST portal">Upload Portal 2B JSON</button>
-          <button type="button" id="gst-btn-sample-2b" class="btn" style="background: #4a6572; color: #fff; padding: 3px 10px; cursor: pointer;" title="Load simulated GSTR-2B portal data for current inward bills">Load Portal Simulation</button>
           <span id="gst-2b-file-label" style="color: #666; font-style: italic;">No file chosen</span>
         </div>
         <div style="display: flex; align-items: center; gap: 4px;">
@@ -9528,9 +9646,9 @@ License Date   :   01/04/2008</div>
 
   <script src="/print.js?v=20261130_3"></script>
   <script src="/onboarding.js?v=20261203_m1"></script>
-  <script src="/app.js?v=20261203_m1"></script>
+  <script src="/app.js?v=20261205_k1"></script>
   <script src="/menu-layout.js?v=20261109_1"></script>
-  <script src="/company.js?v=20261130_1"></script>
+  <script src="/company.js?v=20261206_g1"></script>
   <script src="/users.js?v=9"></script>
   <script src="/user-rights.js?v=1"></script>
   <script src="/user-status.js?v=1"></script>
@@ -9542,7 +9660,7 @@ License Date   :   01/04/2008</div>
   <script src="/supplier.js?v=1"></script>
   <script src="/vendor.js?v=1"></script>
   <script src="/category.js?v=1"></script>
-  <script src="/item.js?v=20261205_att1"></script>
+  <script src="/item.js?v=20261206_units2"></script>
   <script src="/bom.js?v=20261205_att1"></script>
   <script src="/stores.js?v=1"></script>
   <script src="/process.js?v=1"></script>
@@ -9558,68 +9676,72 @@ License Date   :   01/04/2008</div>
   <script src="/schd.js?v=20261130_print"></script>
   <script src="/esti.js?v=20261130_browse"></script>
   <script src="/stock.js?v=20261130_print"></script>
-  <script src="/traceability.js?v=20261130_print"></script>
+  <script src="/traceability.js?v=20261206_h1"></script>
   <script src="/drawing-ui.js?v=20261205_att1"></script>
-  <script src="/traveler.js?v=20261130_print"></script>
-  <script src="/spectro.js?v=20261130_print"></script>
-  <script src="/packing.js?v=20261130_print"></script>
-  <script src="/gauge.js?v=20261130_print"></script>
+  <script src="/traveler.js?v=20261206_d1"></script>
+  <script src="/window-kit.js?v=20261206_k8"></script><!-- shared: local dates, inline Save errors, More Actions docking -->
+  <script src="/spectro.js?v=20261206_s1"></script>
+  <script src="/packing.js?v=20261206_d1"></script>
+  <script src="/gauge.js?v=20261206_g1"></script>
   <script src="/recipe.js?v=20261130_print"></script>
   <script src="/issue.js?v=20261130_print"></script>
   <script src="/tool.js?v=20261130_print"></script>
   <script src="/scngen.js?v=20261130_print"></script>
   <script src="/ist.js?v=20261130_print"></script>
-  <script src="/enq.js?v=20261203_m4"></script>
-  <script src="/po.js?v=20261203_m4"></script>
-  <script src="/grn.js?v=20261203_m4"></script>
-  <script src="/scnpurch.js?v=20261203_m4"></script>
-  <script src="/invpurch.js?v=20261130_print"></script>
-  <script src="/quote.js?v=20261203_m4"></script>
-  <script src="/mfgpo.js?v=20261203_m4"></script>
-  <script src="/dc.js?v=20261203_m4"></script>
-  <script src="/invoice-mfg.js?v=20261203_m4"></script>
-  <script src="/labour-po.js?v=20261130_print"></script>
-  <script src="/labour-dc-in.js?v=20261130_print"></script>
-  <script src="/labour-dc-out.js?v=20261130_print"></script>
-  <script src="/labour-invoice.js?v=20261130_print"></script>
-    <script src="/subcon-po.js?v=20261130_print"></script>
-    <script src="/subcon-dc-out.js?v=20261130_print"></script>
-    <script src="/subcon-dc-in.js?v=20261130_print"></script>
-    <script src="/subcon-scn.js?v=20261130_print"></script>
-    <script src="/subcon-invoice.js?v=20261130_print"></script>
+  <script src="/enq.js?v=20261205_e1"></script>
+  <script src="/po.js?v=20261206_q2"></script>
+  <script src="/grn.js?v=20261206_dt"></script>
+  <script src="/insp-check.js?v=20261206_s1"></script>
+  <script src="/scnpurch.js?v=20261206_s2"></script>
+  <script src="/invpurch.js?v=20261206_mn1"></script>
+  <script src="/quote.js?v=20261206_q3"></script>
+  <script src="/mfgpo.js?v=20261206_mn1"></script>
+  <script src="/dc.js?v=20261206_h1"></script>
+  <script src="/supply-tax.js?v=20261206_r1"></script><!-- GST split by supply type (Sales / Labour Invoice) -->
+  <script src="/invoice-mfg.js?v=20261206_h1"></script>
+  <script src="/labour-po.js?v=20261206_f1"></script>
+  <script src="/labour-dc-in.js?v=20261206_f1"></script>
+  <script src="/labour-dc-out.js?v=20261206_f1"></script>
+  <script src="/labour-invoice.js?v=20261206_r1"></script>
+    <script src="/subcon-po.js?v=20261206_f1"></script>
+    <script src="/subcon-dc-out.js?v=20261206_f1"></script>
+    <script src="/subcon-dc-in.js?v=20261206_f1"></script>
+    <script src="/subcon-scn.js?v=20261206_f1"></script>
+    <script src="/subcon-invoice.js?v=20261206_f1"></script>
     <script src="/payments.js?v=20261130_browse"></script>
     <script src="/receipts.js?v=20261203_m4"></script>
-    <script src="/bank-trans.js?v=20261107"></script>
+    <script src="/bank-trans.js?v=20261206_dt"></script>
     <script src="/adv-adjust.js?v=20261107"></script>
-    <script src="/cashflow.js?v=20261203_r5"></script>
-    <script src="/inspection-random.js?v=20261130_print"></script>
-    <script src="/inspection-inde.js?v=20261130_print"></script>
-  <script src="/inspection-sc.js?v=20261130_print"></script>
-  <script src="/inspection-in.js?v=20261130_print"></script>
+    <script src="/cashflow.js?v=20261206_hm5"></script>
+    <script src="/inspection-random.js?v=20261206_f1"></script>
+    <script src="/inspection-inde.js?v=20261206_f1"></script>
+  <script src="/inspection-sc.js?v=20261206_f1"></script>
+  <script src="/inspection-in.js?v=20261206_f1"></script>
   <script src="/attendance.js?v=20261130_print"></script>
     <script src="/staff-loan.js?v=20261130_print"></script>
-    <script src="/salary.js?v=20261130_print"></script>
+    <script src="/salary.js?v=20261206_hr1"></script>
     <script src="/maintain-sch.js?v=20261107"></script>
     <script src="/maintain-pro.js?v=20261107"></script>
     <script src="/breakdown.js?v=20261107"></script>
     <script src="/calibrate.js?v=20261107"></script>
     <script src="/convert.js?v=20261107"></script>
   <script src="/corres.js?v=20261107"></script>
-  <script src="/gst-reports.js?v=20261130_print"></script>
+  <script src="/gst-reports.js?v=20261206_g2"></script>
   <script src="/gst-portal.js?v=20261107_9"></script>
   <script src="/accounts.js?v=20261107"></script>
   <script src="/prod-setup.js?v=20261107"></script>
   <script src="/company-extra.js?v=20261107"></script>
   <script src="/vendor/chart.umd.js"></script>
-  <script src="/dashboard.js?v=20261203_m4"></script>
-  <script src="/export-center.js?v=20261203_m4"></script>
+  <script src="/analytics-helpers.js?v=20261205_a1"></script>
+  <script src="/dashboard.js?v=20261206_h1"></script>
+  <script src="/export-center.js?v=20261206_d1"></script>
   <script src="/audit.js?v=20261107_1"></script>
   <script src="/notification.js?v=20261203_m4"></script>
-  <script src="/barcode.js?v=20261107_1"></script>
-  <script src="/window-manager.js?v=20261203_m5"></script>
+  <script src="/barcode.js?v=20261206_d1"></script>
+  <script src="/window-manager.js?v=20261205_t1"></script>
   <script src="/workspace-layout.js?v=20261205_hr1"></script>
   <script src="/guide.js?v=20261119_clean"></script>
-  <script src="/nav-shell.js?v=20261130_m5"></script>
+  <script src="/nav-shell.js?v=20261130_pl1"></script>
   <script src="/wizard-shell.js?v=20261205_nowiz1"></script>
   <script src="/label-clarity.js?v=20261130_m5"></script>
 </body>

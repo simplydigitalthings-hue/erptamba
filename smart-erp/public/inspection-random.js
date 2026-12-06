@@ -403,7 +403,9 @@
     }
   }
 
+  let saveFlags = null; // inline Save errors (window-kit.js), created on first Save
   async function handleSave() {
+    const flags = saveFlags || (saveFlags = window.erpFlags(el("inspection-random"), el("ins-btn-save")));
     syncGridRowsFromDom();
 
     const id = Number(el("ins-id")?.value || 0);
@@ -420,24 +422,16 @@
 
     // Exact VB6 Validations
     if (!insNo) {
-      alert("Enter the Inspection Number...");
-      el("ins-report-no")?.focus();
-      return;
+      return flags.stop(el("ins-report-no"), "Enter the inspection report number.");
     }
     if (!dcNo) {
-      alert("Please Select a DC Number.....");
-      el("ins-dc-no")?.focus();
-      return;
+      return flags.stop(el("ins-dc-no"), "Choose the DC.");
     }
     if (!itemId) {
-      alert("Please Select a Item Code/Part No......");
-      el("ins-item-code")?.focus();
-      return;
+      return flags.stop(el("ins-item-code"), "Choose the item / part number.");
     }
     if (!insBy) {
-      alert("Enter the Person who has made the Inspection");
-      el("ins-inspected-by")?.focus();
-      return;
+      return flags.stop(el("ins-inspected-by"), "Choose who did the inspection.");
     }
 
     // Dimension check
@@ -446,10 +440,8 @@
       const hasDescOrReadings = (r.desc && r.desc.trim()) ||
         [r.comp1, r.comp2, r.comp3, r.comp4, r.comp5, r.comp6, r.comp7, r.comp8, r.comp9, r.comp10].some(v => v !== undefined && v !== null && String(v).trim() !== "");
       if (hasDescOrReadings && (!r.dimens || !String(r.dimens).trim())) {
-        alert("You must fill 'Dimension' column !!!");
         const cell = el("ins-grid-tbody")?.querySelector(`tr[data-index="${i}"] .ins-col-dimens`);
-        cell?.focus();
-        return;
+        return flags.stop(cell || null, "Fill in the Dimension on every row that has readings.");
       }
     }
 
@@ -484,7 +476,8 @@
         return;
       }
 
-      alert("Record Stored successfully .");
+      if (typeof window.showToast === "function") window.showToast("Inspection report saved.", "success");
+      else alert("Record Stored successfully .");
       applyBundle(data);
     } catch (err) {
       console.error("handleSave error:", err);

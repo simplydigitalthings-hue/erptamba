@@ -25,7 +25,7 @@ test("De-Emoji: Topbar Theme Toggle & Guide Buttons are Clean and Professional",
   const html = fs.readFileSync(path.join(publicDir, "index.html"), "utf8");
   
   // Theme toggle has SVG or clean text, no emoji
-  assert.ok(html.includes('id="btn-toggle-theme"'), "Must have theme toggle button");
+  assert.ok(!html.includes('id="btn-toggle-theme"'), "Theme toggle removed: the app has one mode");
   assert.ok(!html.includes('🌙 Dark Theme'), "Must not have moon emoji in Dark Theme text");
   assert.ok(!html.includes('☀️ Light Theme'), "Must not have sun emoji in Light Theme text");
 

@@ -1,0 +1,312 @@
+/* Purchase Order - Outgoing: layout option A ("re-flow, same order"), Superdesign draft 0af040ed.
+ * Compact pass: po.js dockChrome() moves the wizard bar into the title row and Search PO into the footer,
+ * only while this file is linked. Field order and ids are unchanged.
+ * To revert, remove this file's <link> in index.html (the theme lives separately in window-foundry.css).
+ * @layer legacy + !important is required to outrank styles.css .po rules and modern-theme.css.
+ * Display overrides skip .wiz-step-hidden so wizard step mode can still hide sections.
+ */
+@layer legacy {
+/* Head: Vendor card (5/12) + Order details card (7/12) */
+#po .po-head:not(.wiz-step-hidden) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+}
+html.erp-compact #po .po-head:not(.wiz-step-hidden) { grid-template-columns: minmax(0, 1fr) !important; }
+
+#po .po-vendor-box,
+#po .po-doc {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+
+/* Card titles: micro-label in copper (legend floated so the fieldset border has no notch) */
+#po .po-vendor-box > legend,
+#po .po-doc::before {
+  float: left !important;
+  width: 100% !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+#po .po-doc::before { content: "Order details"; float: none !important; grid-column: 1 / -1 !important; margin: 0 !important; }
+#po .po-vendor-box > legend + * { clear: both !important; }
+
+/* Field labels: label text on top, control below, consistent in both cards */
+#po .po-vendor-box label,
+#po .po-doc > label,
+#po .po-doc .po-row2 > label,
+#po .erp-optional-body label {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+  margin: 0 !important;
+  grid-template-columns: none !important;
+  font-size: 11px !important;
+  color: #8e9b96 !important;
+  white-space: normal !important;
+}
+/* Vendor card: 2-column grid, Kind Attn shares a row with the Open / Scheduled PO boxes */
+#po .po-vendor-box {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) max-content !important;
+  gap: 8px 12px !important;
+  align-content: start !important;
+}
+#po .po-vendor-box > * { grid-column: 1 / -1 !important; }
+#po .po-vendor-box > legend { margin: 0 !important; }
+#po .po-vendor-box > label:has(#po-attn) { grid-column: 1 !important; }
+#po .po-vendor-box > .po-checks { grid-column: 2 !important; align-self: end !important; min-height: 30px !important; gap: 12px !important; white-space: nowrap !important; }
+#po .po-vendor-box > .f5 { display: none !important; } /* same hint as the F5 button and the grid hint */
+#po .po-head input:not([type="checkbox"]):not([type="radio"]),
+#po .po-head select {
+  width: 100% !important;
+  height: 30px !important;
+  justify-self: stretch !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+}
+#po .po-head textarea { min-height: 52px !important; height: 52px !important; font-size: 12px !important; border-radius: 6px !important; }
+
+/* Checkbox rows read as one line: box then text */
+#po .po-checks { display: flex !important; align-items: center !important; gap: 20px !important; margin: 0 !important; }
+#po .po-checks label,
+#po .po-doc > label.po-cert,
+#po .erp-optional-body label.po-retrk {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+#po .po-checks span, #po .po-cert span, #po .po-retrk span { font-size: 12px !important; color: #b8c2be !important; }
+#po .po-vendor-box .f5 { margin: 0 !important; text-align: left !important; font-size: 11px !important; color: #84918c !important; }
+
+/* Order details: 2-column grid flowing in DOM order; .po-row2 wrappers dissolve into it */
+#po .po-doc {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 8px 12px !important;
+  align-content: start !important;
+}
+#po .po-doc .po-row2 { display: contents !important; }
+#po .po-doc > label:has(#po-enquiry),
+#po .po-doc > label.po-cert,
+#po .po-doc > label:has(#po-total),
+#po .po-doc > details.erp-optional-group,
+#po #po-today-val { grid-column: 1 / -1 !important; }
+#po #po-today-val { justify-self: end !important; margin-top: -6px !important; font: 500 11px var(--font-mono) !important; color: #34d399 !important; }
+/* 3 columns down to the compact breakpoint, still left to right in DOM (= Tab) order */
+html:not(.erp-compact) #po .po-doc { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+html:not(.erp-compact) #po .po-doc > label:has(#po-enquiry) { grid-column: auto !important; }
+html:not(.erp-compact) #po .po-doc > label.po-cert { grid-column: 2 / -1 !important; }
+html.erp-compact #po .po-doc,
+html.erp-compact #po .erp-optional-body { grid-template-columns: minmax(0, 1fr) !important; }
+html.erp-compact #po .po-doc > label.po-cert { grid-column: 1 / -1 !important; }
+
+#po .po-pair { display: flex !important; gap: 8px !important; align-items: center !important; min-width: 0 !important; }
+#po .po-pair #po-prefix { flex: 0 0 56px !important; width: 56px !important; }
+#po .po-pair #po-no { flex: 1 1 auto !important; width: auto !important; min-width: 0 !important; }
+
+/* Total purchase value: the figure the whole form builds up to */
+#po .po-doc > label:has(#po-total) {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 6px 12px !important;
+  background: #0f1312 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+  font: 600 10px var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #84918c !important;
+}
+#po .po-doc > label:has(#po-total) .po-pair { flex-direction: row-reverse !important; gap: 10px !important; }
+#po #po-total {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 260px !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: right !important;
+  font: 500 22px/1.1 var(--font-mono) !important;
+  letter-spacing: -0.02em !important;
+  color: #e4e8e6 !important;
+}
+#po #po-total:focus-visible { outline: 2px solid #c8843a !important; outline-offset: 4px !important; }
+#po #po-rupees-label { font: 400 11px var(--font-sans) !important; letter-spacing: 0 !important; text-transform: none !important; color: #8e9b96 !important; }
+
+/* Optional PR / validity / re-tracking disclosure */
+#po .po-doc > details.erp-optional-group {
+  margin: 0 !important;
+  padding: 6px 12px !important;
+  background: transparent !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+#po .po-doc > details.erp-optional-group > summary { font-size: 12px !important; color: #b8c2be !important; cursor: pointer !important; }
+#po .erp-optional-body {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 12px 16px !important;
+  margin-top: 10px !important;
+}
+#po .erp-optional-body .po-retrk { grid-column: 1 / -1 !important; }
+
+/* Fixed-size parts never shrink; the item grid takes whatever height is left */
+#po > .po-title, #po > .erp-wizard-bar, #po > .po-head, #po > .actions { flex-shrink: 0 !important; }
+
+/* Order items: fills the rest of the window and scrolls inside itself (sticky head and add bar) */
+#po #po-grid:not(.wiz-step-hidden) {
+  flex: 1 1 0 !important;
+  min-height: 140px !important;
+  max-height: none !important;
+  overflow: auto !important;
+  padding: 8px 12px 0 !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+/* No "Order items" caption: the column headers already name the card, and every 30px is an item row on a laptop */
+#po #po-grid table {
+  width: 100% !important;
+  min-width: 760px !important;
+  table-layout: fixed !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+/* Column widths beat the inline th widths from paint(); Item Name takes the remainder */
+#po #po-grid th:nth-child(1) { width: 44px !important; padding-left: 4px !important; padding-right: 4px !important; }
+#po #po-grid th:nth-child(2) { width: 124px !important; }
+#po #po-grid th:nth-child(3) { width: auto !important; }
+#po #po-grid th:nth-child(4) { width: 76px !important; }
+#po #po-grid th:nth-child(5) { width: 64px !important; }
+#po #po-grid th:nth-child(6) { width: 76px !important; }
+#po #po-grid th:nth-child(7) { width: 56px !important; }
+#po #po-grid th:nth-child(8) { width: 128px !important; }
+#po #po-grid th:nth-child(9) { width: 80px !important; }
+#po #po-grid th:nth-child(10) { width: 32px !important; }
+html.erp-medium #po #po-grid th:nth-child(10) { width: 48px !important; } /* tablet rule makes the delete button 44px */
+#po #po-grid td input, #po #po-grid td select { width: 100% !important; min-width: 0 !important; }
+/* Dense rows so 3+ lines show on a 768px-tall laptop */
+#po #po-grid td { padding: 3px 6px !important; }
+#po #po-grid .item-pick button, #po #po-grid #po-btn-add-line { height: 28px !important; min-height: 28px !important; }
+#po #po-grid thead th { top: -8px !important; } /* sticks flush with the card edge, over the 8px top padding */
+#po #po-grid th { padding: 6px 8px !important; white-space: normal !important; overflow: hidden !important; vertical-align: bottom !important; line-height: 1.25 !important; }
+#po #po-grid td input, #po #po-grid td select { height: 28px !important; font-size: 12px !important; }
+#po #po-grid .erp-grid-add-bar {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 2 !important;
+  margin: 0 !important;
+  padding: 6px 0 !important;
+  background: #161b19 !important;
+}
+
+/* Search PO lives on the left of the footer (moved there by po.js dockChrome) */
+#po .actions { flex-wrap: wrap !important; row-gap: 8px !important; }
+#po .issue-search-row:not(.wiz-step-hidden) {
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin: 0 auto 0 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+
+/* Title row: title left, wizard pill + tools + status + close on the right (bar moved in by dockChrome) */
+#po > .po-title { display: flex !important; align-items: center !important; flex-wrap: wrap !important; gap: 8px 12px !important; }
+#po > .po-title h1 { margin-bottom: 0 !important; }
+#po .po-title > .erp-wizard-bar {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  height: auto !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+}
+#po .po-title > .erp-wizard-bar .erp-wiz-tool-btn { height: 30px !important; padding: 0 12px !important; }
+html.erp-compact #po .po-title > .erp-wizard-bar { flex-basis: 100% !important; order: 3 !important; justify-content: flex-start !important; }
+#po .issue-search { color: #8e9b96 !important; font-size: 11px !important; font-weight: 600 !important; }
+#po .issue-search input { width: 180px !important; height: 30px !important; font-family: var(--font-mono) !important; }
+#po .po-optional { font-size: 11px !important; color: #84918c !important; }
+html.erp-medium #po .actions .po-optional { display: none !important; } /* keeps the footer on one line beside the touch-size buttons */
+html.erp-medium #po .issue-search input { width: 150px !important; }
+
+/* Entry errors: shown beside the field or on the row, never as a pop-up (po.js flagField / paintWarnings) */
+html body #po .po-head [aria-invalid="true"],
+html body #po .po-head [aria-invalid="true"]:focus,
+html body #po #po-grid input[aria-invalid="true"],
+html body #po #po-grid input[aria-invalid="true"]:focus { border-color: #e07a77 !important; }
+html body #po [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122, 119, 0.25) !important; }
+#po .po-field-err,
+#po .po-row-msg { display: block !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; text-transform: none !important; letter-spacing: 0 !important; }
+#po .po-row-msg { margin-top: 4px !important; text-align: left !important; }
+#po #po-grid tr.po-row-bad td { background: rgba(224, 122, 119, 0.08) !important; vertical-align: top !important; }
+#po #po-save[data-problems]::after {
+  content: attr(data-problems);
+  display: inline-block !important;
+  min-width: 18px !important;
+  margin-left: 8px !important;
+  padding: 0 5px !important;
+  border-radius: 9999px !important;
+  background: #121614 !important;
+  color: #e07a77 !important;
+  font: 600 11px/18px var(--font-mono) !important;
+  text-align: center !important;
+}
+
+/* Item pick list: dark overlay, flat rows, long names truncate instead of scrolling sideways */
+#po .item-menu {
+  min-width: 340px !important;
+  max-width: 480px !important;
+  padding: 4px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  background: #1b221f !important;
+  border: 1px solid #3d4945 !important;
+  border-radius: 8px !important;
+}
+#po .item-menu button {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 6px 10px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #e4e8e6 !important;
+  font: 400 12px/1.35 var(--font-sans) !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#po .item-menu button:hover { background: rgba(255, 255, 255, 0.04) !important; }
+#po .item-menu button.on { background: rgba(200, 132, 58, 0.18) !important; color: #e4e8e6 !important; }
+#po .item-menu .none { padding: 6px 10px !important; color: #8e9b96 !important; font-size: 12px !important; }
+}

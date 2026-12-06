@@ -168,6 +168,12 @@ async function getItemAPW(pool, { factoryId, yearLabel, partCode, itemId }) {
 /**
  * Generate Next Packing No
  */
+function badInput(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
 async function generateNextPackingNo(pool, factoryId, yearLabel) {
   const res = await pool.query(
     `SELECT COUNT(*) as count FROM packing_consignments WHERE factory_id = $1 AND year_label = $2`,
@@ -191,30 +197,26 @@ async function savePackingConsignment(pool, { factoryId, yearLabel, data, user =
       packingNo = await generateNextPackingNo(client, factoryId, yearLabel);
     }
 
-    const partCode = String(data.part_code || '').trim() || 'B1-VALVE-BODY';
-    const apwGrams = Number(data.apw_grams) > 0 ? Number(data.apw_grams) : 15.000;
+    // Packing figures are measured at the scale: nothing here is filled in with typical values.
+    const partCode = String(data.part_code || '').trim();
+    if (!partCode) throw badInput('Enter the part code.');
+    const apwGrams = Number(data.apw_grams);
+    if (!(apwGrams > 0)) throw badInput('Enter the piece weight (APW): weigh a sample, or fetch it from the item master.');
     const samplePieces = Number(data.sample_pieces) || 20;
-    const sampleWeightGrams = Number(data.sample_weight_grams) || Number((apwGrams * samplePieces).toFixed(3));
-    const targetBoxQty = Number(data.target_box_qty) || 1000;
+    const sampleWeightGrams = Number(data.sample_weight_grams) > 0 ? Number(data.sample_weight_grams) : null;
+    const targetBoxQty = Number(data.target_box_qty) > 0 ? Number(data.target_box_qty) : null;
     const packingDate = data.packing_date || new Date().toISOString().slice(0, 10);
     const refDocType = data.ref_doc_type || 'DC';
-    const refDocNo = data.ref_doc_no || 'WO-2026-310';
-    const heatNo = data.heat_no || 'HT-BRASS-704';
-    const batchNo = data.batch_no || 'BT-2026-421';
-    const customerName = data.customer_name || 'Schneider Electric India';
-    const packerName = data.packer_name || user || 'Packing Operator';
+    const refDocNo = String(data.ref_doc_no || '').trim() || null;
+    const heatNo = String(data.heat_no || '').trim();
+    const batchNo = String(data.batch_no || '').trim();
+    const customerName = String(data.customer_name || '').trim() || null;
+    const packerName = String(data.packer_name || '').trim() || user || null;
     const remarks = data.remarks || '';
     const status = data.status || 'PACKED';
 
-    const cartonsInput = Array.isArray(data.cartons) && data.cartons.length > 0 ? data.cartons : [
-      {
-        carton_no: 1,
-        tare_weight_kg: 0.200,
-        gross_weight_kg: Number(((targetBoxQty * apwGrams / 1000) + 0.200).toFixed(3)),
-        verified_qty: targetBoxQty,
-        box_type: '5-Ply Corrugated Box'
-      }
-    ];
+    const cartonsInput = (Array.isArray(data.cartons) ? data.cartons : []).filter((c) => Number(c.gross_weight_kg) > 0);
+    if (!cartonsInput.length) throw badInput('Weigh at least one carton: enter its gross weight.');
 
     // Compute totals
     let totalNetKg = 0;
@@ -224,8 +226,8 @@ async function savePackingConsignment(pool, { factoryId, yearLabel, data, user =
 
     const computedCartons = cartonsInput.map((c, idx) => {
       const cNo = c.carton_no || idx + 1;
-      const tareKg = Number(c.tare_weight_kg) >= 0 ? Number(c.tare_weight_kg) : 0.200;
-      const grossKg = Number(c.gross_weight_kg) >= 0 ? Number(c.gross_weight_kg) : 0;
+      const tareKg = Number(c.tare_weight_kg) > 0 ? Number(c.tare_weight_kg) : 0;
+      const grossKg = Number(c.gross_weight_kg);
       const netKg = calculateBoxNetWeight(grossKg, tareKg);
       const calcPcs = calculateBoxPieces(netKg, apwGrams).roundedPieces;
       const verifiedPcs = Number(c.verified_qty) > 0 ? Number(c.verified_qty) : calcPcs;
@@ -277,7 +279,7 @@ async function savePackingConsignment(pool, { factoryId, yearLabel, data, user =
         WHERE factory_id = $22 AND year_label = $23 AND packing_id = $24`,
         [
           packingNo, packingDate, customerName,
-          refDocType, refDocNo, partCode, data.part_name || 'Precision Brass Part',
+          refDocType, refDocNo, partCode, data.part_name || null,
           heatNo, batchNo, apwGrams, samplePieces,
           sampleWeightGrams, targetBoxQty, totalCartons,
           totalQty, Number(totalNetKg.toFixed(3)), Number(totalGrossKg.toFixed(3)),
@@ -304,7 +306,7 @@ async function savePackingConsignment(pool, { factoryId, yearLabel, data, user =
         ) RETURNING packing_id`,
         [
           factoryId, yearLabel, packingNo, packingDate, customerName,
-          refDocType, refDocNo, partCode, data.part_name || 'Precision Brass Part', heatNo, batchNo,
+          refDocType, refDocNo, partCode, data.part_name || null, heatNo, batchNo,
           apwGrams, samplePieces, sampleWeightGrams, targetBoxQty,
           totalCartons, totalQty, Number(totalNetKg.toFixed(3)), Number(totalGrossKg.toFixed(3)),
           Number(totalTareKg.toFixed(3)), packerName, status, remarks
@@ -362,8 +364,8 @@ async function deletePackingConsignment(pool, { factoryId, yearLabel, packingId 
  * Generates OEM 4" x 6" Thermal Carton Barcode Label HTML.
  */
 async function renderCartonLabelHtml(consignment, carton, company = {}) {
-  const compName = company.name || 'BHARANI BRASS INDUSTRIES';
-  const compSub = company.shortAddress || 'ISO 9001:2015 Precision Components';
+  const compName = company.name || '';
+  const compSub = company.shortAddress || '';
   const ctnBarcode = carton.carton_barcode || `CTN-${consignment.packing_no}-B${String(carton.carton_no).padStart(2, '0')}`;
 
   const barcodeSvg = generateCode128Svg(ctnBarcode, {
@@ -473,7 +475,7 @@ async function renderCartonLabelHtml(consignment, carton, company = {}) {
       <div class="ctn-part-block">
         <div class="ctn-part-label">Part / Item Identification</div>
         <div class="ctn-part-code">${escapeHtml(consignment.part_code)}</div>
-        <div class="ctn-part-desc">${escapeHtml(consignment.part_name || 'Precision Brass Component')}</div>
+        <div class="ctn-part-desc">${escapeHtml(consignment.part_name || '-')}</div>
       </div>
 
       <div class="ctn-qty-block">
@@ -506,7 +508,7 @@ async function renderCartonLabelHtml(consignment, carton, company = {}) {
         </div>
         <div>
           <div>Customer:</div>
-          <b>${escapeHtml(consignment.customer_name || 'OEM Client')}</b>
+          <b>${escapeHtml(consignment.customer_name || '-')}</b>
         </div>
         <div>
           <div>Raw Melt / Heat #:</div>
@@ -591,10 +593,10 @@ async function renderMasterPackingListHtml(consignment, cartons = [], company = 
           <div class="doc-card-label">Consignee &amp; Part Details</div>
           <table class="doc-kv-table">
             ${printKit.renderKvRows([
-              ['Customer Name', consignment.customer_name || 'OEM Customer', true],
+              ['Customer Name', consignment.customer_name || '-', true],
               ['Ref Doc / PO', `${consignment.ref_doc_no || '-'} (${consignment.ref_doc_type || 'DC'})`],
               ['Part Code', consignment.part_code || '-', true],
-              ['Description', consignment.part_name || 'Precision Brass Component']
+              ['Description', consignment.part_name || '-']
             ])}
           </table>
         </div>
@@ -660,7 +662,7 @@ async function renderMasterPackingListHtml(consignment, cartons = [], company = 
         <div class="doc-card" style="flex:1;">
           <div class="doc-card-label">Quality &amp; Packing Certification Notes</div>
           <div style="font-size:9.5px;color:#334155;">
-            ${escapeHtml(consignment.remarks || 'Electronic piece-counting scale calibrated. Corrugated 5-ply cartons strapped and protected with moisture-barrier VCI polybag liner for precision brass components.')}
+            ${escapeHtml(consignment.remarks || '-')}
           </div>
         </div>
         <div class="doc-card" style="text-align:center;padding:6px;">
@@ -670,7 +672,7 @@ async function renderMasterPackingListHtml(consignment, cartons = [], company = 
       </div>
 
       ${printKit.renderSignatures(company, {
-        leftLabel: `Packed By (${consignment.packer_name || 'Scale Operator'})`,
+        leftLabel: consignment.packer_name ? `Packed By (${consignment.packer_name})` : 'Packed By',
         middleLabel: 'QA Lead / Shift Inspector',
         rightLabel: 'Dispatch Authorised Signatory',
         footerNote: `Master Packing List ${consignment.packing_no}`

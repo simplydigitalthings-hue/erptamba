@@ -3,6 +3,7 @@
 
 (function () {
   let dom = {};
+  let flags = null;
   let state = {
     isNew: true,
     currentId: 0,
@@ -86,6 +87,7 @@
     };
 
     if (!dom.section) return;
+    flags = window.erpFlags(dom.section, dom.btnSave); // inline Save errors (window-kit.js)
 
     bindEvents();
   }
@@ -242,7 +244,7 @@
     dom.transTo.value = "";
 
     dom.dcNo.value = "";
-    dom.dcDate.value = now.toISOString().slice(0, 10);
+    dom.dcDate.value = window.erpToday(now);
     dom.poNo.innerHTML = '<option value="">-- Select PO --</option>';
     dom.poDate.value = "";
     dom.refDcNo.innerHTML = '<option value="">-- Select Outward DC --</option>';
@@ -733,7 +735,8 @@
         return;
       }
 
-      alert(data.message || "Record Saved .");
+      if (typeof window.showToast === "function") window.showToast(data.message || "DC Inwards saved.", "success");
+      else alert(data.message || "Record Saved .");
       await loadBundle(data.dcId || payload.dcId);
     } catch (err) {
       console.error("saveRecord error:", err);
@@ -806,48 +809,27 @@
     const dcNo = dom.dcNo.value.trim();
     const poNo = dom.poNo.value.trim();
 
-    // Validations (exact VB6 strings)
-    if (!suppId) {
-      alert("Please Select a Supplier.....");
-      dom.supp.focus();
-      return null;
-    }
-    if (!storeId) {
-      alert("Please Select a Store from the list");
-      dom.store.focus();
-      return null;
-    }
-    if (!dcNo) {
-      alert("Enter the DC Number..... ");
-      dom.dcNo.focus();
-      return null;
-    }
+    // Validations: shown at the field (window-kit.js erpFlags); flags.stop returns false, which callers treat like null
+    if (!suppId) return flags.stop(dom.supp, "Choose the sub-contractor.");
+    if (!storeId) return flags.stop(dom.store, "Choose the store receiving the material.");
+    if (!dcNo) return flags.stop(dom.dcNo, "Enter the sub-contractor's DC number.");
     if (state.supplierPos.length > 0 && !poNo && isNewFlag) {
-      alert("You have to select a PO Number from the list.....");
-      dom.poNo.focus();
-      return null;
+      return flags.stop(dom.poNo, "Choose the work order this DC is against.");
     }
 
     const validLines = state.lines.filter(l => l.itemId > 0);
     if (validLines.length === 0) {
-      alert("Please Enter the item details by clicking the grid heading.....");
-      return null;
+      return flags.stop(null, "Add at least one item before saving.");
     }
 
     for (let i = 0; i < validLines.length; i++) {
       const l = validLines[i];
       const slNo = l.slNo || (i + 1);
-      if (!l.itemId) {
-        alert(`Select Valid Item Code/Part No. for the SlNo. ${slNo}`);
-        return null;
-      }
       if (Number(l.dnQty || 0) <= 0) {
-        alert(`Enter Quantity as per Delivery Note... for the SlNo:  ${slNo}`);
-        return null;
+        return flags.stop(null, `Row ${slNo}: enter the quantity shown on the delivery note.`);
       }
       if (Number(l.qty || 0) <= 0) {
-        alert(`Qty should be greater than zero and less than  ...`);
-        return null;
+        return flags.stop(null, `Row ${slNo}: the received quantity must be above 0.`);
       }
     }
 

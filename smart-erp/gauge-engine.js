@@ -109,8 +109,11 @@ function calculateWearLife(accumulatedCycles = 0, ratedCycles = 10000) {
  * @param {number} intervalMonths 
  */
 function calculateCalibrationDue(lastCalibDate, intervalMonths = 6) {
-  const last = lastCalibDate ? new Date(lastCalibDate) : new Date();
   const months = parseInt(intervalMonths, 10) || 6;
+  if (!lastCalibDate) {
+    return { lastCalibDate: null, nextCalibDueDate: null, intervalMonths: months, diffDays: null, calibStatus: 'NOT_CALIBRATED', badge: 'NOT CALIBRATED', color: '#64748b' };
+  }
+  const last = new Date(lastCalibDate);
   
   const next = new Date(last);
   next.setMonth(next.getMonth() + months);
@@ -242,8 +245,9 @@ async function saveGauge(pool, { factoryId, yearLabel, gaugeData, user }) {
     throw new Error('Thread Size is required (e.g. M16 x 1.5)');
   }
 
-  const calibDue = calculateCalibrationDue(g.last_calib_date || new Date(), g.calib_interval_months || 6);
-  const nextDueDate = g.next_calib_due_date || calibDue.nextCalibDueDate;
+  // Calibration dates come only from a logged calibration or a date the user entered.
+  const lastCalibDate = g.last_calib_date || null;
+  const nextDueDate = g.next_calib_due_date || calculateCalibrationDue(lastCalibDate, g.calib_interval_months || 6).nextCalibDueDate;
 
   if (g.gauge_id) {
     // Update
@@ -265,8 +269,8 @@ async function saveGauge(pool, { factoryId, yearLabel, gaugeData, user }) {
           rated_wear_life_cycles = $14,
           accumulated_cycles = $15,
           calib_interval_months = $16,
-          last_calib_date = $17,
-          next_calib_due_date = $18,
+          last_calib_date = COALESCE($17::date, last_calib_date),
+          next_calib_due_date = COALESCE($18::date, next_calib_due_date),
           gauge_status = $19,
           remarks = $20,
           updated_at = CURRENT_TIMESTAMP
@@ -278,11 +282,11 @@ async function saveGauge(pool, { factoryId, yearLabel, gaugeData, user }) {
       g.gauge_type || 'THREAD_PLUG_GO_NOGO',
       g.thread_standard || 'METRIC_ISO',
       threadSize,
-      g.class_of_fit || '6H',
-      Number(g.pitch_mm) || 1.5,
-      Number(g.pitch_dia_go_nominal) || 0,
-      Number(g.pitch_dia_nogo_nominal) || 0,
-      g.manufacturer_brand || 'Baker Gauges',
+      g.class_of_fit || null,
+      Number(g.pitch_mm) || null,
+      Number(g.pitch_dia_go_nominal) || null,
+      Number(g.pitch_dia_nogo_nominal) || null,
+      g.manufacturer_brand || null,
       g.serial_no || '',
       g.storage_location || 'Tool Crib',
       g.current_location || 'Tool Crib',
@@ -290,7 +294,7 @@ async function saveGauge(pool, { factoryId, yearLabel, gaugeData, user }) {
       parseInt(g.rated_wear_life_cycles, 10) || 10000,
       parseInt(g.accumulated_cycles, 10) || 0,
       parseInt(g.calib_interval_months, 10) || 6,
-      g.last_calib_date || new Date().toISOString().slice(0, 10),
+      lastCalibDate,
       nextDueDate,
       g.gauge_status || 'ACTIVE',
       g.remarks || '',
@@ -323,11 +327,11 @@ async function saveGauge(pool, { factoryId, yearLabel, gaugeData, user }) {
       g.gauge_type || 'THREAD_PLUG_GO_NOGO',
       g.thread_standard || 'METRIC_ISO',
       threadSize,
-      g.class_of_fit || '6H',
-      Number(g.pitch_mm) || 1.5,
-      Number(g.pitch_dia_go_nominal) || 0,
-      Number(g.pitch_dia_nogo_nominal) || 0,
-      g.manufacturer_brand || 'Baker Gauges',
+      g.class_of_fit || null,
+      Number(g.pitch_mm) || null,
+      Number(g.pitch_dia_go_nominal) || null,
+      Number(g.pitch_dia_nogo_nominal) || null,
+      g.manufacturer_brand || null,
       g.serial_no || '',
       g.storage_location || 'Tool Crib',
       g.current_location || 'Tool Crib',
@@ -335,7 +339,7 @@ async function saveGauge(pool, { factoryId, yearLabel, gaugeData, user }) {
       parseInt(g.rated_wear_life_cycles, 10) || 10000,
       parseInt(g.accumulated_cycles, 10) || 0,
       parseInt(g.calib_interval_months, 10) || 6,
-      g.last_calib_date || new Date().toISOString().slice(0, 10),
+      lastCalibDate,
       nextDueDate,
       g.gauge_status || 'ACTIVE',
       g.remarks || ''
@@ -348,19 +352,49 @@ async function saveGauge(pool, { factoryId, yearLabel, gaugeData, user }) {
 /**
  * Log a Calibration Event for a Thread Gauge
  */
+const CALIB_RESULTS = ['PASS', 'FAIL_SCRAP', 'CONDITION_MONITORED'];
+
+function badInput(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
+// A measured pitch diameter must lie between the GO and NO-GO nominals.
+// shortcut: no separate wear allowance is stored, so the nominal band is the limit; add a wear-limit field if the lab works to one.
+function measuredOutsideLimits(g, goMeasured, nogoMeasured) {
+  const go = Number(g && g.pitch_dia_go_nominal), nogo = Number(g && g.pitch_dia_nogo_nominal);
+  if (!(go > 0) || !(nogo > 0)) return [];
+  const lo = Math.min(go, nogo) - 0.0005, hi = Math.max(go, nogo) + 0.0005;
+  const out = [];
+  if (goMeasured != null && (goMeasured < lo || goMeasured > hi)) out.push(`GO ${goMeasured}`);
+  if (nogoMeasured != null && (nogoMeasured < lo || nogoMeasured > hi)) out.push(`NO-GO ${nogoMeasured}`);
+  return out;
+}
+
 async function logCalibration(pool, { factoryId, logData, user }) {
   const gaugeId = parseInt(logData.gauge_id, 10);
   if (!gaugeId) {
-    throw new Error('Valid Gauge ID is required to log calibration');
+    throw badInput('Valid Gauge ID is required to log calibration');
   }
 
   const calibDate = logData.calib_date || new Date().toISOString().slice(0, 10);
   const nextDueDate = logData.next_due_date;
   if (!nextDueDate) {
-    throw new Error('Next Calibration Due Date is required');
+    throw badInput('Next Calibration Due Date is required');
   }
 
-  const overallResult = logData.overall_result || 'PASS';
+  const overallResult = String(logData.overall_result || '').trim();
+  if (!CALIB_RESULTS.includes(overallResult)) throw badInput('Pick the calibration result.');
+  const calibratedBy = String(logData.calibrated_by || '').trim();
+  if (!calibratedBy) throw badInput('Enter who calibrated the gauge.');
+  const goMeasured = Number(logData.go_pitch_dia_measured) || null;
+  const nogoMeasured = Number(logData.nogo_pitch_dia_measured) || null;
+  if (overallResult === 'PASS') {
+    const g = (await pool.query('SELECT pitch_dia_go_nominal, pitch_dia_nogo_nominal FROM thread_gauges WHERE factory_id = $1 AND gauge_id = $2', [factoryId, gaugeId])).rows[0];
+    const out = measuredOutsideLimits(g, goMeasured, nogoMeasured);
+    if (out.length) throw badInput(`Can't mark PASS - measured ${out.join(' and ')} outside the gauge's nominal limits.`);
+  }
 
   // 1. Insert calibration log
   const insertSql = `
@@ -381,11 +415,11 @@ async function logCalibration(pool, { factoryId, logData, user }) {
     calibDate,
     logData.agency_type || 'INTERNAL_LAB',
     logData.cert_number || '',
-    logData.calibrated_by || 'Quality Metrology Lab',
-    Number(logData.go_pitch_dia_measured) || null,
-    Number(logData.nogo_pitch_dia_measured) || null,
-    logData.go_wear_status || 'PASS',
-    logData.nogo_wear_status || 'PASS',
+    calibratedBy,
+    goMeasured,
+    nogoMeasured,
+    logData.go_wear_status || null,
+    logData.nogo_wear_status || null,
     overallResult,
     nextDueDate,
     parseInt(logData.cycles_at_calib, 10) || 0,
@@ -469,9 +503,9 @@ async function deleteGauge(pool, { factoryId, gaugeId }) {
  * Standard gauge label for affixing to gauge handle or wooden protective box.
  */
 async function generateGaugeStickerHtml(gauge, company = {}) {
-  const companyName = company.name || 'Tamba ERP Operating Unit';
-  const controlNo = gauge.gauge_control_no || 'TG-M16-004';
-  const size = gauge.thread_size || 'M16 x 1.5';
+  const companyName = company.name || '';
+  const controlNo = gauge.gauge_control_no || '-';
+  const size = gauge.thread_size || '-';
   const fit = gauge.class_of_fit ? `(${gauge.class_of_fit})` : '';
   const typeLabel = (gauge.gauge_type || 'PLUG').replace('THREAD_', '').replace('_GO_NOGO', '');
   const lastCal = gauge.last_calib_date ? String(gauge.last_calib_date).slice(0, 10) : '-';
@@ -555,13 +589,13 @@ async function generateGaugeStickerHtml(gauge, company = {}) {
  * ISO 9001 / IATF 16949 / Metrology Audit Compliance
  */
 function generateMasterGaugeScheduleHtml(gauges = [], company = {}) {
-  const companyName = company.name || 'Tamba ERP Operating Unit';
+  const companyName = company.name || '';
   const printDate = printKit.fmtDate(new Date().toISOString().slice(0, 10));
 
   const rowsHtml = gauges.map((g, idx) => {
     const wear = g.wear || calculateWearLife(g.accumulated_cycles, g.rated_wear_life_cycles);
     const calib = g.calib || calculateCalibrationDue(g.last_calib_date, g.calib_interval_months);
-    const statusBg = calib.calibStatus === 'OVERDUE' ? '#fee2e2' : (calib.calibStatus === 'DUE_SOON' ? '#fef3c7' : '#dcfce7');
+    const statusBg = calib.calibStatus === 'OVERDUE' ? '#fee2e2' : (calib.calibStatus === 'DUE_SOON' ? '#fef3c7' : (calib.calibStatus === 'NOT_CALIBRATED' ? '#f1f5f9' : '#dcfce7'));
     const statusColor = calib.color || '#166534';
 
     return `<tr>

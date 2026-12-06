@@ -201,10 +201,6 @@ test("modern-theme.css Visual Contrast and Titlebar Styling", () => {
     "modern-theme.css must include .scnpurch-titlebar in module titlebars"
   );
   assert.ok(
-    css.includes('[data-theme="dark"] .scnpurch-titlebar'),
-    "modern-theme.css must include .scnpurch-titlebar for dark mode"
-  );
-  assert.ok(
     css.includes(".scnpurch-close-btn"),
     "modern-theme.css must include .scnpurch-close-btn for modern circular close button"
   );

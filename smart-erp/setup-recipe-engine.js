@@ -299,7 +299,7 @@ async function generateSetupSheetHtml(recipe, company, drawing = null) {
   const comp = (company && company.name)
     ? company
     : {
-        name: (company && (company.comp_name || company.name)) || 'Tamba ERP Operating Unit',
+        name: (company && (company.comp_name || company.name)) || '',
         addressLines: printKit.parsePrintHead((company && (company.address || company.addr)) || '').addressLines
       };
   const metrics = computeCapacityMetrics(recipe.cycle_time_seconds);
@@ -435,12 +435,12 @@ async function generateSetupSheetHtml(recipe, company, drawing = null) {
       <div class="doc-card doc-card--tinted doc-avoid-break" style="margin-top:8px;">
         <div class="doc-card-label">Quality &amp; Critical Metrology Checkpoints (First-Piece Approval)</div>
         <div style="font-size:10px;color:#334155;">
-          ${escapeHtml(recipe.qc_critical_dimensions || 'All critical dimensions per drawing revision. Verify threads with calibrated Go/No-Go plug and ring gauges.')}
+          ${escapeHtml(recipe.qc_critical_dimensions || '-')}
         </div>
       </div>
 
       ${printKit.renderSignatures(comp, {
-        leftLabel: `Tool Room Setter Approval (${recipe.approved_by_setter || 'Master Setter'})`,
+        leftLabel: recipe.approved_by_setter ? `Tool Room Setter Approval (${recipe.approved_by_setter})` : 'Tool Room Setter Approval',
         middleLabel: 'Machine Operator / Machinist',
         rightLabel: 'QA Inspector First-Piece Signoff',
         footerNote: `Setup Recipe ${recipe.recipe_code} — Repeat Order Standard`

@@ -1,0 +1,107 @@
+/* Hallmark · shape: app screen (component: the app frame: top bar, open-tab strip, workspace canvas, footer) · genre: modern-minimal · theme: brand · redesign: full
+ * paper: oklch(17% 0.006 160) · accent: oklch(66% 0.12 62) · display: DM Sans · body: DM Sans
+ * nav: top bar kept (brand, FY, quick search, Live Dashboard, user menu) · signature: kept (copper marks the one active tab, as on the rail) · states: ok, hover, active, focus, unsaved tab
+ * axes: dark-foundry/sans/copper · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 · weakest: S, an app frame is a known shape; it now reads as one surface with the rail and the windows */
+
+/* App frame in dark Foundry, matching the rail (sidebar-layout.css) and the business windows (window-foundry.css).
+ * Markup and handlers are unchanged. To revert, remove this file's <link> in index.html.
+ * @layer legacy + !important outranks modern-theme.css (styles.css declares legacy first). */
+@layer legacy {
+
+:root {
+  --sh-frame: #101312;
+  --sh-canvas: #121614;
+  --sh-raise: #161b19;
+  --sh-hover: #1b221f;
+  --sh-field: #0f1312;
+  --sh-ink: #e4e8e6;
+  --sh-ink-2: #b8c2be;
+  --sh-muted: #8e9b96;
+  --sh-rule: #29302d;
+  --sh-control: #6a7772;
+  --sh-copper: #c8843a;
+  --sh-copper-ink: #e8a964;
+  --sh-copper-tint: oklch(66% 0.12 62 / 0.15);
+}
+
+/* The frame takes the window theme's tokens, so the existing shell rules turn dark */
+header.main-bar, #erp-tab-strip, #tamba-app-footer, #main-window > .workspace, #closed {
+  --bg-surface: var(--sh-raise) !important;
+  --bg-surface-elevated: var(--sh-hover) !important;
+  --bg-toolbar: var(--sh-frame) !important;
+  --bg-hover: var(--sh-hover) !important;
+  --bg-input: var(--sh-field) !important;
+  --ledger-paper: var(--sh-raise) !important;
+  --ledger-overlay: var(--sh-hover) !important;
+  --text-main: var(--sh-ink) !important;
+  --text-secondary: var(--sh-ink-2) !important;
+  --text-muted: var(--sh-muted) !important;
+  --text-subtle: var(--sh-muted) !important;
+  --ink-primary: var(--sh-ink) !important;
+  --border-color: var(--sh-rule) !important;
+  --hairline-default: var(--sh-rule) !important;
+  --hairline-focus: var(--sh-copper) !important;
+  --primary: var(--sh-copper) !important;
+  --primary-subtle: var(--sh-copper-tint) !important;
+  --foundry-teal: var(--sh-copper) !important;
+  color-scheme: dark;
+  color: var(--sh-ink-2) !important;
+}
+
+/* Surfaces */
+#main-window { background: var(--sh-canvas) !important; }
+header.main-bar { background: var(--sh-frame) !important; border-bottom: 1px solid var(--sh-rule) !important; box-shadow: none !important; }
+#erp-tab-strip { background: var(--sh-frame) !important; border-bottom: 1px solid var(--sh-rule) !important; }
+#main-window > .workspace { background: var(--sh-canvas) !important; }
+#tamba-app-footer { background: var(--sh-frame) !important; border-top: 1px solid var(--sh-rule) !important; color: var(--sh-muted) !important; }
+#tamba-app-footer a { color: var(--sh-copper-ink) !important; }
+#closed { background: var(--sh-canvas) !important; color: var(--sh-ink-2) !important; }
+
+/* Top bar: brand, FY pill, quick search, Live Dashboard, user pill */
+header.main-bar .app-brand { color: var(--sh-ink) !important; }
+header.main-bar .app-brand span { color: var(--sh-copper-ink) !important; }
+header.main-bar :is(#chevron, #topbar-fy-pill, #btn-cmd-palette, #btn-toggle-dashboard, #topbar-user-pill) {
+  background: transparent !important;
+  border: 1px solid var(--sh-rule) !important;
+  color: var(--sh-ink-2) !important;
+  box-shadow: none !important;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease !important;
+}
+header.main-bar #btn-cmd-palette { background: var(--sh-field) !important; border-color: var(--sh-control) !important; }
+header.main-bar #btn-cmd-palette .cmd-palette-placeholder { color: var(--sh-muted) !important; }
+header.main-bar #btn-cmd-palette .cmd-kbd { background: transparent !important; border: 1px solid var(--sh-rule) !important; color: var(--sh-ink-2) !important; box-shadow: none !important; }
+header.main-bar :is(#chevron, #btn-cmd-palette, #btn-toggle-dashboard, #topbar-user-pill):hover { background: var(--sh-hover) !important; color: var(--sh-ink) !important; }
+header.main-bar :is(#chevron, #btn-cmd-palette, #btn-toggle-dashboard, #topbar-user-pill):active { background: var(--sh-rule) !important; }
+header.main-bar #btn-toggle-dashboard.is-active { background: var(--sh-copper-tint) !important; border-color: var(--sh-copper) !important; color: var(--sh-copper-ink) !important; }
+
+/* User menu dropdown */
+header.main-bar #topbar-user-menu { background: var(--sh-hover) !important; border: 1px solid var(--sh-rule) !important; box-shadow: none !important; color: var(--sh-ink-2) !important; }
+header.main-bar #topbar-user-menu > :is(button, a) { background: transparent !important; color: var(--sh-ink-2) !important; border: 0 !important; }
+header.main-bar #topbar-user-menu > :is(button, a):hover { background: var(--sh-raise) !important; color: var(--sh-ink) !important; }
+
+/* Open-tab strip: one active marker, a copper underline on a raised tab */
+#erp-tab-strip .erp-tab-item { background: transparent !important; border: 1px solid var(--sh-rule) !important; }
+#erp-tab-strip .erp-tab-item:hover { background: var(--sh-hover) !important; }
+#erp-tab-strip .erp-tab-btn { background: transparent !important; color: var(--sh-muted) !important; border: 0 !important; transition: color 120ms ease !important; }
+#erp-tab-strip .erp-tab-btn:hover { color: var(--sh-ink) !important; }
+#erp-tab-strip .erp-tab-btn.is-active,
+#erp-tab-strip .erp-tab-item.is-active { background: var(--sh-raise) !important; color: var(--sh-ink) !important; }
+#erp-tab-strip .erp-tab-item.is-active { border-color: var(--sh-rule) !important; box-shadow: inset 0 -2px 0 var(--sh-copper) !important; }
+#erp-tab-strip > .erp-tab-btn.is-active { box-shadow: inset 0 -2px 0 var(--sh-copper) !important; border: 1px solid var(--sh-rule) !important; }
+#erp-tab-strip .erp-tab-item.is-active .erp-tab-btn { color: var(--sh-ink) !important; }
+#erp-tab-strip .erp-tab-close { color: var(--sh-muted) !important; background: transparent !important; }
+#erp-tab-strip .erp-tab-close:hover { color: var(--sh-copper-ink) !important; background: var(--sh-hover) !important; }
+
+/* Focus: instant copper ring */
+:is(header.main-bar, #erp-tab-strip, #tamba-app-footer) :is(button, a, input):focus-visible {
+  outline: 2px solid var(--sh-copper) !important;
+  outline-offset: 2px !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(header.main-bar, #erp-tab-strip, #tamba-app-footer) * { transition: none !important; animation: none !important; }
+}
+
+}

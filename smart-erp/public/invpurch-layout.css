@@ -1,0 +1,315 @@
+/* Purchase Invoice (Inwards): same compact layout as GRN (grn-layout.css), adapted to Purchase Invoice markup.
+ * invpurch.js dockChrome() moves Search Inv. No. into the footer and the ITEM / UOM guide into the items card,
+ * only while this file is linked. Field order and ids are unchanged.
+ * To revert, remove this file's <link> in index.html (the theme lives separately in window-foundry.css).
+ * @layer legacy + !important is required to outrank styles.css .invpurch rules, modern-theme.css and the
+ * inline styles on the tax regime and GST summary boxes in index.html.
+ */
+@layer legacy {
+/* Title bar: title left, Browse + Correspondences + close right */
+#invpurch > .invpurch-titlebar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px 12px !important;
+  flex-shrink: 0 !important;
+  min-height: 48px !important;
+  padding: 8px 16px !important;
+  background: #101312 !important;
+  border-bottom: 1px solid #29302d !important;
+  color: #e4e8e6 !important;
+  font-size: 14px !important;
+}
+#invpurch .invpurch-title-right { gap: 8px !important; }
+#invpurch .invpurch-title-right .erp-browse-header-btn,
+#invpurch .invpurch-link-btn { height: 30px !important; padding: 0 12px !important; font-size: 12px !important; }
+
+/* Body fills the window; the items card takes whatever height is left */
+#invpurch > .invpurch-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding: 12px 16px !important;
+  gap: 8px !important;
+  overflow: auto !important; /* never clip: when the window is short the body scrolls */
+}
+#invpurch .invpurch-header-grid, #invpurch .invpurch-toolbar { flex-shrink: 0 !important; }
+/* Compact (< 740px): cards stack, so the body scrolls and the items card keeps a usable height */
+html.erp-compact #invpurch > .invpurch-body { overflow: auto !important; }
+html.erp-compact #invpurch .invpurch-body > fieldset.invpurch-fieldset { flex: 0 0 auto !important; min-height: 260px !important; }
+
+/* Head: Vendor card (5/12) + Invoice details card (7/12) */
+#invpurch .invpurch-header-grid {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+}
+html.erp-compact #invpurch .invpurch-header-grid { grid-template-columns: minmax(0, 1fr) !important; }
+
+#invpurch .invpurch-fieldset {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+/* Card titles: copper micro-label (legend floated so the fieldset border has no notch).
+ * The invoice and items cards have no legend in the markup, so they get one from ::before. */
+#invpurch .invpurch-fieldset > legend,
+#invpurch .invpurch-right-grid::before {
+  float: left !important;
+  width: 100% !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+#invpurch .invpurch-fieldset > legend + * { clear: both !important; }
+#invpurch .invpurch-right-grid::before { content: "Invoice details"; float: none !important; grid-column: 1 / -1 !important; margin: 0 !important; }
+
+#invpurch .invpurch-header-grid label {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  color: #8e9b96 !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+#invpurch .invpurch-header-grid input:not([type="checkbox"]),
+#invpurch .invpurch-header-grid select {
+  width: 100% !important;
+  height: 30px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+}
+
+/* Vendor card: label above control (already a column), DC picker as an inset list */
+#invpurch .invpurch-form-row { gap: 2px !important; margin: 0 0 8px !important; }
+#invpurch .invpurch-dc-list {
+  height: 96px !important;
+  padding: 4px !important;
+  background: #0f1312 !important;
+  border: 1px solid #6a7772 !important;
+  border-radius: 6px !important;
+  color: #8e9b96 !important;
+  font-size: 12px !important;
+}
+#invpurch .invpurch-dc-list:focus { border-color: #c8843a !important; box-shadow: 0 0 0 3px rgba(200, 132, 58, 0.25) !important; outline: none !important; }
+#invpurch .invpurch-dc-list > div { color: #84918c !important; } /* "No DCs available" */
+#invpurch .invpurch-dc-item {
+  padding: 4px 6px !important;
+  border-radius: 4px !important;
+  color: #e4e8e6 !important;
+  font: 12px var(--font-mono) !important;
+}
+#invpurch .invpurch-dc-item b { font-weight: 600 !important; }
+#invpurch .invpurch-dc-item:hover { background: #1b221f !important; }
+#invpurch .invpurch-dc-item.selected { background: rgba(200, 132, 58, 0.18) !important; color: #e4e8e6 !important; }
+#invpurch .invpurch-dc-item input[type="checkbox"] { width: 16px !important; height: 16px !important; flex-shrink: 0 !important; }
+#invpurch .invpurch-left-footer { gap: 8px 12px !important; flex-wrap: wrap !important; margin: 0 !important; }
+#invpurch .invpurch-post-process { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#invpurch .invpurch-crnote-btn { height: 30px !important; padding: 0 12px !important; color: inherit !important; font-weight: 500 !important; }
+#invpurch .invpurch-optional-legend { font-size: 11px !important; color: #84918c !important; }
+
+/* Invoice details: label above control, two side-by-side stacks. Children in markup order:
+ * 1-2 Invoice No + date, 3-4 Payment Terms, 5-6 P&F, 7-8 Insurance, 9-10 Other Charges,
+ * 11 spacer, 12 tax regime, 13 GST summary, 14-15 Total Invoice Value + currency, 16 "(In Rs)" legend. */
+#invpurch .invpurch-right-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  grid-auto-flow: row dense !important;
+  gap: 2px 16px !important;
+  align-items: end !important;
+}
+#invpurch .invpurch-right-grid > :nth-child(1), #invpurch .invpurch-right-grid > :nth-child(2),
+#invpurch .invpurch-right-grid > :nth-child(5), #invpurch .invpurch-right-grid > :nth-child(6),
+#invpurch .invpurch-right-grid > :nth-child(9), #invpurch .invpurch-right-grid > :nth-child(10),
+#invpurch .invpurch-right-grid > :nth-child(14), #invpurch .invpurch-right-grid > :nth-child(15) { grid-column: 1 !important; }
+#invpurch .invpurch-right-grid > :nth-child(3), #invpurch .invpurch-right-grid > :nth-child(4),
+#invpurch .invpurch-right-grid > :nth-child(7), #invpurch .invpurch-right-grid > :nth-child(8),
+#invpurch .invpurch-right-grid > :nth-child(12) { grid-column: 2 !important; }
+#invpurch .invpurch-right-grid > :nth-child(13) { grid-column: 1 / -1 !important; }
+#invpurch .invpurch-right-grid > :nth-child(11),
+#invpurch .invpurch-right-grid > :nth-child(16) { display: none !important; } /* empty spacer; "(In Rs)" twice says nothing */
+#invpurch .invpurch-right-grid > label:nth-child(n+5) { margin-top: 6px !important; }
+html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !important; }
+
+#invpurch .invpurch-inv-row { grid-template-columns: minmax(0, 1fr) 150px !important; gap: 8px !important; }
+#invpurch #invpurch-no { font-family: var(--font-mono) !important; }
+#invpurch .invpurch-pct-row { flex-wrap: nowrap !important; gap: 8px !important; }
+#invpurch .invpurch-header-grid .invpurch-pct-row input:not([type="checkbox"]) { flex: 1 1 auto !important; width: auto !important; min-width: 0 !important; text-align: right !important; font-family: var(--font-mono) !important; }
+#invpurch .invpurch-unit-suffix { flex: 0 0 20px !important; font-size: 11px !important; font-weight: 400 !important; color: #84918c !important; }
+#invpurch .invpurch-total-row { grid-template-columns: minmax(0, 1fr) 120px !important; gap: 8px !important; }
+
+/* Tax regime: a quiet status pill instead of the inline light-blue box */
+#invpurch .invpurch-radio-row {
+  align-self: end !important;
+  justify-self: start !important;
+  margin: 0 !important;
+  padding: 4px 10px !important;
+  background: rgba(111, 154, 168, 0.14) !important;
+  border: 1px solid rgba(111, 154, 168, 0.35) !important;
+  border-radius: 9999px !important;
+  color: #b8c2be !important;
+  font: 500 11px/1.4 var(--font-sans) !important;
+}
+
+/* GST summary: inset strip, figures in mono */
+#invpurch #invpurch-gst-summary {
+  margin: 8px 0 2px !important;
+  padding: 8px 12px !important;
+  background: #0f1312 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+  color: #8e9b96 !important;
+  font: 12px/1.6 var(--font-sans) !important;
+}
+#invpurch #invpurch-gst-summary div { color: #8e9b96 !important; gap: 12px !important; flex-wrap: wrap !important; }
+#invpurch #invpurch-gst-summary strong { color: #e4e8e6 !important; font: 600 12px var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
+#invpurch #invpurch-lbl-supply { color: #b8c2be !important; font-weight: 500 !important; }
+
+/* Total Invoice Value: the figure the clerk checks against the paper invoice */
+#invpurch #invpurch-total-val {
+  background: #1b221f !important;
+  border-color: #29302d !important;
+  color: #e4e8e6 !important;
+  text-align: right !important;
+  font: 600 14px var(--font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Items card: fills the rest and scrolls inside itself; table head stays put */
+#invpurch .invpurch-body > fieldset.invpurch-fieldset {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0 !important;
+  min-height: 140px !important;
+  margin-top: 0 !important;
+  padding: 8px 12px !important;
+}
+#invpurch .invpurch-body > fieldset.invpurch-fieldset::before {
+  content: "Items";
+  flex-shrink: 0 !important;
+  margin: 0 0 8px !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+#invpurch .invpurch-grid-wrapper {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: auto !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+#invpurch .invpurch-table { min-width: 1060px !important; /* fixed columns sum to 900px; Particulars gets the rest (fits 1440 without a side scroll) */ table-layout: fixed !important; background: transparent !important; }
+#invpurch .invpurch-table th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1 !important;
+  padding: 6px 8px !important;
+  background: #101312 !important;
+  color: #84918c !important;
+  border-color: #29302d !important;
+  box-shadow: none !important;
+  font: 600 10px/1.25 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  white-space: normal !important;
+}
+/* Column widths beat the inline th widths; Particulars takes the remainder */
+#invpurch .invpurch-table th:nth-child(1) { width: 110px !important; }
+#invpurch .invpurch-table th:nth-child(2) { width: 52px !important; }
+#invpurch .invpurch-table th:nth-child(3) { width: auto !important; }
+#invpurch .invpurch-table th:nth-child(4) { width: 84px !important; }
+#invpurch .invpurch-table th:nth-child(5) { width: 64px !important; }
+#invpurch .invpurch-table th:nth-child(6), #invpurch .invpurch-table th:nth-child(8) { width: 96px !important; }
+#invpurch .invpurch-table th:nth-child(7),
+#invpurch .invpurch-table th:nth-child(9),
+#invpurch .invpurch-table th:nth-child(10),
+#invpurch .invpurch-table th:nth-child(11) { width: 72px !important; }
+#invpurch .invpurch-table th:nth-child(12) { width: 110px !important; }
+#invpurch .invpurch-table th:nth-child(n+5) { text-align: right !important; }
+#invpurch .invpurch-table td {
+  padding: 3px 6px !important;
+  background: #161b19 !important;
+  color: #e4e8e6 !important;
+  border-color: #1f2523 !important;
+  font: 12px var(--font-sans) !important;
+  vertical-align: middle !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#invpurch .invpurch-table td:not(:nth-child(3)) { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
+#invpurch .invpurch-table tbody tr:hover td { background: #1b221f !important; }
+#invpurch .invpurch-table td input {
+  height: 28px !important;
+  font: 12px var(--font-mono) !important;
+  border: 1px solid #6a7772 !important;
+  border-radius: 6px !important;
+  background: #0f1312 !important;
+  color: #e4e8e6 !important;
+}
+#invpurch .invpurch-table td input:disabled { border-color: transparent !important; background: transparent !important; }
+#invpurch .invpurch-table td input:focus { border-color: #c8843a !important; background: #0f1312 !important; }
+#invpurch #invpurch-unit-guide {
+  flex-shrink: 0 !important;
+  margin: 8px 0 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  font: 400 11px var(--font-sans) !important;
+  color: #84918c !important;
+}
+#invpurch #invpurch-unit-guide .invpurch-guide-blue { color: #84918c !important; font-weight: 400 !important; }
+
+/* Footer: Search Inv. No. on the left (moved in by dockChrome), buttons on the right */
+#invpurch .invpurch-toolbar {
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 8px 12px !important;
+  margin: 0 !important;
+  padding: 8px 0 0 !important;
+  border-top: 1px solid #29302d !important;
+}
+#invpurch .invpurch-btn-group { gap: 6px !important; }
+#invpurch .invpurch-toolbar .btn { height: 34px !important; padding: 0 11px !important; } /* 11 buttons + search fit one line at 1440 */
+#invpurch .invpurch-search-box { display: flex !important; align-items: center !important; gap: 8px !important; margin: 0 auto 0 0 !important; }
+#invpurch .invpurch-search-box label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#invpurch #invpurch-search-no { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
+html.erp-medium #invpurch .invpurch-btn-group .btn[id$="-first"], html.erp-medium #invpurch .invpurch-btn-group .btn[id$="-last"] { display: none !important; } /* Prev / Next stay; keeps the footer on one line */
+
+/* Entry errors: inside the field's label, never as a pop-up (invpurch.js flagField) */
+html body #invpurch .invpurch-header-grid [aria-invalid="true"],
+html body #invpurch .invpurch-header-grid [aria-invalid="true"]:focus { border-color: #e07a77 !important; }
+html body #invpurch [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122, 119, 0.25) !important; }
+#invpurch .invpurch-field-err { margin-left: 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+html body #invpurch .invpurch-dc-list[aria-invalid="true"] { border-color: #e07a77 !important; }
+#invpurch #invpurch-btn-save[data-problems]::after {
+  content: attr(data-problems);
+  display: inline-block !important;
+  min-width: 18px !important;
+  margin-left: 8px !important;
+  padding: 0 5px !important;
+  border-radius: 9999px !important;
+  background: #121614 !important;
+  color: #e07a77 !important;
+  font: 600 11px/18px var(--font-mono) !important;
+  text-align: center !important;
+}
+}
+
+/* Short screens (1024x768 laptops): the head cards leave the items card too little room, so the body scrolls instead */
+@media (max-height: 820px) {
+  @layer legacy {
+    #invpurch > .invpurch-body { overflow: auto !important; }
+    #invpurch .invpurch-body > fieldset.invpurch-fieldset { flex: 0 0 auto !important; min-height: 240px !important; }
+  }
+}

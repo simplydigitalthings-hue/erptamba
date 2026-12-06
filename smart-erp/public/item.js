@@ -179,7 +179,15 @@
     }
     measureBox.value = stock;
     purchaseBox.value = purchase;
-    fillSelect(measureNames, measures, "code", "code");
+    // Add Units list: value is the code, text also shows the name so saved names are visible.
+    const pickedCode = measureNames.value;
+    measureNames.replaceChildren(...measures.map((row) => {
+      const option = document.createElement("option");
+      option.value = String(row.code);
+      option.textContent = row.name && row.name.trim() !== '-' && row.name.trim().toUpperCase() !== String(row.code).toUpperCase() ? `${row.code} - ${row.name}` : String(row.code);
+      return option;
+    }));
+    if (pickedCode) measureNames.value = pickedCode;
   }
 
   let conversionKey = "";

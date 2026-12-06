@@ -60,6 +60,7 @@
     btnLast: document.getElementById("dcin-btn-last"),
     btnPrint: document.getElementById("dcin-btn-print")
   };
+  const flags = window.erpFlags(dom.section, dom.btnSave); // inline Save errors (window-kit.js)
 
   function fmt2(v) {
     const n = Number(v);
@@ -67,7 +68,7 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().slice(0, 10);
+    return window.erpToday();
   }
 
   function escapeHtml(str) {
@@ -358,8 +359,10 @@
     const rem = String(dom.lineRem.value || "").trim();
 
     if (!inId && !outId) {
-      alert("Please select at least an IN component or an OUT component item.");
-      return;
+      return flags.stop(dom.lineItemIn, "Pick the item coming in (or going out).");
+    }
+    if (!(inQty > 0) && !(outQty > 0)) {
+      return flags.stop(dom.lineQtyIn, "Enter the quantity (more than 0)."); // it added zero-quantity lines
     }
 
     if (inId && !outId) {
@@ -426,28 +429,21 @@
   dom.btnSave.addEventListener("click", async () => {
     const custId = Number(dom.cust.value || 0);
     if (!custId) {
-      alert("Please Select a Customer.....");
-      dom.cust.focus();
-      return;
+      return flags.stop(dom.cust, "Choose the customer.");
     }
 
     const storeId = Number(dom.store.value || 0);
     if (!storeId) {
-      alert("Please Select a Store from the list");
-      dom.store.focus();
-      return;
+      return flags.stop(dom.store, "Choose the store the goods go into.");
     }
 
     const dcNo = String(dom.dcno.value || "").trim();
     if (!dcNo) {
-      alert("Enter the DC Number ");
-      dom.dcno.focus();
-      return;
+      return flags.stop(dom.dcno, "Enter the customer's DC number.");
     }
 
     if (!lines || lines.length === 0) {
-      alert("Enter valid 'Item Code/Part No. - IN' for the SlNo.");
-      return;
+      return flags.stop(dom.lineItemIn, "Add at least one line: pick the item coming in and press Add Line.");
     }
 
     if (!confirm("Are You Sure To Save?")) {
@@ -479,7 +475,8 @@
         return;
       }
       populateBundle(resp);
-      alert(resp.message || "Record Saved .");
+      if (typeof window.showToast === "function") window.showToast(resp.message || "DC saved.", "success");
+      else alert(resp.message || "Record Saved .");
     } catch (err) {
       console.error("Save DC Inwards error:", err);
       alert("Failed to save DC Inwards: " + err.message);

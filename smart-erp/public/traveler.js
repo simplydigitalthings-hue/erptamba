@@ -350,7 +350,7 @@
           </div>
           <div>
             <span style="color: #64748b; display: block; font-size: 10px; text-transform: uppercase;">Drawing Revision</span>
-            <b>${esc(traveler.drawing_rev || 'REV-01')}</b>
+            <b>${esc(traveler.drawing_rev || '-')}</b>
           </div>
           <div>
             <span style="color: #64748b; display: block; font-size: 10px; text-transform: uppercase;">Issue Date</span>
@@ -725,8 +725,8 @@
           body: JSON.stringify({
             partCode: modal.querySelector("#nt-part-code").value.trim(),
             partName: modal.querySelector("#nt-part-name").value.trim(),
-            drawingRev: modal.querySelector("#nt-drg-rev").value.trim() || "REV-01",
-            plannedQty: Number(modal.querySelector("#nt-qty").value) || 1,
+            drawingRev: modal.querySelector("#nt-drg-rev").value.trim() || undefined,
+            plannedQty: Number(modal.querySelector("#nt-qty").value) || 0,
             dcNo: modal.querySelector("#nt-wo-no").value.trim() || undefined,
             heatNo: modal.querySelector("#nt-heat-no").value.trim() || undefined,
             drawingFileId

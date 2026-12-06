@@ -47,6 +47,9 @@
     if (!elem) return;
     const n = Number(val || 0);
     elem.value = isNaN(n) ? "0.00" : n.toFixed(2);
+    // Net pay card repeats gross and deductions so the sum reads in one place
+    const mirror = { "sal-gross": "sal-net-gross", "sal-totded": "sal-net-ded" }[id];
+    if (mirror && el(mirror)) el(mirror).textContent = elem.value;
   }
 
   async function initSalary() {

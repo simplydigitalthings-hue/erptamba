@@ -192,50 +192,26 @@
 
     const yr = "2026";
     const nextPkgNo = `PKG-${yr}-${String(consignmentCache.length + 1).padStart(4, "0")}`;
-    const defaultAPW = Number(prefill.apwGrams || 15.000);
-    const targetQty = Number(prefill.targetQty || 1000);
-    const defaultTare = 0.200;
-    const defaultGross = Number(((targetQty * defaultAPW / 1000) + defaultTare).toFixed(3));
-    const defaultNet = Number((defaultGross - defaultTare).toFixed(3));
-
+    // A new packing list starts empty: weights come from the scale, names from the order.
     const draft = {
       packing_id: 0,
       packing_no: nextPkgNo,
-      packing_date: new Date().toISOString().slice(0, 10),
+      packing_date: window.erpToday(),
       status: "PACKED",
-      customer_name: prefill.customerName || "Schneider Electric India Pvt Ltd",
+      customer_name: prefill.customerName || "",
       ref_doc_type: prefill.refDocType || "DC",
-      ref_doc_no: prefill.refDocNo || "WO-2026-310",
-      part_code: prefill.partCode || "B1-VALVE-BODY",
-      part_name: prefill.partName || "Precision Brass Valve Body",
-      heat_no: prefill.heatNo || "HT-BRASS-704",
-      batch_no: prefill.batchNo || "BT-2026-421",
-      drawing_rev: "REV-01",
+      ref_doc_no: prefill.refDocNo || "",
+      part_code: prefill.partCode || "",
+      part_name: prefill.partName || "",
+      heat_no: prefill.heatNo || "",
+      batch_no: prefill.batchNo || "",
       sample_pieces: 20,
-      sample_weight_grams: Number((defaultAPW * 20).toFixed(3)),
-      apw_grams: defaultAPW,
-      target_box_qty: targetQty,
-      total_cartons: 1,
-      total_qty_pieces: targetQty,
-      total_net_weight_kg: defaultNet,
-      total_gross_weight_kg: defaultGross,
-      total_tare_weight_kg: defaultTare,
-      packer_name: "Packing Station 1",
-      remarks: "Calibrated electronic scale. 5-ply cartons packed with VCI corrosion protective polybag.",
-      cartons: [
-        {
-          carton_no: 1,
-          carton_barcode: `CTN-${nextPkgNo}-B01`,
-          box_type: "5-Ply Corrugated Box",
-          tare_weight_kg: defaultTare,
-          gross_weight_kg: defaultGross,
-          net_weight_kg: defaultNet,
-          calculated_qty: targetQty,
-          verified_qty: targetQty,
-          carton_status: "OK",
-          notes: ""
-        }
-      ]
+      sample_weight_grams: null,
+      apw_grams: Number(prefill.apwGrams) || null,
+      target_box_qty: Number(prefill.targetQty) || null,
+      packer_name: "",
+      remarks: "",
+      cartons: []
     };
 
     renderConsignmentDetail(draft);
@@ -251,20 +227,20 @@
           carton_no: 1,
           carton_barcode: `CTN-${consignment.packing_no}-B01`,
           box_type: "5-Ply Corrugated Box",
-          tare_weight_kg: 0.200,
-          gross_weight_kg: 15.200,
-          net_weight_kg: 15.000,
-          calculated_qty: 1000,
-          verified_qty: 1000,
+          tare_weight_kg: 0,
+          gross_weight_kg: 0,
+          net_weight_kg: 0,
+          calculated_qty: 0,
+          verified_qty: 0,
           carton_status: "OK"
         }
       ];
     }
 
-    let apw = Number(consignment.apw_grams) || 15.000;
+    let apw = Number(consignment.apw_grams) || 0;
     let samplePcs = Number(consignment.sample_pieces) || 20;
-    let sampleWt = Number(consignment.sample_weight_grams) || Number((apw * samplePcs).toFixed(3));
-    let targetBoxQty = Number(consignment.target_box_qty) || 1000;
+    let sampleWt = Number(consignment.sample_weight_grams) || "";
+    let targetBoxQty = Number(consignment.target_box_qty) || 0;
 
     function renderCartonRows() {
       let totNet = 0;
@@ -296,7 +272,9 @@
         const diff = Number(c.verified_qty) - targetBoxQty;
         const diffPct = targetBoxQty > 0 ? ((diff / targetBoxQty) * 100).toFixed(1) : 0;
         const tolOk = Math.abs(diffPct) <= 1.0;
-        const tolBadge = tolOk
+        const tolBadge = !targetBoxQty
+          ? `<span style="color: #64748b; font-size: 10px;">-</span>`
+          : tolOk
           ? `<span style="background: #dcfce7; color: #166534; font-size: 10px; font-weight: bold; padding: 2px 6px; border-radius: 3px;">±0%</span>`
           : `<span style="background: #fef3c7; color: #92400e; font-size: 10px; font-weight: bold; padding: 2px 6px; border-radius: 3px;">${diff > 0 ? "+" : ""}${diffPct}%</span>`;
 
@@ -318,7 +296,7 @@
               <input type="number" step="0.001" class="ctn-tare" value="${Number(tare).toFixed(3)}" style="font-family: monospace; font-size: 11.5px; width: 75px; text-align: right; padding: 4px; border: 1px solid #cbd5e1; border-radius: 3px;">
             </td>
             <td style="padding: 8px 10px;">
-              <input type="number" step="0.001" class="ctn-gross" value="${Number(gross).toFixed(3)}" style="font-family: monospace; font-weight: bold; font-size: 12px; width: 85px; text-align: right; padding: 4px; border: 1.5px solid #0284c7; border-radius: 3px; background: #f0f9ff;">
+              <input type="number" step="0.001" class="ctn-gross" value="${gross > 0 ? Number(gross).toFixed(3) : ""}" placeholder="weigh" style="font-family: monospace; font-weight: bold; font-size: 12px; width: 85px; text-align: right; padding: 4px; border: 1.5px solid #0284c7; border-radius: 3px; background: #f0f9ff;">
             </td>
             <td style="padding: 8px 10px; font-family: monospace; font-weight: bold; text-align: right; color: #0f172a; font-size: 12px;">
               ${Number(net).toFixed(3)}
@@ -400,19 +378,19 @@
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Part Code *</label>
             <div style="display: flex; gap: 4px;">
-              <input type="text" id="pkg-part-code" value="${esc(consignment.part_code || 'B1-VALVE-BODY')}" style="flex: 1; padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-weight: bold; font-family: monospace;">
+              <input type="text" id="pkg-part-code" value="${esc(consignment.part_code || '')}" style="flex: 1; padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-weight: bold; font-family: monospace;">
               <button type="button" id="btn-lookup-part-apw" title="Fetch APW from Master" style="background: #e2e8f0; border: 1px solid #cbd5e1; border-radius: 4px; padding: 0 8px; font-size: 11px; cursor: pointer;">APW</button>
             </div>
           </div>
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Part Description</label>
-            <input type="text" id="pkg-part-name" value="${esc(consignment.part_name || 'Precision Brass Valve Body')}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
+            <input type="text" id="pkg-part-name" value="${esc(consignment.part_name || '')}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
           </div>
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Customer / Buyer Name *</label>
-            <input type="text" id="pkg-customer-name" value="${esc(consignment.customer_name || 'Schneider Electric India Pvt Ltd')}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
+            <input type="text" id="pkg-customer-name" value="${esc(consignment.customer_name || '')}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
           </div>
 
           <div>
@@ -423,28 +401,28 @@
                 <option value="INVOICE" ${consignment.ref_doc_type === 'INVOICE' ? 'selected' : ''}>Tax Inv</option>
                 <option value="WORK_ORDER" ${consignment.ref_doc_type === 'WORK_ORDER' ? 'selected' : ''}>WO</option>
               </select>
-              <input type="text" id="pkg-ref-doc-no" value="${esc(consignment.ref_doc_no || 'WO-2026-310')}" style="flex: 1; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-family: monospace;">
+              <input type="text" id="pkg-ref-doc-no" value="${esc(consignment.ref_doc_no || '')}" style="flex: 1; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-family: monospace;">
             </div>
           </div>
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Raw Melt / Heat Number</label>
-            <input type="text" id="pkg-heat-no" value="${esc(consignment.heat_no || 'HT-BRASS-704')}" style="width: 100%; padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-family: monospace; color: #800000; font-weight: bold;">
+            <input type="text" id="pkg-heat-no" value="${esc(consignment.heat_no || '')}" style="width: 100%; padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-family: monospace; color: #800000; font-weight: bold;">
           </div>
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Batch / Lot Number</label>
-            <input type="text" id="pkg-batch-no" value="${esc(consignment.batch_no || 'BT-2026-421')}" style="width: 100%; padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-family: monospace; color: #004d40; font-weight: bold;">
+            <input type="text" id="pkg-batch-no" value="${esc(consignment.batch_no || '')}" style="width: 100%; padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-family: monospace; color: #004d40; font-weight: bold;">
           </div>
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Packing Date</label>
-            <input type="date" id="pkg-date" value="${consignment.packing_date ? consignment.packing_date.slice(0, 10) : new Date().toISOString().slice(0, 10)}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
+            <input type="date" id="pkg-date" value="${consignment.packing_date ? consignment.packing_date.slice(0, 10) : window.erpToday()}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
           </div>
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Packer Name / Station</label>
-            <input type="text" id="pkg-packer" value="${esc(consignment.packer_name || 'Packing Station 1')}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
+            <input type="text" id="pkg-packer" value="${esc(consignment.packer_name || '')}" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;">
           </div>
 
           <div>
@@ -498,13 +476,13 @@
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Calibrated APW (g/pc)</label>
             <div id="badge-apw" style="background: #1c625a; color: #fff; font-family: monospace; font-size: 14px; font-weight: 800; padding: 6px 10px; border-radius: 4px; text-align: center;">
-              ${Number(apw).toFixed(3)} g
+              ${apw > 0 ? Number(apw).toFixed(3) + " g" : "-"}
             </div>
           </div>
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">Standard Target Box Qty</label>
-            <input type="number" step="1" id="scale-target-box-qty" value="${targetBoxQty}" style="width: 100%; padding: 6px; border: 1.5px solid #1c625a; border-radius: 4px; font-weight: 800; font-size: 13px; text-align: center; color: #1c625a; background: #fff;">
+            <input type="number" step="1" id="scale-target-box-qty" value="${targetBoxQty || ""}" style="width: 100%; padding: 6px; border: 1.5px solid #1c625a; border-radius: 4px; font-weight: 800; font-size: 13px; text-align: center; color: #1c625a; background: #fff;">
           </div>
         </div>
       </div>
@@ -557,7 +535,7 @@
       <!-- Remarks & Notes -->
       <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
         <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px; font-size: 11.5px;">Quality &amp; Packing Certification Notes</label>
-        <textarea id="pkg-remarks" rows="2" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 11.5px; font-family: inherit;">${esc(consignment.remarks || 'Electronic piece-counting scale calibrated. Corrugated 5-ply cartons strapped and protected with moisture-barrier VCI polybag liner for precision brass components.')}</textarea>
+        <textarea id="pkg-remarks" rows="2" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 11.5px; font-family: inherit;">${esc(consignment.remarks || '')}</textarea>
       </div>
 
       <!-- Bottom Actions Bar -->
@@ -596,8 +574,8 @@
     const targetBoxQtyInput = document.getElementById("scale-target-box-qty");
 
     function updateAPW() {
-      const pcs = Number(samplePcsInput?.value) || 20;
-      const wt = Number(sampleWtInput?.value) || 300;
+      const pcs = Number(samplePcsInput?.value) || 0;
+      const wt = Number(sampleWtInput?.value) || 0;
       if (pcs > 0 && wt > 0) {
         apw = Number((wt / pcs).toFixed(3));
         if (apwBadge) apwBadge.textContent = `${apw.toFixed(3)} g`;
@@ -609,7 +587,7 @@
     if (sampleWtInput) sampleWtInput.addEventListener("input", updateAPW);
     if (targetBoxQtyInput) {
       targetBoxQtyInput.addEventListener("input", () => {
-        targetBoxQty = Number(targetBoxQtyInput.value) || 1000;
+        targetBoxQty = Number(targetBoxQtyInput.value) || 0;
         recalcAllCartons();
       });
     }
@@ -661,18 +639,15 @@
     if (btnAddCarton) {
       btnAddCarton.addEventListener("click", () => {
         const nextNo = cartons.length + 1;
-        const defaultTare = 0.200;
-        const defaultGross = Number(((targetBoxQty * apw / 1000) + defaultTare).toFixed(3));
-        const defaultNet = Number((defaultGross - defaultTare).toFixed(3));
         cartons.push({
           carton_no: nextNo,
           carton_barcode: `CTN-${consignment.packing_no}-B${String(nextNo).padStart(2, "0")}`,
           box_type: "5-Ply Corrugated Box",
-          tare_weight_kg: defaultTare,
-          gross_weight_kg: defaultGross,
-          net_weight_kg: defaultNet,
-          calculated_qty: targetBoxQty,
-          verified_qty: targetBoxQty,
+          tare_weight_kg: 0,
+          gross_weight_kg: 0,
+          net_weight_kg: 0,
+          calculated_qty: 0,
+          verified_qty: 0,
           carton_status: "OK",
           notes: ""
         });
@@ -816,7 +791,7 @@
       const payload = {
         packing_id: consignment.packing_id || 0,
         packing_no: consignment.packing_no,
-        packing_date: document.getElementById("pkg-date")?.value || new Date().toISOString().slice(0, 10),
+        packing_date: document.getElementById("pkg-date")?.value || window.erpToday(),
         status: document.getElementById("pkg-status")?.value || "PACKED",
         customer_name: document.getElementById("pkg-customer-name")?.value.trim() || "",
         ref_doc_type: document.getElementById("pkg-ref-doc-type")?.value || "DC",
@@ -825,18 +800,25 @@
         part_name: document.getElementById("pkg-part-name")?.value.trim() || "",
         heat_no: document.getElementById("pkg-heat-no")?.value.trim() || "",
         batch_no: document.getElementById("pkg-batch-no")?.value.trim() || "",
-        drawing_rev: "REV-01",
-        apw_grams: apw,
+        apw_grams: apw || null,
         sample_pieces: Number(document.getElementById("scale-sample-pcs")?.value) || 20,
-        sample_weight_grams: Number(document.getElementById("scale-sample-wt")?.value) || 300,
-        target_box_qty: targetBoxQty,
-        packer_name: document.getElementById("pkg-packer")?.value.trim() || "Packing Station 1",
+        sample_weight_grams: Number(document.getElementById("scale-sample-wt")?.value) || null,
+        target_box_qty: targetBoxQty || null,
+        packer_name: document.getElementById("pkg-packer")?.value.trim() || "",
         remarks: document.getElementById("pkg-remarks")?.value.trim() || "",
         cartons: cartons
       };
 
       if (!payload.part_code) {
         alert("Part Code is required.");
+        return;
+      }
+      if (!(payload.apw_grams > 0)) {
+        alert("Enter the piece weight (APW): weigh a sample, or fetch it from the item master.");
+        return;
+      }
+      if (!cartons.some((c) => Number(c.gross_weight_kg) > 0)) {
+        alert("Weigh at least one carton: enter its gross weight.");
         return;
       }
 

@@ -7,6 +7,7 @@
 (function () {
   let masterItems = [];
   let currentLabelData = null;
+  let labelOk = false; // true only after the server rendered a label for a known item
 
   // DOM Elements
   const modal = document.getElementById("barcode-modal");
@@ -71,7 +72,6 @@
     statusIndicator.textContent = "Fetching item master...";
     try {
       const res = await fetch(`/api/barcode/item-data?itemCode=${encodeURIComponent(targetCode || "")}`);
-      if (!res.ok) throw new Error("Failed to load item barcode data.");
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || "Server error");
 
@@ -103,6 +103,10 @@
     if (!selItem) return;
     selItem.innerHTML = "";
 
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "-- Pick item --";
+    selItem.appendChild(blank);
     masterItems.forEach((item) => {
       const opt = document.createElement("option");
       opt.value = item.item_code;
@@ -116,16 +120,23 @@
 
   async function updateLivePreview() {
     const template = selTemplate.value;
-    const itemCode = metaCode.value.trim() || "PART-001";
-    const itemName = metaDesc.value.trim() || "PRECISION COMPONENT";
+    const itemCode = metaCode.value.trim();
+    const itemName = metaDesc.value.trim();
     const drgNo = metaDrg.value.trim() || "-";
-    const matGrade = metaGrade.value.trim() || "STD";
-    const heatNo = metaHeat.value.trim() || "HT-GEN-01";
-    const batchNo = metaBatch.value.trim() || "BT-2026-01";
-    const qty = metaQty.value.trim() || "100";
+    const matGrade = metaGrade.value.trim() || "-";
+    const heatNo = metaHeat.value.trim() || "-";
+    const batchNo = metaBatch.value.trim() || "-";
+    const qty = metaQty.value.trim() || "-";
     const uom = metaUom.value.trim() || "NOS";
     const copies = parseInt(inputCopies.value, 10) || (template === "A4-24UP" ? 24 : 1);
 
+    labelOk = false;
+    if (!itemCode) {
+      previewRender.innerHTML = "";
+      zplRaw.value = "";
+      statusIndicator.textContent = "Pick the item to label.";
+      return;
+    }
     statusIndicator.textContent = "Rendering live preview...";
 
     try {
@@ -144,9 +155,13 @@
       });
 
       const res = await fetch(`/api/barcode/generate?${queryParams.toString()}`);
-      if (!res.ok) throw new Error("Failed to render preview.");
       const json = await res.json();
-      if (!json.ok) throw new Error(json.error || "Preview failed");
+      if (!json.ok) {
+        previewRender.innerHTML = "";
+        zplRaw.value = "";
+        throw new Error(json.error || "Preview failed");
+      }
+      labelOk = true;
 
       if (template === "ZPL-CODE") {
         previewRender.style.display = "none";
@@ -255,7 +270,14 @@
     return `/api/barcode/generate?${queryParams.toString()}`;
   }
 
+  function labelReady() {
+    if (labelOk) return true;
+    alert(statusIndicator.textContent && !/Rendering/.test(statusIndicator.textContent) ? statusIndicator.textContent.replace(/^Preview error: /, "") : "Pick the item to label.");
+    return false;
+  }
+
   function printLabels() {
+    if (!labelReady()) return;
     const url = getGenerateUrl("html");
     // Open in print-ready iframe for immediate print dialog
     let iframe = document.getElementById("barcode-print-iframe");
@@ -286,11 +308,13 @@
   }
 
   function openInTab() {
+    if (!labelReady()) return;
     const url = getGenerateUrl("html");
     window.open(url, "_blank");
   }
 
   function downloadZpl() {
+    if (!labelReady()) return;
     const url = getGenerateUrl("zpl");
     const a = document.createElement("a");
     a.href = url;
@@ -343,8 +367,8 @@
       if (found) {
         metaCode.value = found.item_code;
         metaDesc.value = found.item_name;
-        metaDrg.value = found.drg_no || "-";
-        metaGrade.value = found.item_desn || "STD";
+        metaDrg.value = found.drg_no || "";
+        metaGrade.value = found.item_desn || "";
         metaUom.value = found.measure_unit || "NOS";
       }
       updateLivePreview();
@@ -374,7 +398,7 @@
       const drg = (document.getElementById("item-drg")?.value || "").trim();
       const grade = (document.getElementById("item-desn")?.value || "").trim();
       openBarcodeModal({
-        itemCode: code || "B1",
+        itemCode: code,
         itemName: name,
         drgNo: drg,
         matGrade: grade
@@ -388,7 +412,7 @@
     stockBarcodeBtn.addEventListener("click", () => {
       const searchVal = (document.getElementById("stock-search")?.value || "").trim();
       openBarcodeModal({
-        itemCode: searchVal || "B1",
+        itemCode: searchVal,
         template: "A4-24UP",
         copies: 24
       });
@@ -401,8 +425,8 @@
     traceHeatQrBtn.addEventListener("click", () => {
       const q = (document.getElementById("trace-query-input")?.value || "").trim();
       openBarcodeModal({
-        heatNo: q || "HT-BRASS-704",
-        batchNo: "BT-2026-081",
+        heatNo: q,
+        batchNo: "",
         template: "THERMAL-100x50",
         copies: 1
       });

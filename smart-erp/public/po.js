@@ -94,6 +94,11 @@
     menu.style.top = `${rect.bottom - host.top - panel.clientTop + panel.scrollTop}px`;
     menu.style.width = `${Math.max(rect.width + 18, 260)}px`;
     menu.hidden = false;
+    // The window no longer scrolls as a whole, so open upward when the list would run past its bottom.
+    const below = host.bottom - rect.bottom;
+    if (menu.offsetHeight > below && rect.top - host.top > below) {
+      menu.style.top = `${rect.top - host.top - panel.clientTop + panel.scrollTop - menu.offsetHeight}px`;
+    }
   }
 
   function choose(code) {
@@ -110,6 +115,7 @@
     paint();
     total();
     calcCurrency();
+    grid.querySelector(`[data-qty="${index}"]`)?.focus(); // next box to fill after picking an item
   }
 
   function total() {
@@ -156,9 +162,12 @@
     };
   }
 
+  let painting = false;
   function paint() {
     menu.hidden = true;
     const uoms = (data && data.measurements) ? data.measurements : ["NOS", "KGS", "MTR", "SET"];
+    // Replacing the focused input fires "change" on the old box mid-repaint; the change handler ignores that.
+    painting = true;
     grid.innerHTML = `<table><thead><tr>
       <th style="width:45px">Sl.No</th>
       <th style="width:140px">Item Code / Part No.</th>
@@ -173,7 +182,7 @@
     </tr></thead><tbody>${lines.map((line, index) => `<tr>
       <td style="text-align:center">${index + 1}</td>
       <td><div class="item-pick"><input data-code="${index}" value="${esc(line.code)}" autocomplete="off" placeholder="Pick item..."><button type="button" class="item-open" data-open="${index}" tabindex="-1" title="Choose item">&#9662;</button></div></td>
-      <td><input data-name="${index}" value="${esc(line.name)}" readonly></td>
+      <td><input data-name="${index}" value="${esc(line.name)}" readonly tabindex="-1"></td>
       <td>
         <select data-uom="${index}">
           ${uoms.map((u) => `<option value="${esc(u)}" ${u === line.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}
@@ -183,13 +192,101 @@
       <td><input data-rate="${index}" value="${esc(line.rate)}" style="text-align:right" placeholder="0.00"></td>
       <td><input data-disc="${index}" value="${esc(line.discount)}" style="text-align:right"></td>
       <td><input data-due="${index}" type="date" value="${esc(line.dueDate || "")}"></td>
-      <td><input data-stk="${index}" class="calc" value="${esc(line.currentStock ?? "")}" readonly style="text-align:right"></td>
+      <td><input data-stk="${index}" class="calc" value="${esc(line.currentStock ?? "")}" readonly tabindex="-1" style="text-align:right"></td>
       <td style="text-align:center"><button type="button" class="erp-row-del" data-del="${index}" title="Remove row" tabindex="-1">&times;</button></td>
     </tr>`).join("")}</tbody></table>
     <div class="erp-grid-add-bar">
       <button type="button" id="po-btn-add-line" class="btn erp-btn-add-line">+ Add Item</button>
-      <span class="erp-grid-hint">Type Item Code, click the arrow to pick, or press [F5] Item Master</span>
+      <span class="erp-grid-hint">Type an item code and press Enter, or click the arrow to pick. Enter moves along the row; Enter on Due Date goes to the next line. [F5] Item Master. Ctrl+S saves.</span>
     </div>`;
+    painting = false;
+    paintWarnings(false);
+  }
+
+  function rowInput(problem) {
+    return grid.querySelector(`[data-${problem.field}="${problem.index}"]`);
+  }
+
+  // Same rules and order as the save check: blank codes are skipped. Qty is only judged at save time,
+  // so a freshly picked item is not flagged before the clerk has reached its Qty box.
+  function rowProblems(withQty) {
+    const out = [];
+    const seen = new Map();
+    lines.forEach((line, index) => {
+      const sl = index + 1;
+      const code = String(line.code || "").trim();
+      if (!code) return;
+      if (seen.has(code)) {
+        out.push({ index, field: "code", msg: `Row ${sl}: same part as row ${seen.get(code)}. Remove one row or change the code.` });
+        return;
+      }
+      seen.set(code, sl);
+      if (!itemByCode(code)) {
+        out.push({ index, field: "code", msg: `Row ${sl}: no item has the code "${code}". Pick one from the list, or press F5 to add it.` });
+        return;
+      }
+      const qty = Number(line.qty);
+      if (withQty && (!Number.isFinite(qty) || qty <= 0)) out.push({ index, field: "qty", msg: `Row ${sl}: quantity must be more than 0.` });
+    });
+    return out;
+  }
+
+  function paintWarnings(withQty) {
+    grid.querySelectorAll(".po-row-msg, .po-field-err").forEach((node) => node.remove());
+    grid.querySelectorAll("tr.po-row-bad").forEach((tr) => tr.classList.remove("po-row-bad"));
+    grid.querySelectorAll('[aria-invalid="true"]').forEach((node) => {
+      node.removeAttribute("aria-invalid");
+      node.removeAttribute("aria-describedby");
+    });
+    const problems = document.querySelector("#po-sch").checked ? [] : rowProblems(withQty);
+    problems.forEach((problem) => {
+      const input = rowInput(problem);
+      if (!input) return;
+      const row = input.closest("tr");
+      const note = document.createElement("div");
+      note.className = "po-row-msg";
+      note.id = `po-row-${problem.index}-err`;
+      note.textContent = problem.msg;
+      row.classList.add("po-row-bad");
+      row.children[2].appendChild(note);
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", note.id);
+    });
+    const saveBtn = document.querySelector("#po-save");
+    if (problems.length) {
+      saveBtn.dataset.problems = String(problems.length);
+      saveBtn.setAttribute("aria-label", `Save (${problems.length} item ${problems.length === 1 ? "problem" : "problems"} to fix)`);
+    } else {
+      delete saveBtn.dataset.problems;
+      saveBtn.removeAttribute("aria-label");
+    }
+    return problems;
+  }
+
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    document.getElementById(`${el.id}-err`)?.remove();
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    if (!el.id) el.id = `po-flag-${Date.now()}`;
+    const note = document.createElement("span");
+    note.className = "po-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    (el.closest("label") || el.closest("td") || el.parentElement).appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+  }
+
+  function focusFirstItem() {
+    const codes = [...grid.querySelectorAll("[data-code]")];
+    const target = codes.find((input) => !input.value.trim()) || codes[0];
+    if (target) target.focus();
   }
 
   function readLines() {
@@ -332,6 +429,7 @@
   function apply(next, blank) {
     data = next;
     saved = Boolean(next.note) && !blank;
+    panel.querySelectorAll('.po-head [aria-invalid="true"]').forEach(clearFlag);
     fillLists();
     const note = blank ? null : next.note;
 
@@ -456,30 +554,20 @@
     };
   }
 
+  // Returns the first problem as { msg, el, row } or null. Same checks, same order as before.
   function check(body) {
-    if (!body.vendorCode) return "Please Select a VENDOR.....";
-    if (!String(body.no || "").trim()) return "Enter the Purchase Order Number..... ";
-    if (!body.costCntrId) return "Please Select an existing CostCenter....";
-    if (!body.currId) return "Please Select an existing Currency Name....";
-
-    if (!body.isSchPo) {
-      if (!body.lines.length) return "Part No./ Items";
-      const seen = new Map();
-      for (let index = 0; index < body.lines.length; index += 1) {
-        const line = body.lines[index];
-        const sl = index + 1;
-        const code = String(line.code || "").trim();
-        if (!code) continue;
-        if (seen.has(code)) return `Duplication of  Part No./ Items is not allowed. SEE ROWS: ${seen.get(code)} and  ${sl}`;
-        seen.set(code, sl);
-        const item = itemByCode(code);
-        if (!item) return `Select Valid Part No. for the SlNo. ${sl}`;
-        const qty = Number(line.qty);
-        if (!Number.isFinite(qty) || qty <= 0) return "Enter the Valid Qty  ";
-      }
-      if (seen.size === 0) return "Part No./ Items";
+    const field = (id) => document.getElementById(id);
+    if (!body.vendorCode) return { msg: "Choose a vendor.", el: field("po-vendor") };
+    if (!String(body.no || "").trim()) return { msg: "Enter the PO number.", el: field("po-no") };
+    if (!body.costCntrId) return { msg: "Choose a cost center.", el: field("po-cost-center") };
+    if (!body.currId) return { msg: "Choose a currency.", el: field("po-curr") };
+    if (body.isSchPo) return null;
+    const first = rowProblems(true)[0];
+    if (first) return { msg: first.msg, el: rowInput(first), row: true };
+    if (!body.lines.some((line) => String(line.code || "").trim())) {
+      return { msg: "Add at least one item.", el: grid.querySelector('[data-code="0"]') };
     }
-    return "";
+    return null;
   }
 
   async function save(modify) {
@@ -488,7 +576,13 @@
     try {
       const body = payload();
       const problem = check(body);
-      if (problem) return showInfo(problem);
+      if (problem) {
+        if (!problem.el) return showInfo(problem.msg);
+        if (problem.row) paintWarnings(true);
+        else flagField(problem.el, problem.msg);
+        problem.el.focus();
+        return;
+      }
       if (!(await askYes(modify ? "Are You Sure To Modify ?" : "Are You Sure To Save ?"))) return;
 
       const response = await fetch("/api/po/save", {
@@ -565,6 +659,13 @@
   grid.addEventListener("keydown", (event) => {
     digitsOnly(event);
     const input = event.target;
+    if (event.key === "Escape" && !menu.hidden) {
+      // Close the pick list only; app.js would otherwise treat Escape as "close the window".
+      event.preventDefault();
+      event.stopPropagation();
+      menu.hidden = true;
+      return;
+    }
     if (input.matches("[data-code]") && !menu.hidden) {
       const buttons = [...menu.querySelectorAll("[data-pick]")];
       let active = Number(menu.dataset.active || 0);
@@ -590,8 +691,25 @@
         return;
       }
     }
-    if (event.key === "ArrowDown" && input.matches("[data-qty], [data-rate], [data-disc], [data-due]")) {
+    // Enter walks the row (UOM, Qty, Rate, Disc %, Due Date); Enter on Due Date goes to the next line.
+    const order = ["uom", "qty", "rate", "disc", "due"];
+    const field = order.find((name) => input.matches(`[data-${name}]`));
+    if (event.key === "Enter" && field && field !== "due") {
+      event.preventDefault();
+      grid.querySelector(`[data-${order[order.indexOf(field) + 1]}="${input.dataset[field]}"]`)?.focus();
+      return;
+    }
+    const lastBox = event.key === "Enter" && field === "due";
+    if (lastBox && Number(input.dataset.due) < lines.length - 1) {
+      event.preventDefault();
+      readLines();
+      paintWarnings(false);
+      grid.querySelector(`[data-code="${Number(input.dataset.due) + 1}"]`)?.focus();
+      return;
+    }
+    if (lastBox || (event.key === "ArrowDown" && input.matches("[data-qty], [data-rate], [data-disc], [data-due]"))) {
       const index = Number(input.dataset.qty || input.dataset.rate || input.dataset.disc || input.dataset.due);
+      if (lastBox) event.preventDefault();
       if (index === lines.length - 1) {
         readLines();
         lines.push({ code: "", name: "", uom: (data.measurements && data.measurements[0]) || "NOS", qty: "", rate: "", discount: "0", dueDate: today(), currentStock: 0 });
@@ -604,6 +722,7 @@
   });
 
   grid.addEventListener("change", (event) => {
+    if (painting) return;
     const input = event.target;
     if (input.matches("[data-code]")) {
       const item = findTyped(input.value);
@@ -615,6 +734,10 @@
     if (input.matches("[data-uom]")) {
       readLines();
     }
+    if (input.matches("[data-code], [data-qty]")) {
+      readLines();
+      paintWarnings(false);
+    }
   });
 
   menu.addEventListener("mousedown", (event) => {
@@ -624,10 +747,30 @@
     choose(button.dataset.pick);
   });
 
+  // Read-only boxes are skipped by Tab; they still show their values.
+  document.querySelector("#po-prefix").tabIndex = -1;
+  document.querySelector("#po-total").tabIndex = -1;
+
   panel.addEventListener("keydown", (event) => {
-    if (event.key === "End") {
+    const target = event.target;
+    const inEditable = target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, select, [contenteditable="true"]');
+    if (event.key === "End" && !inEditable) {
       event.preventDefault();
       window.closePo();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      menu.hidden = true;
+      const saveBtn = document.querySelector("#po-save");
+      if (!saveBtn.disabled) saveBtn.click();
+      return;
+    }
+    if (event.key === "Enter" && (target.id === "po-curr" || target.id === "po-cert")) {
+      // Stop wizard-shell's Enter-as-Tab (same element, registered later) from moving focus on again.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      focusFirstItem();
       return;
     }
     if (event.key === "F5") {
@@ -635,6 +778,12 @@
       if (window.openItem) window.openItem();
     }
   });
+
+  // A header field's error clears as soon as the clerk changes that field.
+  const clearHeaderFlag = (event) => { if (!grid.contains(event.target)) clearFlag(event.target); };
+  panel.addEventListener("input", clearHeaderFlag);
+  panel.addEventListener("change", clearHeaderFlag);
+  document.querySelector("#po-sch").addEventListener("change", () => paintWarnings(false));
 
   document.querySelector("#po-vendor").addEventListener("change", () => {
     onVendorChange().then(() => {
@@ -829,7 +978,21 @@
     });
   });
 
+  // Compact layout (po-layout.css): wizard bar joins the title row, Search PO joins the footer.
+  // Only with that stylesheet linked, so removing its <link> reverts the layout completely.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="po-layout.css"]')) return;
+    const title = panel.querySelector(":scope > .po-title");
+    const bar = panel.querySelector(":scope > .erp-wizard-bar");
+    if (title && bar) title.insertBefore(bar, title.lastElementChild);
+    const search = panel.querySelector(":scope > .issue-search-row");
+    const footer = panel.querySelector(":scope > .actions");
+    if (search && footer) footer.prepend(search);
+  }
+  window.addEventListener("load", dockChrome); // after wizard-shell's DOMContentLoaded build, for any opener
+
   window.openPo = function openPo(isNew) {
+    dockChrome();
     panel.hidden = false;
     open(isNew ? "?new=1" : "");
   };
@@ -846,6 +1009,7 @@
 
   window.openPoFromEnquiry = async function openPoFromEnquiry(enqId) {
     if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
+    dockChrome();
     panel.classList.remove("erp-panel-parked");
     panel.removeAttribute("aria-hidden");
     await open("?new=1");

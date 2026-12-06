@@ -53,6 +53,7 @@
   const btnPrint = document.getElementById("subcon-scn-btn-print");
   const btnClose = document.getElementById("subcon-scn-btn-close");
   const btnX = document.getElementById("subcon-scn-btn-x");
+  const flags = window.erpFlags(section, btnSave); // inline Save errors (window-kit.js)
 
   function nowIsoDate() {
     const d = new Date();
@@ -375,34 +376,25 @@
 
   async function handleSave() {
     if (!dtpDate.value) {
-      alert("Please enter a valid Date.");
-      dtpDate.focus();
-      return;
+      return flags.stop(dtpDate, "Enter the SCN date.");
     }
 
     const grnId = Number(cmbGrnId.value);
     if (!grnId) {
-      alert("Please select a SubContract GRN.");
-      cmbGrnId.focus();
-      return;
+      return flags.stop(cmbGrnId, "Choose the sub-contract GRN to inspect.");
     }
 
     const destStoreId = Number(cmbDestStore.value);
     if (!destStoreId) {
-      alert("Please select Destination Store.");
-      cmbDestStore.focus();
-      return;
+      return flags.stop(cmbDestStore, "Choose the store the accepted material goes to.");
     }
 
     if (state.sourceStoreId && state.sourceStoreId === destStoreId) {
-      alert("Both Stores should not be the same ... ");
-      cmbDestStore.focus();
-      return;
+      return flags.stop(cmbDestStore, "Choose a different store: it is the same as the source store.");
     }
 
     if (!state.lines || state.lines.length === 0) {
-      alert("No line items available in this GRN.");
-      return;
+      return flags.stop(null, "This GRN has no items to inspect.");
     }
 
     // Line quantity validation
@@ -413,13 +405,11 @@
       const recd = Number(l.qtyRecd) || 0;
 
       if (accp <= 0 && rej <= 0) {
-        alert(`Row ${i + 1}: Both Accepted Qty and Rejected Qty should not be Zero... `);
-        return;
+        return flags.stop(null, `Row ${i + 1}: enter an accepted or a rejected quantity.`);
       }
 
       if (accp + rej > recd) {
-        alert(`Row ${i + 1}: Sum of Accepted Qty (${accp}) and Rejected Qty (${rej}) cannot exceed Received Qty (${recd}).`);
-        return;
+        return flags.stop(null, `Row ${i + 1}: accepted (${accp}) plus rejected (${rej}) is more than received (${recd}).`);
       }
     }
 
@@ -449,7 +439,8 @@
         return;
       }
 
-      alert("Record Saved Successfully.");
+      if (typeof window.showToast === "function") window.showToast("Store credit note saved.", "success");
+      else alert("Record Saved Successfully.");
       state.mode = "view";
       await loadBundle(`?id=${data.scnSubConId || payload.scnSubConId}`);
     } catch (err) {

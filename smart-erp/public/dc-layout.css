@@ -1,0 +1,257 @@
+/* Delivery Challan: same compact layout as Customer PO and Quotation, adapted to DC markup.
+ * dc.js dockChrome() moves the wizard bar into the title bar, gives Find back to the search box and puts
+ * "More Actions" next to Save, only while this file is linked. Field order and ids are unchanged.
+ * To revert, remove this file's <link> in index.html (the theme lives separately in window-foundry.css).
+ * @layer legacy + !important is required to outrank styles.css .dc rules, modern-theme.css and inline styles.
+ */
+@layer legacy {
+#dc > .dc-card { display: flex !important; flex-direction: column !important; height: 100% !important; min-height: 0 !important; }
+
+/* Title bar: title left, wizard pill + tools + status + Correspondences + close on the right */
+#dc .dc-titlebar {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px 12px !important;
+  flex-shrink: 0 !important;
+  min-height: 48px !important;
+  padding: 8px 16px !important;
+  background: #101312 !important;
+  border-bottom: 1px solid #29302d !important;
+  color: #e4e8e6 !important;
+  font-size: 14px !important;
+}
+#dc .dc-title { font-size: 14px !important; }
+#dc .dc-titlebar > .erp-wizard-bar {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  height: auto !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+}
+#dc .dc-titlebar > .erp-wizard-bar .erp-wiz-tool-btn { height: 30px !important; padding: 0 12px !important; }
+#dc .dc-titlebar-right { gap: 8px !important; }
+#dc .dc-link-btn, #dc .dc-close-btn { height: 30px !important; padding: 0 12px !important; font-size: 12px !important; }
+html.erp-compact #dc .dc-titlebar > .erp-wizard-bar { flex-basis: 100% !important; order: 3 !important; justify-content: flex-start !important; }
+
+/* Body fills the window and scrolls when short (never clips); the items card takes the height left */
+#dc .dc-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding: 12px 16px 0 !important; /* no bottom padding: the sticky footer sits flush, or rows show through below it */
+  gap: 8px !important;
+  overflow: auto !important;
+}
+#dc .dc-panels, #dc #dc-add-bar, #dc .erp-dc-step3-panel, #dc .dc-footer { flex-shrink: 0 !important; }
+
+/* Head: Customer & transport card (5/12) + DC details card (7/12) */
+#dc .dc-panels { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important; gap: 12px !important; align-items: stretch !important; }
+html.erp-compact #dc .dc-panels { grid-template-columns: minmax(0, 1fr) !important; }
+#dc .dc-panel {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  align-content: start !important;
+  align-items: end !important;
+  gap: 8px 16px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+#dc .dc-panel > legend {
+  float: left !important;
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+/* Full-width rows: customer; remarks, post-process and hints */
+#dc .dc-panel:first-of-type > .dc-field-row:first-of-type,
+#dc .dc-panel > .dc-field-row:has(.dc-textarea),
+#dc .dc-postprocess-row,
+#dc .dc-hints-row { grid-column: 1 / -1 !important; }
+html.erp-compact #dc .dc-panel { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Labels above their controls */
+#dc .dc-field-row { flex-direction: column !important; align-items: stretch !important; gap: 2px !important; min-width: 0 !important; }
+#dc .dc-field-row > * { flex: 0 0 auto !important; } /* legacy .dc-ctrl flex:1 has a 0 basis: in a column it collapses the height */
+#dc .dc-label {
+  width: auto !important;
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  color: #8e9b96 !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+#dc .dc-label small, #dc .dc-label .erp-opt-tag { font-size: 11px !important; color: #84918c !important; }
+#dc .dc-label br { display: none !important; }
+#dc .dc-panel input:not([type="checkbox"]), #dc .dc-panel select {
+  height: 30px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+}
+#dc .dc-textarea { height: 52px !important; padding: 6px 10px !important; border-radius: 6px !important; font: 12px/1.45 var(--font-sans) !important; }
+#dc .dc-inline-split { display: flex !important; gap: 8px !important; min-width: 0 !important; }
+#dc .dc-inline-split > * { flex: 1 1 0 !important; min-width: 0 !important; }
+#dc .dc-inline-split > input[type="date"] { flex: 0 0 140px !important; }
+html.erp-medium #dc .dc-inline-split > input[type="date"] { flex-basis: 124px !important; padding: 0 6px !important; }
+#dc #dc-no { font-family: var(--font-mono) !important; }
+#dc .dc-row-signed { margin: 0 !important; padding-bottom: 6px !important; }
+#dc .dc-checkbox-label { gap: 6px !important; font: 500 12px var(--font-sans) !important; color: #b8c2be !important; }
+
+/* Post process + hints: one quiet line each */
+#dc .dc-postprocess-row { gap: 8px !important; margin: 0 !important; }
+#dc .dc-postprocess-lbl { font: 600 11px var(--font-sans) !important; color: #8e9b96 !important; }
+#dc .dc-btn-post { height: 28px !important; padding: 0 10px !important; font-size: 12px !important; }
+#dc .dc-hints-row { display: flex !important; flex-wrap: wrap !important; gap: 2px 16px !important; margin: 0 !important; padding-top: 8px !important; border-top: 1px solid #29302d !important; }
+#dc .dc-hint-text { font: 400 11px/1.5 var(--font-sans) !important; color: #84918c !important; }
+#dc .dc-hint-opt { display: none !important; } /* optional fields are marked on their labels */
+#dc .dc-open-po-badge:empty { display: none !important; }
+
+/* Items card: fills the rest and scrolls inside itself; table head stays put */
+#dc .dc-grid-section {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0 !important;
+  min-height: 200px !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+#dc .dc-grid-header-title {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+#dc .dc-grid-wrapper {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: auto !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+#dc .dc-grid { width: 100% !important; min-width: 900px !important; table-layout: fixed !important; background: transparent !important; }
+#dc .dc-grid th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 2 !important;
+  padding: 6px 8px !important;
+  background: #101312 !important;
+  color: #84918c !important;
+  border-color: #29302d !important;
+  box-shadow: none !important;
+  font: 600 10px/1.25 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  text-align: left !important;
+  white-space: normal !important;
+}
+/* Column widths beat the inline th widths (fixed columns sum to 674px); Particulars takes the rest */
+#dc .dc-grid th:nth-child(1) { width: 64px !important; }
+#dc .dc-grid th:nth-child(2) { width: 170px !important; }
+#dc .dc-grid th:nth-child(3) { width: auto !important; }
+#dc .dc-grid th:nth-child(4) { width: 90px !important; }
+#dc .dc-grid th:nth-child(5) { width: 160px !important; }
+#dc .dc-grid th:nth-child(6) { width: 90px !important; }
+#dc .dc-grid th:nth-child(7) { width: 100px !important; }
+#dc .dc-grid th:nth-child(4), #dc .dc-grid th:nth-child(n+6) { text-align: right !important; }
+#dc .dc-grid td {
+  height: auto !important;
+  padding: 3px 6px !important;
+  background: #161b19 !important;
+  color: #e4e8e6 !important;
+  border-color: #1f2523 !important;
+  font: 12px var(--font-sans) !important;
+  vertical-align: middle !important;
+}
+#dc .dc-grid td:not(:nth-child(3)):not(:nth-child(5)) { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
+#dc .dc-grid tbody tr:hover td { background: #1b221f !important; }
+#dc .dc-grid td input {
+  width: 100% !important;
+  height: 28px !important;
+  padding: 0 8px !important;
+  font: 12px var(--font-mono) !important;
+  border: 1px solid #6a7772 !important;
+  border-radius: 6px !important;
+  background: #0f1312 !important;
+  color: #e4e8e6 !important;
+}
+#dc .dc-grid td input:focus { outline: none !important; border-color: #c8843a !important; box-shadow: 0 0 0 3px rgba(200, 132, 58, 0.25) !important; }
+#dc .dc-row-del { color: #e07a77 !important; } /* inline style paints it #c00 */
+
+#dc #dc-add-bar { margin: 0 !important; gap: 12px !important; }
+#dc #dc-add-bar .erp-grid-hint { font-size: 11px !important; color: #84918c !important; }
+
+/* Footer: Search DC No. + Find + Pre-Format on the left, buttons on the right */
+#dc .dc-footer {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 8px 12px !important;
+  margin: 0 !important;
+  padding: 8px 0 !important;
+  border-top: 1px solid #29302d !important;
+}
+#dc .dc-footer-left { order: -1 !important; gap: 8px !important; margin: 0 auto 0 0 !important; }
+#dc .dc-footer-right { gap: 12px !important; flex-wrap: wrap !important; justify-content: flex-end !important; }
+#dc .dc-btn-group { gap: 6px !important; }
+#dc .dc-footer .btn { height: 34px !important; padding: 0 12px !important; }
+#dc .dc-search-label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#dc #dc-search-input { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
+html.erp-medium #dc .dc-btn-group .btn[id$="-first"], html.erp-medium #dc .dc-btn-group .btn[id$="-last"] { display: none !important; }
+
+/* Entry errors: header ones in the field label, item ones on the row (dc.js flagField / flagRow) */
+html body #dc .dc-panel [aria-invalid="true"],
+html body #dc .dc-grid [aria-invalid="true"] { border-color: #e07a77 !important; }
+html body #dc [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122, 119, 0.25) !important; }
+#dc .dc-field-err { margin-left: 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#dc .dc-row-msg { margin-top: 2px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#dc .dc-grid tr.dc-row-bad td { background: rgba(224, 122, 119, 0.08) !important; }
+#dc #dc-btn-save[data-problems]::after {
+  content: attr(data-problems);
+  display: inline-block !important;
+  min-width: 18px !important;
+  margin-left: 8px !important;
+  padding: 0 5px !important;
+  border-radius: 9999px !important;
+  background: #121614 !important;
+  color: #e07a77 !important;
+  font: 600 11px/18px var(--font-mono) !important;
+  text-align: center !important;
+}
+}
+
+/* Short screens (1024x768 laptops): the head cards leave the items too little room, so the body scrolls instead */
+@media (max-height: 820px) {
+  @layer legacy {
+    #dc .dc-grid-section { flex: 0 0 auto !important; }
+    #dc .dc-grid-wrapper { flex: 0 0 auto !important; min-height: 220px !important; }
+  }
+}
+
+/* modern-theme forces display:flex !important on buttons, which un-hides buttons the markup hides inline (Form VAT 515) */
+@layer legacy {
+  #dc .btn[style*="display:none"], #dc .btn[style*="display: none"] { display: none !important; }
+}

@@ -643,96 +643,64 @@ async function generateTraceabilityPdf(pool, { factoryId, yearLabel, query, dir 
     ? await traceForward(pool, { factoryId, yearLabel, query })
     : await traceBackward(pool, { factoryId, yearLabel, query });
 
-  if (!data || !data.found) throw new Error(`Trace record not found for "${query}".`);
+  if (!data || !data.found) throw new Error(data && data.error ? data.error : `Trace record not found for "${query}".`);
 
-  const trailRows = Array.isArray(data.trail) && data.trail.length
-    ? data.trail.map((step, idx) => `
-        <tr>
-          <td style="font-weight:700;">${idx + 1}. ${esc(step.stage || "-")}</td>
-          <td class="doc-mono">${esc(step.docNo || "-")}</td>
-          <td>${esc(step.party || "-")}</td>
-          <td class="doc-num" style="font-weight:700;">${esc(step.qty || "-")}</td>
-          <td><span class="doc-pill doc-pill--pass">${esc(step.status || "Verified")}</span></td>
-        </tr>
-      `).join("")
-    : `
-        <tr>
-          <td style="font-weight:700;">1. Inward Foundry GRN</td>
-          <td class="doc-mono">${esc(data.grnNo || "-")}</td>
-          <td>${esc(data.supplierName || "-")}</td>
-          <td class="doc-num" style="font-weight:700;">${esc(data.inwardQty || "-")}</td>
-          <td><span class="doc-pill doc-pill--pass">Accepted (EN 10204 3.1)</span></td>
-        </tr>
-        <tr>
-          <td style="font-weight:700;">2. Manufacturing / Routing</td>
-          <td class="doc-mono">${esc(data.batchNo || "-")}</td>
-          <td>Internal Production Cell</td>
-          <td class="doc-num" style="font-weight:700;">${esc(data.prodQty || "-")}</td>
-          <td><span class="doc-pill doc-pill--pass">100% QC Inspected</span></td>
-        </tr>
-        <tr>
-          <td style="font-weight:700;">3. Customer Dispatch</td>
-          <td class="doc-mono">${esc(data.dispatchNo || "-")}</td>
-          <td>${esc(data.customerName || "-")}</td>
-          <td class="doc-num" style="font-weight:700;">${esc(data.dispatchQty || "-")}</td>
-          <td><span class="doc-pill doc-pill--pass">Dispatched with COA</span></td>
-        </tr>
-      `;
+  // Only recorded rows (traceability-engine.js); nothing is filled in.
+  const NR = "Not recorded";
+  const v = (x) => (x === null || x === undefined || x === "" ? NR : x);
+  const row = (cells) => `<tr>${cells.map((c) => `<td>${esc(v(c))}</td>`).join("")}</tr>`;
+  const inwardRows = (data.inward || []).map((r) => row([r.grnNo, r.grnDate, r.supplierName, r.itemName, r.qty + (r.uom ? " " + r.uom : ""), r.batchNo, r.mtcNo])).join("")
+    || `<tr><td colspan="7">No purchase line records this heat.</td></tr>`;
+  const dispatchRows = (data.dispatches || []).map((r) => row([r.kind, r.invNo, r.invDate, r.dcNo, r.customerName, r.itemName, r.qty])).join("")
+    || `<tr><td colspan="7">No dispatch line records this heat.</td></tr>`;
+  const a = data.analysis;
+  const analysis = a
+    ? [a.alloyGrade && `Grade: ${a.alloyGrade}`, a.sampleDate && `Sampled: ${a.sampleDate}`, a.chemistry && `Chemistry: ${a.chemistry}`,
+       a.tensileMpa != null && `Tensile ${a.tensileMpa} MPa`, a.elongationPct != null && `Elongation ${a.elongationPct}%`,
+       a.hardness != null && `Hardness ${a.hardness}`, `QA status: ${a.qaStatus || NR}`].filter(Boolean).join(" | ")
+    : "No Spectro analysis is recorded for this heat.";
 
   const bodyHtml = `
     <div class="doc-sheet">
       ${printKit.renderMasthead(comp, {
-        kicker: "EN 10204 3.1 Quality Assurance",
-        title: "TRACEABILITY DOSSIER",
-        subtitle: `Heat #${data.heatNo || query} · Generated ${fmtDate(new Date())}`
+        kicker: "Heat traceability",
+        title: "TRACEABILITY REPORT",
+        subtitle: `Heat ${data.heatNo} · Generated ${fmtDate(new Date())}`
       })}
-
       <div class="doc-meta-grid">
-        ${cardMeta("Heat & Material Pedigree", [
-          ["Raw Melt / Heat No.", data.heatNo || "-", true],
-          ["Production Batch No.", data.batchNo || "-", true],
-          ["Mill Test Cert (MTC)", data.mtcNo || "-"],
-          ["Material Standard", data.alloySpec || "IS 319 Gr. 1 Extruded Brass Rod"]
+        ${cardMeta("Heat", [
+          ["Heat No.", data.heatNo, true],
+          ["Batch No.", v(data.batchNo)],
+          ["MTC No.", v(data.mtcNo)]
         ])}
-        ${cardMeta("Certificate Summary", [
-          ["Trace Query", query],
+        ${cardMeta("Report", [
+          ["Searched", query],
           ["Direction", String(dir).toUpperCase()],
-          ["Report Date", fmtDate(new Date())],
-          ["Compliance", "EN 10204 Type 3.1 / RoHS 3"]
+          ["Report Date", fmtDate(new Date())]
         ])}
       </div>
-
       <table class="doc-table">
-        <thead>
-          <tr>
-            <th>Lifecycle Stage</th>
-            <th>Reference Document</th>
-            <th>Party / Work Center</th>
-            <th class="doc-num">Quantity</th>
-            <th class="doc-center">Quality Disposition</th>
-          </tr>
-        </thead>
-        <tbody>${trailRows}</tbody>
+        <thead><tr><th>GRN</th><th>Date</th><th>Supplier</th><th>Material</th><th class="doc-num">Qty</th><th>Batch</th><th>MTC No.</th></tr></thead>
+        <tbody>${inwardRows}</tbody>
       </table>
-
       <div class="doc-card doc-card--tinted doc-avoid-break">
-        <div class="doc-card-label">Mill Test Laboratory Summary (EN 10204 Type 3.1)</div>
-        <div style="display:flex;justify-content:space-between;gap:12px;font-size:8.5pt;">
-          <div><strong>Chemical Analysis:</strong> ${esc(data.chemSummary || "Cu / Zn / Pb within EN 12164 & IS 319 tolerance limits")}</div>
-          <div><strong>Mechanical Properties:</strong> ${esc(data.mechSummary || "Tensile >= 440 MPa | Hardness within spec")}</div>
-        </div>
+        <div class="doc-card-label">Spectro heat analysis</div>
+        <div style="font-size:8.5pt;">${esc(analysis)}</div>
       </div>
-
+      <table class="doc-table">
+        <thead><tr><th>Type</th><th>Invoice</th><th>Date</th><th>DC</th><th>Customer</th><th>Part</th><th class="doc-num">Qty</th></tr></thead>
+        <tbody>${dispatchRows}</tbody>
+      </table>
       ${printKit.renderSignatures(comp, {
-        leftLabel: "Quality Control Inspector",
-        rightLabel: "Chief QA & Metallurgist",
-        footerNote: `EN 10204 3.1 Traceability Dossier — Heat #${data.heatNo || query}`
+        leftLabel: "Prepared By (Stores & QC)",
+        rightLabel: "QA Manager",
+        footerNote: `Traceability Report - Heat ${data.heatNo}`
       })}
     </div>
   `;
 
   const html = printKit.wrapStandaloneHtml({
-    title: `EN 10204 3.1 Traceability Dossier - ${data.heatNo || query}`,
+    title: `Traceability Report - Heat ${data.heatNo}`,
     bodyHtml,
     size: "A4",
     orientation: "portrait",

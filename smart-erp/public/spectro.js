@@ -73,7 +73,7 @@
       } else if (analysisListCache.length > 0) {
         selectHeat(analysisListCache[0].heat_no);
       } else {
-        renderDraftForm("HT-BRASS-701");
+        renderDraftForm("");
       }
     } catch (err) {
       console.error("Load spectro analyses failed:", err);
@@ -98,7 +98,7 @@
     listContainer.innerHTML = items.map((t) => {
       const isSelected = (activeHeatNo && t.heat_no.toUpperCase() === activeHeatNo.toUpperCase()) ||
                          (activeAnalysisId && t.analysis_id === activeAnalysisId);
-      const isPassed = (t.qa_status || "PASSED") === "PASSED";
+      const isPassed = (t.qa_status || "PENDING_REVIEW") === "PASSED";
       const statusBadge = isPassed
         ? `<span style="background: #e6f4ea; color: #137333; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: bold;">PASSED</span>`
         : `<span style="background: #feefe3; color: #b06000; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: bold;">${esc(t.qa_status)}</span>`;
@@ -171,56 +171,18 @@
   }
 
   function renderDraftForm(heatNo = "") {
-    const defaultGrade = "IS 319 Gr 1";
-    const preset = presetsCache[defaultGrade] || {
-      elements: {
-        cu: { min: 56.0, max: 59.0, default: 58.20 },
-        pb: { min: 2.0, max: 3.5, default: 2.30 },
-        fe: { min: 0.0, max: 0.35, default: 0.20 },
-        sn: { min: 0.0, max: 0.30, default: 0.10 },
-        ni: { min: 0.0, max: 0.30, default: 0.05 },
-        al: { min: 0.0, max: 0.05, default: 0.01 },
-        total_imp: { min: 0.0, max: 0.70, default: 0.40 },
-        zn: { min: 38.0, max: 42.0, default: 39.14 }
-      },
-      mechanical: {
-        tensile_mpa: { default: 440 },
-        elongation_pct: { default: 18.0 },
-        hardness: { default: "125 BHN" }
-      },
-      rohsExemption: "Exemption 6(c) - Copper alloy containing up to 4.0% lead by weight"
-    };
-
+    // A new analysis starts empty: readings come from the lab, never from typical values.
     const draftData = {
-      heat_no: heatNo || `HT-BRASS-${Math.floor(100 + Math.random() * 900)}`,
-      batch_no: `BT-2026-${Math.floor(100 + Math.random() * 900)}`,
-      alloy_grade: defaultGrade,
-      sample_date: new Date().toISOString().slice(0, 10),
-      tested_by: "Quality Lab Metallurgist",
-      lab_equipment: "Optical Emission Spectrometer (Spark OES)",
-      cu_pct: preset.elements.cu.default,
-      pb_pct: preset.elements.pb.default,
-      fe_pct: preset.elements.fe.default,
-      sn_pct: preset.elements.sn ? preset.elements.sn.default : 0.10,
-      ni_pct: preset.elements.ni ? preset.elements.ni.default : 0.05,
-      al_pct: preset.elements.al ? preset.elements.al.default : 0.01,
-      mn_pct: 0.01,
-      as_pct: 0.00,
-      si_pct: 0.00,
-      total_imp_pct: preset.elements.total_imp.default,
-      zn_pct: preset.elements.zn.default,
-      tensile_strength_mpa: preset.mechanical.tensile_mpa.default,
-      elongation_pct: preset.mechanical.elongation_pct.default,
-      hardness_val: preset.mechanical.hardness.default,
-      rohs_compliant: true,
-      rohs_exemption: preset.rohsExemption,
-      reach_compliant: true,
-      qa_status: "PASSED",
-      remarks: "Extruded & Cold Drawn Brass Rods. Homogenized sample tested as per ASTM E478 / IS 319 standards."
+      heat_no: heatNo,
+      alloy_grade: "IS 319 Gr 1",
+      sample_date: window.erpToday(),
+      qa_status: "PENDING_REVIEW",
+      rohs_compliant: false,
+      reach_compliant: false,
+      remarks: ""
     };
-
     activeAnalysisId = null;
-    activeHeatNo = draftData.heat_no;
+    activeHeatNo = heatNo;
     renderDetailForm(draftData, true);
   }
 
@@ -283,7 +245,7 @@
 
               <div>
                 <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Sample Testing Date</label>
-                <input type="date" id="spectro-date" value="${data.sample_date ? data.sample_date.slice(0, 10) : new Date().toISOString().slice(0, 10)}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
+                <input type="date" id="spectro-date" value="${data.sample_date ? data.sample_date.slice(0, 10) : window.erpToday()}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
               </div>
 
               <div>
@@ -293,20 +255,20 @@
 
               <div>
                 <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Testing Equipment</label>
-                <input type="text" id="spectro-lab-equipment" value="${esc(data.lab_equipment || 'Optical Emission Spectrometer (Spark OES)')}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
+                <input type="text" id="spectro-lab-equipment" value="${esc(data.lab_equipment || '')}" placeholder="e.g. Spark OES" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
               </div>
 
               <div>
                 <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Tested By (Metallurgist)</label>
-                <input type="text" id="spectro-tested-by" value="${esc(data.tested_by || 'Quality Metallurgist')}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
+                <input type="text" id="spectro-tested-by" value="${esc(data.tested_by || '')}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
               </div>
 
               <div>
                 <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">QA Disposition</label>
                 <select id="spectro-qa-status" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; font-weight: bold;">
+                  <option value="PENDING_REVIEW" ${(data.qa_status || 'PENDING_REVIEW') === 'PENDING_REVIEW' ? 'selected' : ''}>PENDING REVIEW</option>
                   <option value="PASSED" ${data.qa_status === 'PASSED' ? 'selected' : ''}>PASSED (Conforms to Standard)</option>
                   <option value="REJECTED" ${data.qa_status === 'REJECTED' ? 'selected' : ''}>REJECTED (Out of Spec)</option>
-                  <option value="PENDING_REVIEW" ${data.qa_status === 'PENDING_REVIEW' ? 'selected' : ''}>PENDING REVIEW</option>
                 </select>
               </div>
             </div>
@@ -367,15 +329,15 @@
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                 <div>
                   <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Tensile Strength Rm (N/mm²)</label>
-                  <input type="number" id="spectro-tensile" step="1" value="${data.tensile_strength_mpa || 440}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; font-family: monospace;">
+                  <input type="number" id="spectro-tensile" step="1" value="${data.tensile_strength_mpa ?? ''}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; font-family: monospace;">
                 </div>
                 <div>
                   <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Elongation A50 (%)</label>
-                  <input type="number" id="spectro-elongation" step="0.1" value="${data.elongation_pct || 18.0}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; font-family: monospace;">
+                  <input type="number" id="spectro-elongation" step="0.1" value="${data.elongation_pct ?? ''}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; font-family: monospace;">
                 </div>
                 <div style="grid-column: span 2;">
                   <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Hardness (BHN / HV / HRB)</label>
-                  <input type="text" id="spectro-hardness" value="${esc(data.hardness_val || '125 BHN')}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
+                  <input type="text" id="spectro-hardness" value="${esc(data.hardness_val || '')}" placeholder="e.g. 125 BHN" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px;">
                 </div>
               </div>
             </div>
@@ -388,19 +350,19 @@
 
               <div style="margin-bottom: 10px;">
                 <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #1e293b; cursor: pointer;">
-                  <input type="checkbox" id="spectro-rohs-compliant" ${data.rohs_compliant !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #1c625a;">
+                  <input type="checkbox" id="spectro-rohs-compliant" ${data.rohs_compliant === true ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #1c625a;">
                   <span>RoHS Directive (2011/65/EU &amp; 2015/863/EU) Compliant</span>
                 </label>
               </div>
 
               <div style="margin-bottom: 10px;">
                 <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">RoHS Exemption Clause</label>
-                <input type="text" id="spectro-rohs-exemption" value="${esc(data.rohs_exemption || currentPreset?.rohsExemption || 'Exemption 6(c) - Copper alloy containing up to 4.0% lead by weight')}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 11px;">
+                <input type="text" id="spectro-rohs-exemption" value="${esc(data.rohs_exemption || '')}" placeholder="${esc(currentPreset?.rohsExemption || '')}" style="width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 11px;">
               </div>
 
               <div>
                 <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #1e293b; cursor: pointer;">
-                  <input type="checkbox" id="spectro-reach-compliant" ${data.reach_compliant !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #1c625a;">
+                  <input type="checkbox" id="spectro-reach-compliant" ${data.reach_compliant === true ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #1c625a;">
                   <span>REACH SVHC Candidate List (EC 1907/2006) Declared</span>
                 </label>
               </div>
@@ -438,7 +400,7 @@
     const min = limits && limits.min !== undefined ? limits.min : "-";
     const max = limits && limits.max !== undefined ? limits.max : "-";
     const rangeStr = (min !== "-" || max !== "-") ? `${min} - ${max}` : "-";
-    const numVal = Number(val || 0);
+    const shown = val === null || val === undefined || val === "" ? "" : Number(val).toFixed(2);
 
     return `
       <tr style="border-bottom: 1px solid #e2e8f0;">
@@ -446,13 +408,11 @@
         <td style="padding: 6px 10px; font-weight: 700; color: #0f172a; font-family: monospace;">${esc(symbol)}</td>
         <td style="padding: 6px 10px; color: #64748b; font-family: monospace;">${rangeStr}</td>
         <td style="padding: 6px 10px;">
-          <input type="number" step="0.01" min="0" max="100" id="${id}" class="spectro-elem-input" value="${numVal.toFixed(2)}"
+          <input type="number" step="0.01" min="0" max="100" id="${id}" class="spectro-elem-input" value="${shown}"
             data-symbol="${symbol}" data-min="${min}" data-max="${max}"
             style="width: 110px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-family: monospace; font-size: 12px; font-weight: bold;">
         </td>
-        <td style="padding: 6px 10px;" id="${id}-eval">
-          <span style="color: #137333; font-size: 11px; font-weight: bold;">OK</span>
-        </td>
+        <td style="padding: 6px 10px;" id="${id}-eval"></td>
       </tr>
     `;
   }
@@ -490,44 +450,10 @@
       });
     }
 
-    // Grade dropdown change: populate standard nominal ranges
+    // Grade change: keep the entered readings and redraw with the new grade's limits (no typical values filled in)
     if (gradeSelect) {
       gradeSelect.addEventListener("change", () => {
-        const selectedGrade = gradeSelect.value;
-        const preset = presetsCache[selectedGrade];
-        if (!preset) return;
-
-        // Populate elements
-        if (preset.elements) {
-          setElemValue("spectro-cu", preset.elements.cu);
-          setElemValue("spectro-pb", preset.elements.pb);
-          setElemValue("spectro-fe", preset.elements.fe);
-          setElemValue("spectro-sn", preset.elements.sn);
-          setElemValue("spectro-ni", preset.elements.ni);
-          setElemValue("spectro-al", preset.elements.al);
-          setElemValue("spectro-total-imp", preset.elements.total_imp);
-          setElemValue("spectro-zn", preset.elements.zn);
-          if (preset.elements.as) setElemValue("spectro-as", preset.elements.as);
-          if (preset.elements.si) setElemValue("spectro-si", preset.elements.si);
-        }
-
-        // Mechanical properties
-        if (preset.mechanical) {
-          const tensileInp = document.getElementById("spectro-tensile");
-          const elonInp = document.getElementById("spectro-elongation");
-          const hardInp = document.getElementById("spectro-hardness");
-          if (tensileInp && preset.mechanical.tensile_mpa) tensileInp.value = preset.mechanical.tensile_mpa.default;
-          if (elonInp && preset.mechanical.elongation_pct) elonInp.value = preset.mechanical.elongation_pct.default;
-          if (hardInp && preset.mechanical.hardness) hardInp.value = preset.mechanical.hardness.default;
-        }
-
-        // RoHS exemption
-        const rohsExemptionInp = document.getElementById("spectro-rohs-exemption");
-        if (rohsExemptionInp && preset.rohsExemption) {
-          rohsExemptionInp.value = preset.rohsExemption;
-        }
-
-        recalculateChemicalSum();
+        renderDetailForm({ ...initialData, ...collectFormData(), analysis_id: initialData.analysis_id }, !initialData.analysis_id);
       });
     }
 
@@ -578,33 +504,7 @@
         btnSave.disabled = true;
         btnSave.innerHTML = `<span></span> Saving...`;
 
-        const payload = {
-          heat_no: heatNo,
-          alloy_grade: document.getElementById("spectro-alloy-grade")?.value || "IS 319 Gr 1",
-          sample_date: document.getElementById("spectro-date")?.value || new Date().toISOString().slice(0, 10),
-          batch_no: document.getElementById("spectro-batch-no")?.value || "",
-          lab_equipment: document.getElementById("spectro-lab-equipment")?.value || "",
-          tested_by: document.getElementById("spectro-tested-by")?.value || "",
-          qa_status: document.getElementById("spectro-qa-status")?.value || "PASSED",
-          cu_pct: Number(document.getElementById("spectro-cu")?.value) || 0,
-          pb_pct: Number(document.getElementById("spectro-pb")?.value) || 0,
-          fe_pct: Number(document.getElementById("spectro-fe")?.value) || 0,
-          sn_pct: Number(document.getElementById("spectro-sn")?.value) || 0,
-          ni_pct: Number(document.getElementById("spectro-ni")?.value) || 0,
-          al_pct: Number(document.getElementById("spectro-al")?.value) || 0,
-          mn_pct: Number(document.getElementById("spectro-mn")?.value) || 0,
-          as_pct: Number(document.getElementById("spectro-as")?.value) || 0,
-          si_pct: Number(document.getElementById("spectro-si")?.value) || 0,
-          total_imp_pct: Number(document.getElementById("spectro-total-imp")?.value) || 0,
-          zn_pct: Number(document.getElementById("spectro-zn")?.value) || 0,
-          tensile_strength_mpa: Number(document.getElementById("spectro-tensile")?.value) || null,
-          elongation_pct: Number(document.getElementById("spectro-elongation")?.value) || null,
-          hardness_val: document.getElementById("spectro-hardness")?.value || "",
-          rohs_compliant: document.getElementById("spectro-rohs-compliant")?.checked !== false,
-          rohs_exemption: document.getElementById("spectro-rohs-exemption")?.value || "",
-          reach_compliant: document.getElementById("spectro-reach-compliant")?.checked !== false,
-          remarks: document.getElementById("spectro-remarks")?.value || ""
-        };
+        const payload = collectFormData();
 
         try {
           const res = await fetch("/api/spectro/save", {
@@ -648,12 +548,28 @@
     recalculateChemicalSum();
   }
 
-  function setElemValue(id, elemObj) {
-    const el = document.getElementById(id);
-    if (!el || !elemObj) return;
-    if (elemObj.default !== undefined) {
-      el.value = Number(elemObj.default).toFixed(2);
-    }
+  function collectFormData() {
+    const v = (id) => document.getElementById(id)?.value ?? "";
+    const num = (id) => (String(v(id)).trim() === "" ? null : Number(v(id)));
+    return {
+      heat_no: String(v("spectro-heat-no")).trim(),
+      alloy_grade: v("spectro-alloy-grade"),
+      sample_date: v("spectro-date") || window.erpToday(),
+      batch_no: v("spectro-batch-no"),
+      lab_equipment: v("spectro-lab-equipment"),
+      tested_by: v("spectro-tested-by"),
+      qa_status: v("spectro-qa-status") || "PENDING_REVIEW",
+      cu_pct: num("spectro-cu"), pb_pct: num("spectro-pb"), fe_pct: num("spectro-fe"), sn_pct: num("spectro-sn"),
+      ni_pct: num("spectro-ni"), al_pct: num("spectro-al"), mn_pct: num("spectro-mn"), as_pct: num("spectro-as"),
+      si_pct: num("spectro-si"), total_imp_pct: num("spectro-total-imp"), zn_pct: num("spectro-zn"),
+      tensile_strength_mpa: num("spectro-tensile"),
+      elongation_pct: num("spectro-elongation"),
+      hardness_val: v("spectro-hardness"),
+      rohs_compliant: document.getElementById("spectro-rohs-compliant")?.checked === true,
+      rohs_exemption: v("spectro-rohs-exemption"),
+      reach_compliant: document.getElementById("spectro-reach-compliant")?.checked === true,
+      remarks: v("spectro-remarks")
+    };
   }
 
   function recalculateChemicalSum() {
@@ -673,7 +589,9 @@
       const val = parseFloat(inp.value);
       const evalSpan = document.getElementById(`${inp.id}-eval`);
 
-      if (evalSpan && !isNaN(val)) {
+      if (evalSpan && isNaN(val)) {
+        evalSpan.innerHTML = `<span style="color: #64748b; font-size: 11px; font-weight: bold;">NOT TESTED</span>`;
+      } else if (evalSpan) {
         let isOutOfSpec = false;
         if (!isNaN(min) && val < min) isOutOfSpec = true;
         if (!isNaN(max) && val > max) isOutOfSpec = true;
@@ -714,8 +632,7 @@
   // + New Analysis button
   if (btnNewAnalysis) {
     btnNewAnalysis.addEventListener("click", () => {
-      const randomHeat = `HT-BRASS-${Math.floor(100 + Math.random() * 900)}`;
-      renderDraftForm(randomHeat);
+      renderDraftForm("");
     });
   }
 

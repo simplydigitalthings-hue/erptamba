@@ -14,11 +14,11 @@ test("Phase 2: GSTR-1 Outward Supplies Summary includes both Manufacturing and L
 test("Phase 2: GSTR-3B ITC Summary joins vendor master with supplier fallback (BUG-TAX-02)", async () => {
   const taxEngineCode = fs.readFileSync(path.join(__dirname, "../tax-engine.js"), "utf8");
   assert.ok(
-    taxEngineCode.includes("LEFT JOIN vendor v ON v.factory_id = p.factory_id AND (v.vendor_code = p.vendorcode OR v.cust_code = p.vendorcode::text)"),
+    taxEngineCode.includes("LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND (v.vendor_code = p.vendorcode OR v.cust_code = p.vendorcode::text)"),
     "Must join vendor table on vendor_code"
   );
   assert.ok(
-    taxEngineCode.includes("LEFT JOIN supplier s ON s.factory_id = p.factory_id AND (s.supp_id = p.vendorcode OR s.cust_code = p.vendorcode::text)"),
+    taxEngineCode.includes("LEFT JOIN supplier s ON s.factory_id = p.factory_id AND s.year_label = p.year_label AND (s.supp_id = p.vendorcode OR s.cust_code = p.vendorcode::text)"),
     "Must join supplier table as fallback"
   );
   assert.ok(

@@ -378,7 +378,9 @@
     }
   }
 
+  let saveFlags = null; // inline Save errors (window-kit.js), created on first Save
   async function handleSave() {
+    const flags = saveFlags || (saveFlags = window.erpFlags(el("inspection-sc"), el("inssc-btn-save")));
     syncGridRowsFromDom();
 
     const id = Number(el("inssc-id")?.value || 0);
@@ -396,29 +398,19 @@
 
     // Exact VB6 Validations
     if (!insNo) {
-      alert("Enter the Inspection Number ");
-      el("inssc-report-no")?.focus();
-      return;
+      return flags.stop(el("inssc-report-no"), "Enter the inspection report number.");
     }
     if (!dcNo) {
-      alert("Please Select a DC Number.....");
-      el("inssc-dc-no")?.focus();
-      return;
+      return flags.stop(el("inssc-dc-no"), "Choose the DC.");
     }
     if (!itemId) {
-      alert("Please Select a Item Code/Part No......");
-      el("inssc-item-code")?.focus();
-      return;
+      return flags.stop(el("inssc-item-code"), "Choose the item / part number.");
     }
     if (!insBy) {
-      alert("Enter the Person who has made the Inspection");
-      el("inssc-inspected-by")?.focus();
-      return;
+      return flags.stop(el("inssc-inspected-by"), "Choose who did the inspection.");
     }
     if (rejQty > dcQty) {
-      alert("Rejected Qty Should not exceed " + dcQty);
-      el("inssc-rej-qty")?.focus();
-      return;
+      return flags.stop(el("inssc-rej-qty"), `Rejected quantity cannot be more than the DC quantity (${dcQty}).`);
     }
 
     // Dimension validation
@@ -427,8 +419,7 @@
       const hasContent = (r.desc && r.desc.trim()) ||
         [r.comp1, r.comp2, r.comp3, r.comp4, r.comp5, r.comp6, r.comp7, r.comp8, r.comp9, r.comp10].some(v => v !== undefined && v !== null && String(v).trim() !== "");
       if (hasContent && (!r.dimens || !r.dimens.trim())) {
-        alert("You must fill 'Dimension' column !!!");
-        return;
+        return flags.stop(null, "Fill in the Dimension on every row that has readings.");
       }
     }
 
@@ -463,7 +454,8 @@
         return;
       }
 
-      alert("Record Stored successfully .");
+      if (typeof window.showToast === "function") window.showToast("Inspection report saved.", "success");
+      else alert("Record Stored successfully .");
       applyBundle(data);
     } catch (err) {
       console.error("handleSave error:", err);

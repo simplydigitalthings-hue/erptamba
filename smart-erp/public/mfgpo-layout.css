@@ -1,0 +1,273 @@
+/* Customer PO (Manufacturing - Purchase Order Inwards): same compact layout as Quotation and Purchase Invoice,
+ * adapted to Customer PO markup. mfgpo.js dockChrome() moves Search PO No. into the button row and keeps
+ * Find / More Actions in place, only while this file is linked. Field order and ids are unchanged.
+ * To revert, remove this file's <link> in index.html (the theme lives separately in window-foundry.css).
+ * @layer legacy + !important is required to outrank styles.css .mfgpo rules, modern-theme.css and the inline
+ * styles on the GST Rate label and the date inputs in index.html.
+ */
+@layer legacy {
+/* Title bar: title left, status pill + Correspondences + close right */
+#mfgpo > .mfgpo-titlebar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px 12px !important;
+  flex-shrink: 0 !important;
+  min-height: 48px !important;
+  padding: 8px 16px !important;
+  background: #101312 !important;
+  border-bottom: 1px solid #29302d !important;
+  color: #e4e8e6 !important;
+  font-size: 14px !important;
+}
+#mfgpo .mfgpo-title-right { gap: 8px !important; }
+#mfgpo .mfgpo-title-right .erp-browse-header-btn,
+#mfgpo .mfgpo-link-btn { height: 30px !important; padding: 0 12px !important; font-size: 12px !important; }
+
+/* Body fills the window and scrolls when short (never clips); the items card takes the height left */
+#mfgpo > .mfgpo-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding: 12px 16px 0 !important; /* no bottom padding: the sticky footer sits flush, or rows show through below it */
+  gap: 8px !important;
+  overflow: auto !important;
+}
+#mfgpo .mfgpo-top-row, #mfgpo .mfgpo-header-grid, #mfgpo .mfgpo-bottom-bar { flex-shrink: 0 !important; }
+
+/* PO Type: one quiet strip, label then the two ticks */
+#mfgpo .mfgpo-top-row { justify-content: flex-start !important; }
+#mfgpo .mfgpo-po-type-fieldset {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+}
+#mfgpo .mfgpo-po-type-fieldset > legend {
+  float: left !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+#mfgpo .mfgpo-type-checkboxes { gap: 20px !important; }
+#mfgpo .mfgpo-type-checkboxes label { display: inline-flex !important; align-items: center !important; gap: 6px !important; font: 500 12px var(--font-sans) !important; color: #b8c2be !important; cursor: pointer !important; }
+
+/* Head: Customer card (5/12) + PO details card (7/12) */
+#mfgpo .mfgpo-header-grid {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+}
+html.erp-compact #mfgpo .mfgpo-header-grid { grid-template-columns: minmax(0, 1fr) !important; }
+
+#mfgpo .mfgpo-fieldset,
+#mfgpo .mfgpo-right-panel,
+#mfgpo .mfgpo-grid-fieldset {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  gap: 8px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+/* Card titles: copper micro-label (legend floated so the fieldset border has no notch).
+ * The PO details card is a <div> without a legend, so it gets its title from ::before. */
+#mfgpo .mfgpo-fieldset > legend,
+#mfgpo .mfgpo-grid-fieldset > legend,
+#mfgpo .mfgpo-right-panel::before {
+  float: left !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+#mfgpo .mfgpo-fieldset > legend + *, #mfgpo .mfgpo-grid-fieldset > legend + * { clear: both !important; }
+#mfgpo .mfgpo-right-panel::before { content: "PO details"; float: none !important; grid-column: 1 / -1 !important; }
+
+/* Labels above their controls */
+#mfgpo .mfgpo-form-row {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+}
+#mfgpo .mfgpo-form-row > * { flex: 0 0 auto !important; }
+#mfgpo .mfgpo-header-grid label {
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  color: #8e9b96 !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+#mfgpo .mfgpo-header-grid label small { font-size: 11px !important; color: #84918c !important; }
+#mfgpo .mfgpo-header-grid label br { display: none !important; } /* "PO Value (inclusive of Taxes)" on one line */
+#mfgpo .mfgpo-header-grid input:not([type="checkbox"]),
+#mfgpo .mfgpo-header-grid select {
+  height: 30px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+}
+
+/* Customer card: keyboard shortcuts as a quiet hint */
+#mfgpo .mfgpo-shortcuts-box { margin: 0 !important; padding: 8px 0 0 !important; border-top: 1px solid #29302d !important; gap: 8px !important; }
+#mfgpo .mfgpo-note-blue { display: none !important; } /* "Note-->" adds nothing */
+#mfgpo .mfgpo-shortcuts-list { display: flex !important; flex-wrap: wrap !important; gap: 2px 16px !important; font: 400 11px/1.5 var(--font-sans) !important; color: #84918c !important; }
+
+/* PO details card: two side-by-side stacks. Rows in markup order:
+ * 1 Party PO No. + date, 2 Valid from / to, 3 re-tracking tick, 4 Payment Terms, 5 GST Rate, 6 PO Value, 7 legend. */
+#mfgpo .mfgpo-right-panel {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  grid-auto-flow: row dense !important;
+  gap: 8px 16px !important;
+  align-content: start !important;
+  align-items: end !important;
+}
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(1),
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(4),
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(6) { grid-column: 1 !important; }
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(2),
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(5),
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(3) { grid-column: 2 !important; }
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(3) { margin: 0 !important; padding-bottom: 6px !important; }
+#mfgpo .mfgpo-legend-row { display: none !important; } /* optional fields are already marked "(Optional)" on their labels */
+html.erp-compact #mfgpo .mfgpo-right-panel { grid-template-columns: minmax(0, 1fr) !important; }
+html.erp-compact #mfgpo .mfgpo-right-panel > * { grid-column: 1 / -1 !important; }
+
+#mfgpo .mfgpo-input-group { gap: 8px !important; }
+#mfgpo #mfgpo-no { min-width: 0 !important; font-family: var(--font-mono) !important; }
+#mfgpo #mfgpo-date, #mfgpo #mfgpo-valid-from, #mfgpo #mfgpo-valid-to { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; max-width: 150px !important; }
+#mfgpo .mfgpo-input-group > span { margin: 0 !important; font-size: 11px !important; color: #8e9b96 !important; white-space: nowrap !important; }
+/* Re-tracking: the tick sits inside its label */
+#mfgpo .mfgpo-right-panel > .mfgpo-form-row:nth-of-type(3) > label { display: inline-flex !important; flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; white-space: normal !important; color: #b8c2be !important; cursor: pointer !important; }
+/* GST Rate: label on top, field + % on one line */
+#mfgpo .mfgpo-taxes-row { display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; gap: 2px 8px !important; align-items: center !important; }
+#mfgpo .mfgpo-taxes-row > label { grid-column: 1 / -1 !important; color: #8e9b96 !important; font-weight: 400 !important; }
+#mfgpo .mfgpo-taxes-row > span { font-size: 11px !important; color: #84918c !important; }
+#mfgpo #mfgpo-gst-rate { width: 100% !important; text-align: right !important; font-family: var(--font-mono) !important; }
+/* PO Value: the figure that goes on the order */
+#mfgpo #mfgpo-val {
+  min-width: 0 !important;
+  background: #1b221f !important;
+  border-color: #29302d !important;
+  color: #e4e8e6 !important;
+  text-align: right !important;
+  font: 600 14px var(--font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+#mfgpo #mfgpo-curr { flex: 0 0 120px !important; width: 120px !important; }
+
+/* Items card: fills the rest and scrolls inside itself; table head stays put */
+#mfgpo .mfgpo-grid-fieldset { flex: 1 1 0 !important; min-height: 200px !important; padding: 8px 12px !important; }
+#mfgpo .mfgpo-grid-wrap {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin-top: 8px !important;
+  overflow: auto !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+#mfgpo .mfgpo-grid { min-width: 960px !important; table-layout: fixed !important; background: transparent !important; }
+#mfgpo .mfgpo-grid th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 2 !important;
+  padding: 6px 8px !important;
+  background: #101312 !important;
+  color: #84918c !important;
+  border-color: #29302d !important;
+  box-shadow: none !important;
+  font: 600 10px/1.25 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  text-align: left !important;
+  white-space: normal !important;
+}
+/* Column widths beat the inline th widths (fixed columns sum to 734px); Item Name takes the rest */
+#mfgpo .mfgpo-grid th:nth-child(1) { width: 64px !important; }
+#mfgpo .mfgpo-grid th:nth-child(2) { width: 170px !important; }
+#mfgpo .mfgpo-grid th:nth-child(3) { width: auto !important; }
+#mfgpo .mfgpo-grid th:nth-child(4) { width: 80px !important; }
+#mfgpo .mfgpo-grid th:nth-child(5) { width: 90px !important; }
+#mfgpo .mfgpo-grid th:nth-child(6) { width: 100px !important; }
+#mfgpo .mfgpo-grid th:nth-child(7) { width: 80px !important; }
+#mfgpo .mfgpo-grid th:nth-child(8) { width: 150px !important; }
+#mfgpo .mfgpo-grid th:nth-child(n+5):nth-child(-n+7) { text-align: right !important; }
+#mfgpo .mfgpo-grid td {
+  height: auto !important;
+  padding: 3px 6px !important;
+  background: #161b19 !important;
+  color: #e4e8e6 !important;
+  border-color: #1f2523 !important;
+  font: 12px var(--font-sans) !important;
+  vertical-align: middle !important;
+}
+#mfgpo .mfgpo-grid td:not(:nth-child(3)) { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
+#mfgpo .mfgpo-grid tbody tr:hover td { background: #1b221f !important; }
+#mfgpo .mfgpo-grid-input {
+  height: 28px !important;
+  font: 12px var(--font-mono) !important;
+  border: 1px solid #6a7772 !important;
+  border-radius: 6px !important;
+  background: #0f1312 !important;
+  color: #e4e8e6 !important;
+}
+#mfgpo .mfgpo-grid-input:focus { border-color: #c8843a !important; background: #0f1312 !important; box-shadow: 0 0 0 3px rgba(200, 132, 58, 0.25) !important; }
+#mfgpo .mfgpo-row-del { color: #e07a77 !important; } /* inline style paints it #c00 */
+
+/* Footer: Search PO No. + follow-up on the left (moved in by dockChrome), buttons on the right */
+#mfgpo .mfgpo-bottom-bar { gap: 0 !important; margin: 0 !important; padding: 8px 0 !important; position: sticky !important; bottom: 0 !important; z-index: 220 !important; background: #161b19 !important; /* the theme sticky-footer list does not include Customer PO */ border-top: 1px solid #29302d !important; }
+#mfgpo .mfgpo-buttons-row { align-self: stretch !important; width: 100% !important; flex-wrap: wrap !important; justify-content: flex-end !important; align-items: center !important; gap: 8px 12px !important; }
+#mfgpo .mfgpo-btn-group { gap: 6px !important; }
+#mfgpo .mfgpo-bottom-bar .btn { height: 34px !important; padding: 0 12px !important; }
+#mfgpo .mfgpo-search-group { gap: 8px !important; margin: 0 auto 0 0 !important; }
+#mfgpo .mfgpo-search-lbl, #mfgpo .mfgpo-followup-lbl { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#mfgpo #mfgpo-search-no { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
+#mfgpo #mfgpo-followup-no { width: 40px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
+html.erp-medium #mfgpo #mfgpo-search-no { width: 100px !important; } /* with the error count on Save the footer needs ~10px more at 1024 */
+html.erp-medium #mfgpo .mfgpo-bottom-bar .btn { padding: 0 10px !important; }
+html.erp-medium #mfgpo .mfgpo-btn-group .btn[id$="-first"], html.erp-medium #mfgpo .mfgpo-btn-group .btn[id$="-last"] { display: none !important; }
+
+/* Entry errors: header ones in the field label, item ones on the row (mfgpo.js flagField / flagRow) */
+html body #mfgpo .mfgpo-header-grid [aria-invalid="true"],
+html body #mfgpo .mfgpo-grid [aria-invalid="true"] { border-color: #e07a77 !important; }
+html body #mfgpo [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122, 119, 0.25) !important; }
+#mfgpo .mfgpo-field-err { margin-left: 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#mfgpo .mfgpo-row-msg { margin-top: 2px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#mfgpo .mfgpo-grid tr.mfgpo-row-bad td { background: rgba(224, 122, 119, 0.08) !important; }
+#mfgpo #mfgpo-btn-save[data-problems]::after {
+  content: attr(data-problems);
+  display: inline-block !important;
+  min-width: 18px !important;
+  margin-left: 8px !important;
+  padding: 0 5px !important;
+  border-radius: 9999px !important;
+  background: #121614 !important;
+  color: #e07a77 !important;
+  font: 600 11px/18px var(--font-mono) !important;
+  text-align: center !important;
+}
+}
+
+/* Short screens (1024x768 laptops): the head cards leave the items too little room, so the body scrolls instead */
+@media (max-height: 820px) {
+  @layer legacy {
+    #mfgpo .mfgpo-grid-fieldset { flex: 0 0 auto !important; }
+    #mfgpo .mfgpo-grid-wrap { flex: 0 0 auto !important; min-height: 220px !important; }
+  }
+}

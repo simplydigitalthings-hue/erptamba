@@ -27,3 +27,7 @@ portal-tambahq/config.php
 *.local
 .neon
 
+.superdesign/tmp/
+# Audit signing key: back up with the database, never commit
+smart-erp/.audit-secret
+smart-erp/.hallmark/backup/

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "targets": {
+    "/dashboard#owner": {
+      "targetKind": "existing-ui",
+      "projectId": "e9a62cda-663f-47c0-8ebe-16b12b5a44d1",
+      "baselineDraftId": "5ed2a689-fd69-4f06-a432-f4a15d7ed329",
+      "activeDraftId": "d74041b6-7e75-4dc0-a80a-cd4635061285",
+      "designSystemPath": ".superdesign/design-system.md",
+      "referenceIds": [
+        "db4164f8-5399-429f-9604-07f64bc87cf1",
+        "6b542220-c884-469b-a44f-3558d5980ba0"
+      ],
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:30",
+        "smart-erp/public/index.html:124:191",
+        "smart-erp/public/dashboard.js:156:586",
+        "smart-erp/public/dashboard.js:1221:1267",
+        "smart-erp/public/modern-theme.css:963:1358",
+        "smart-erp/public/modern-theme.css:1810:2062"
+      ],
+      "fingerprints": {
+        ".superdesign/design-system.md": "b2aa645e96be2c6cf29d9c5ea32482f7185a02510fc4d1086aad3349f1cd7c1b",
+        ".superdesign/init/theme.md": "190c9283361d32782c4a26080baa5b6ec747630f0f102b08b0c2d8b07ad79f14",
+        "smart-erp/public/index.html": "90ff936cad1e3d5d7c23b0735879981d0c06bb24bdc33773b8265a7bd3020250",
+        "smart-erp/public/dashboard.js": "77b8c1d75729b64b74c28171541edc19120373b09ad93766edd01b1c3368e980",
+        "smart-erp/public/modern-theme.css": "94c23a9098f5ad349645fec603acaa21f9a7224a87fcad945fd37d266be6a628"
+      },
+      "components": [],
+      "drafts": {
+        "5ed2a689-fd69-4f06-a432-f4a15d7ed329": {
+          "title": "Current Owner Cockpit",
+          "visualDirection": "faithful reproduction (baseline)"
+        },
+        "d74041b6-7e75-4dc0-a80a-cd4635061285": {
+          "title": "Foundry Control Room",
+          "visualDirection": "dark industrial, copper accent",
+          "parentDraftId": "5ed2a689-fd69-4f06-a432-f4a15d7ed329"
+        },
+        "349abda3-93ed-4355-90e0-19ad4e951707": {
+          "title": "Morning Ledger Brief",
+          "visualDirection": "light editorial, serif headings",
+          "parentDraftId": "5ed2a689-fd69-4f06-a432-f4a15d7ed329"
+        }
+      }
+    },
+    "/dashboard#owner-analytics": {
+      "targetKind": "existing-ui",
+      "projectId": "e9a62cda-663f-47c0-8ebe-16b12b5a44d1",
+      "baselineDraftId": "d74041b6-7e75-4dc0-a80a-cd4635061285",
+      "activeDraftId": "5374894b-3f24-433a-ad90-2bdc52fc1d6d",
+      "designSystemPath": ".superdesign/design-system.md",
+      "referenceIds": [
+        "6209c3af-2e17-41e0-a92b-c95a9eb29c2c",
+        "db4164f8-5399-429f-9604-07f64bc87cf1",
+        "6b542220-c884-469b-a44f-3558d5980ba0"
+      ],
+      "model": "claude-opus-5-5 (hand-authored import)",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:30",
+        "smart-erp/public/index.html:124:191",
+        "smart-erp/public/dashboard.js:156:586",
+        "smart-erp/public/dashboard.js:1221:1267",
+        "smart-erp/public/modern-theme.css:963:1358",
+        "smart-erp/public/modern-theme.css:1810:2062"
+      ],
+      "generator": ".superdesign/tmp/gen-analytics.cjs"
+    },
+    "/dashboard#plant-analytics": {
+      "targetKind": "existing-ui",
+      "projectId": "e9a62cda-663f-47c0-8ebe-16b12b5a44d1",
+      "baselineDraftId": "d74041b6-7e75-4dc0-a80a-cd4635061285",
+      "activeDraftId": "ffc670e8-c515-4b94-b0a8-8baa4bc0b0cc",
+      "designSystemPath": ".superdesign/design-system.md",
+      "referenceIds": [
+        "6209c3af-2e17-41e0-a92b-c95a9eb29c2c",
+        "db4164f8-5399-429f-9604-07f64bc87cf1",
+        "6b542220-c884-469b-a44f-3558d5980ba0"
+      ],
+      "model": "claude-opus-5-5 (hand-authored import)",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:30",
+        "smart-erp/public/index.html:124:191",
+        "smart-erp/public/dashboard.js:156:586",
+        "smart-erp/public/dashboard.js:1221:1267",
+        "smart-erp/public/modern-theme.css:963:1358",
+        "smart-erp/public/modern-theme.css:1810:2062"
+      ],
+      "generator": ".superdesign/tmp/gen-analytics.cjs"
+    },
+    "/po-layout-a": {
+      "targetKind": "existing-ui",
+      "projectId": "e9a62cda-663f-47c0-8ebe-16b12b5a44d1",
+      "activeDraftId": "0af040ed-f51c-4d75-99d5-f8572f4d7e20",
+      "designSystemPath": ".superdesign/design-system.md",
+      "model": "claude-opus-5-5 (hand-authored import)",
+      "contextFiles": [
+        "smart-erp/public/index.html:2802:2881",
+        "smart-erp/public/po.js",
+        "smart-erp/public/window-foundry.css"
+      ],
+      "generator": ".superdesign/tmp/gen-po-layouts.cjs"
+    },
+    "/po-layout-b": {
+      "targetKind": "existing-ui",
+      "projectId": "e9a62cda-663f-47c0-8ebe-16b12b5a44d1",
+      "activeDraftId": "ececed84-b6b6-4f3f-8fec-ccf28e753a57",
+      "designSystemPath": ".superdesign/design-system.md",
+      "model": "claude-opus-5-5 (hand-authored import)",
+      "contextFiles": [
+        "smart-erp/public/index.html:2802:2881",
+        "smart-erp/public/po.js",
+        "smart-erp/public/window-foundry.css"
+      ],
+      "generator": ".superdesign/tmp/gen-po-layouts.cjs"
+    }
+  }
+}

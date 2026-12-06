@@ -64,7 +64,8 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().split("T")[0];
+    const d = new Date(); // local date: toISOString gives yesterday before 05:30 IST
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
   function escapeHtml(str) {
@@ -207,6 +208,7 @@
             cgstRate: old.cgstRate,
             sgstRate: old.sgstRate,
             igstRate: old.igstRate,
+            _side: old._side,
             excise: 0,
             cessOnED: 0,
             highCessOnED: 0,
@@ -253,21 +255,33 @@
 
     l.taxableAmt = Math.round(assessable * 100) / 100;
 
+    // Which side the line's rates are on now; when the vendor's state flips, carry the total rate across
+    // (IGST 18 <-> CGST 9 + SGST 9). A line with all rates 0 has no side, so a deliberate 0% stays 0%.
+    const lineCgst = Number(l.cgstRate) || 0, lineSgst = Number(l.sgstRate) || 0, lineIgst = Number(l.igstRate) || 0;
+    const prevSide = l._side || (lineCgst + lineSgst > 0 ? "intra" : (lineIgst > 0 ? "inter" : null));
+
     if (isIntraState) {
       if (l.cgstRate === undefined && l.sgstRate === undefined) {
         l.cgstRate = defaultGstRate / 2;
         l.sgstRate = defaultGstRate / 2;
+      } else if (prevSide === "inter") {
+        l.cgstRate = lineIgst / 2;
+        l.sgstRate = lineIgst / 2;
       }
       l.igstRate = 0;
+      l._side = "intra";
       l.cgstAmt = Math.round(l.taxableAmt * (Number(l.cgstRate) || 0)) / 100;
       l.sgstAmt = Math.round(l.taxableAmt * (Number(l.sgstRate) || 0)) / 100;
       l.igstAmt = 0;
     } else {
-      l.cgstRate = 0;
-      l.sgstRate = 0;
       if (l.igstRate === undefined) {
         l.igstRate = defaultGstRate;
+      } else if (prevSide === "intra") {
+        l.igstRate = lineCgst + lineSgst;
       }
+      l.cgstRate = 0;
+      l.sgstRate = 0;
+      l._side = "inter";
       l.cgstAmt = 0;
       l.sgstAmt = 0;
       l.igstAmt = Math.round(l.taxableAmt * (Number(l.igstRate) || 0)) / 100;
@@ -422,8 +436,24 @@
     bindCell("col-igst-rate", "igstRate");
   }
 
+  // The item rows are the truth (the total is built from them and Save stores their figures). When the saved
+  // header GST differs from the row sums, say so instead of showing the header and silently rewriting it on Save.
+  function showGstMismatch(note) {
+    const sums = { cgst: 0, sgst: 0, igst: 0 };
+    currentLines.forEach((l) => { sums.cgst += Number(l.cgstAmt || 0); sums.sgst += Number(l.sgstAmt || 0); sums.igst += Number(l.igstAmt || 0); });
+    const saved = { cgst: Number(note.cgstAmt || 0), sgst: Number(note.sgstAmt || 0), igst: Number(note.igstAmt || 0) };
+    if (!dom.gstSummary || ["cgst", "sgst", "igst"].every((k) => Math.abs(saved[k] - sums[k]) <= 1)) return;
+    const msg = document.createElement("div");
+    msg.id = "invpurch-gst-mismatch";
+    msg.className = "invpurch-field-err";
+    msg.setAttribute("role", "status");
+    msg.textContent = `The saved GST (CGST ${fmt2(saved.cgst)} / SGST ${fmt2(saved.sgst)} / IGST ${fmt2(saved.igst)}) does not match the item rows; Save will store the row figures.`;
+    dom.gstSummary.appendChild(msg);
+  }
+
   function applyBundle(bundle) {
     if (!bundle) return;
+    clearAllFlags(); // errors belong to the record that was being saved
     if (bundle.meta) meta = bundle.meta;
     if (bundle.factoryState) factoryState = bundle.factoryState;
 
@@ -435,6 +465,7 @@
 
     selectedDcSet.clear();
 
+    document.getElementById("invpurch-gst-mismatch")?.remove();
     if (currentNote) {
       renderVendorOptions(currentNote.vendorCode);
       renderCurrencies(currentNote.currId);
@@ -459,13 +490,7 @@
       renderDcList();
       renderTable();
       recalcTotals();
-      if (currentNote.taxableAmt > 0) {
-        if (dom.lblTaxable) dom.lblTaxable.textContent = fmt2(currentNote.taxableAmt);
-        if (dom.lblCgst) dom.lblCgst.textContent = fmt2(currentNote.cgstAmt);
-        if (dom.lblSgst) dom.lblSgst.textContent = fmt2(currentNote.sgstAmt);
-        if (dom.lblIgst) dom.lblIgst.textContent = fmt2(currentNote.igstAmt);
-        if (dom.lblRound) dom.lblRound.textContent = fmt2(currentNote.roundOff);
-      }
+      showGstMismatch(currentNote);
       setMode("view");
     } else {
       // Empty / New bundle
@@ -484,6 +509,7 @@
 
       renderDcList();
       renderTable();
+      recalcTotals(); // else the GST strip keeps the previous invoice figures
       setMode("view");
     }
 
@@ -540,6 +566,7 @@
     const res = await apiGet("/api/invpurch?new=1");
     applyBundle(res);
     setMode("new");
+    renderVendorOptions(0); // applyBundle rendered it in view mode (all vendors); new needs the uninvoiced ones
   });
 
   // Modify button
@@ -551,41 +578,61 @@
     setMode("modify");
   });
 
+  // Entry errors sit inside the field label (invpurch-layout.css), not in a pop-up.
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    document.getElementById(`${el.id}-err`)?.remove();
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "invpurch-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    const host = dom.section.querySelector(`label[for="${el.id}"]`)
+      || el.closest(".invpurch-form-row")?.querySelector("label")
+      || el.parentElement.previousElementSibling
+      || el.parentElement;
+    host.appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+  }
+
+  function clearAllFlags() {
+    dom.section.querySelectorAll('[aria-invalid="true"]').forEach(clearFlag);
+    dom.btnSave.removeAttribute("data-problems");
+  }
+
+  dom.section.addEventListener("input", (e) => clearFlag(e.target));
+  dom.section.addEventListener("change", (e) => {
+    clearFlag(e.target);
+    if (e.target.closest("#invpurch-dc-list")) clearFlag(dom.dcList);
+  });
+
   // Save button
   dom.btnSave.addEventListener("click", async () => {
     recalcTotals();
+    clearAllFlags();
 
     const vendorCode = Number(dom.vendor.value) || 0;
-    if (!vendorCode) {
-      alert("Select a vendor Name.....");
-      dom.vendor.focus();
-      return;
-    }
-
     const invNo = dom.invNo.value.trim();
-    if (!invNo) {
-      alert("Enter the Invoice Number .....");
-      dom.invNo.focus();
-      return;
-    }
-
     const purchIds = Array.from(selectedDcSet);
-    if (!purchIds.length) {
-      alert("Select atleast One DC..... ");
-      dom.dcList.focus();
-      return;
-    }
-
     const currId = Number(dom.curr.value) || 1;
-    if (!currId) {
-      alert("Please Select an existing Currency Name....");
-      dom.curr.focus();
-      return;
-    }
-
     const totVal = Number(dom.totalVal.value) || 0;
-    if (!(totVal > 0)) {
-      alert("Enter a Valid  Invoice Value .....");
+
+    const problems = [];
+    if (!vendorCode) problems.push([dom.vendor, "Choose the vendor."]);
+    if (!invNo) problems.push([dom.invNo, "Enter the vendor's invoice number."]);
+    if (!purchIds.length) problems.push([dom.dcList, "Tick at least one DC."]);
+    else if (!(totVal > 0)) problems.push([dom.totalVal, "Enter item rates: the invoice value is 0."]);
+    if (problems.length) {
+      problems.forEach(([el, msg]) => flagField(el, msg));
+      dom.btnSave.setAttribute("data-problems", String(problems.length));
+      problems[0][0].focus();
       return;
     }
 
@@ -900,8 +947,24 @@
     });
   });
 
+  // Compact layout (invpurch-layout.css): Search Inv. No. joins the footer, the ITEM / UOM guide joins the items card.
+  // Only with that stylesheet linked, so removing its <link> reverts the layout completely.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="invpurch-layout.css"]')) return;
+    const bottom = dom.section.querySelector(".invpurch-bottom-row");
+    const toolbar = dom.section.querySelector(".invpurch-toolbar");
+    const search = dom.section.querySelector(".invpurch-search-box");
+    const guide = document.getElementById("invpurch-unit-guide");
+    const wrapper = dom.section.querySelector(".invpurch-grid-wrapper");
+    if (search && toolbar && search.parentElement !== toolbar) toolbar.prepend(search);
+    if (guide && wrapper && guide.previousElementSibling !== wrapper) wrapper.after(guide);
+    if (bottom && !bottom.querySelector("*")) bottom.hidden = true;
+  }
+  window.addEventListener("load", dockChrome);
+
   // Global window interface
   window.openInvPurch = async () => {
+    dockChrome();
     dom.section.hidden = false;
     await loadInitial();
   };

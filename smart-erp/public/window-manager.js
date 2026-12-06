@@ -74,6 +74,8 @@
           if (newlyShown) activate(panel);
         }
         applyLayers(false);
+        // Screens opening/closing decide whether the live rates band shows (dashboard.js).
+        if (typeof window.erpSyncMetalTicker === "function") window.erpSyncMetalTicker();
       } finally {
         syncing = false;
       }

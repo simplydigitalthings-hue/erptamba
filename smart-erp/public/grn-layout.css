@@ -1,0 +1,231 @@
+/* Goods Received Note: same compact layout as the PO window (po-layout.css), adapted to GRN markup.
+ * grn.js dockChrome() moves the wizard bar into the title bar and Search GRN into the footer toolbar,
+ * only while this file is linked. Field order and ids are unchanged.
+ * To revert, remove this file's <link> in index.html (the theme lives separately in window-foundry.css).
+ * @layer legacy + !important is required to outrank styles.css .grn rules and modern-theme.css.
+ */
+@layer legacy {
+/* Title bar: title left, wizard pill + tools + close on the right */
+#grn > .grn-titlebar { display: flex !important; align-items: center !important; flex-wrap: wrap !important; gap: 8px 12px !important; flex-shrink: 0 !important; height: auto !important; min-height: 48px !important; }
+#grn .grn-titlebar > .erp-wizard-bar {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  height: auto !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+}
+#grn .grn-titlebar > .erp-wizard-bar .erp-wiz-tool-btn { height: 30px !important; padding: 0 12px !important; }
+html.erp-compact #grn .grn-titlebar > .erp-wizard-bar { flex-basis: 100% !important; order: 3 !important; justify-content: flex-start !important; }
+
+/* Body fills the window; the items card takes whatever height is left */
+#grn > .grn-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  gap: 8px !important;
+}
+#grn .grn-top-row, #grn .grn-panels-grid, #grn .grn-toolbar { flex-shrink: 0 !important; }
+
+/* GRN No. / Date & Time strip */
+#grn .grn-top-row { padding: 0 2px !important; }
+#grn .grn-field-inline label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#grn .grn-top-row input { height: 30px !important; font-size: 12px !important; border-radius: 6px !important; }
+#grn #grn-purch-id { width: 90px !important; font-family: var(--font-mono) !important; }
+
+/* Head: Vendor card (5/12) + Document details card (7/12) */
+#grn .grn-panels-grid {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+}
+html.erp-compact #grn .grn-panels-grid { grid-template-columns: minmax(0, 1fr) !important; }
+
+#grn .grn-fieldset,
+#grn .grn-right-box {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 12px !important;
+}
+
+/* Card titles: copper micro-label (legend floated so the fieldset border has no notch) */
+#grn .grn-fieldset > legend,
+#grn .grn-right-box::before {
+  float: left !important;
+  width: 100% !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font: 700 10px/1.2 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #c8843a !important;
+}
+#grn .grn-fieldset > legend + * { clear: both !important; }
+#grn .grn-right-box::before { content: "Document details"; float: none !important; grid-column: 1 / -1 !important; margin: 0 !important; }
+
+/* Labels sit above their controls. GRN labels are siblings of the control, so pairs are placed
+ * with a 2-column dense grid: label, control, label, control -> two side-by-side stacks. */
+#grn .grn-form-grid,
+#grn .grn-doc-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  grid-auto-flow: row dense !important;
+  gap: 2px 12px !important;
+  align-items: end !important;
+}
+#grn .grn-form-grid > :nth-child(4n+1), #grn .grn-form-grid > :nth-child(4n+2),
+#grn .grn-doc-row > :nth-child(4n+1), #grn .grn-doc-row > :nth-child(4n+2) { grid-column: 1 !important; }
+#grn .grn-form-grid > :nth-child(4n+3), #grn .grn-form-grid > :nth-child(4n+4),
+#grn .grn-doc-row > :nth-child(4n+3), #grn .grn-doc-row > :nth-child(4n+4) { grid-column: 2 !important; }
+#grn .grn-form-grid > label:nth-child(n+5),
+#grn .grn-doc-row > label { margin-top: 6px !important; }
+#grn .grn-doc-row > label { margin-top: 0 !important; }
+#grn .grn-doc-single { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 2px !important; }
+#grn .grn-panels-grid label, #grn .grn-panels-grid .erp-lbl-wrap { justify-content: flex-start !important; justify-self: start !important; align-self: flex-start !important; }
+
+#grn .grn-panels-grid label {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  color: #8e9b96 !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+#grn .grn-panels-grid input,
+#grn .grn-panels-grid select {
+  width: 100% !important;
+  height: 30px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+}
+
+/* Vendor card */
+#grn .grn-panels-grid > .grn-fieldset > details.erp-optional-group {
+  margin: 10px 0 0 !important;
+  padding: 6px 12px !important;
+  background: transparent !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+#grn details.erp-optional-group > summary { font-size: 12px !important; color: #b8c2be !important; cursor: pointer !important; }
+#grn .erp-optional-body { margin-top: 8px !important; }
+
+/* Document details: DC pair | PO pair, then GRN Type | Remarks, then Store | key hints */
+#grn .grn-right-box {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 10px 16px !important;
+  align-content: start !important;
+}
+#grn .grn-open-banner { grid-column: 1 / -1 !important; padding: 0 !important; font-size: 11px !important; color: #f59e42 !important; }
+#grn .grn-notes-box {
+  align-self: end !important;
+  flex-flow: row wrap !important;
+  gap: 2px 12px !important;
+  margin: 0 !important;
+  padding: 0 0 6px !important;
+  background: none !important;
+  border: 0 !important;
+  font-size: 11px !important;
+  color: #84918c !important;
+}
+#grn .grn-notes-box > .grn-lbl-blue { display: none !important; } /* "Note-->" adds nothing once the hints sit beside the fields */
+#grn .grn-notes-box strong { color: #b8c2be !important; }
+#grn .grn-opt-txt { align-self: auto !important; font-style: normal !important; color: #84918c !important; }
+html.erp-compact #grn .grn-right-box { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Items card: fills the rest and scrolls inside itself; table head and add button stay put */
+#grn .grn-body > fieldset.grn-fieldset:not(.wiz-step-hidden) {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0 !important;
+  min-height: 140px !important;
+  margin-top: 0 !important;
+  padding: 8px 12px !important;
+}
+#grn .grn-body > fieldset.grn-fieldset > legend { flex-shrink: 0 !important; }
+#grn .grn-grid-wrapper {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: auto !important;
+  background: #161b19 !important;
+  border: 1px solid #29302d !important;
+  border-radius: 8px !important;
+}
+#grn .grn-table { min-width: 680px !important; background: transparent !important; }
+#grn .grn-table th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1 !important;
+  padding: 6px 8px !important;
+  background: #101312 !important;
+  color: #84918c !important;
+  border-color: #29302d !important;
+  font: 600 10px/1.25 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  white-space: normal !important;
+}
+#grn .grn-table td {
+  padding: 3px 6px !important;
+  background: #161b19 !important;
+  color: #e4e8e6 !important;
+  border-color: #1f2523 !important;
+  font: 12px var(--font-sans) !important;
+}
+#grn .grn-table td:nth-child(n+4) { font-family: var(--font-mono) !important; }
+#grn .grn-table tbody tr:hover td { background: #1b221f !important; }
+#grn .grn-table td input, #grn .grn-table td select {
+  height: 28px !important;
+  font: 12px var(--font-sans) !important;
+  border: 1px solid #6a7772 !important;
+  border-radius: 6px !important;
+  background: #0f1312 !important;
+}
+#grn .grn-table td input[type="number"] { text-align: right !important; font-family: var(--font-mono) !important; }
+#grn .grn-table td button { color: #e07a77 !important; }
+#grn .grn-grid-actions { flex-shrink: 0 !important; margin: 8px 0 0 !important; }
+
+/* Footer: Search GRN on the left (moved in by dockChrome), buttons on the right */
+#grn .grn-toolbar { flex-wrap: wrap !important; justify-content: flex-end !important; row-gap: 8px !important; margin-top: 0 !important; }
+#grn .grn-search-row {
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  margin: 0 auto 0 0 !important;
+}
+#grn .grn-search-row label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#grn #grn-search-id { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
+
+/* Entry errors: inside the field's label or on the item row, never as a pop-up (grn.js flagField / paintRowWarnings) */
+html body #grn .grn-panels-grid [aria-invalid="true"],
+html body #grn .grn-panels-grid [aria-invalid="true"]:focus,
+html body #grn .grn-table [aria-invalid="true"],
+html body #grn .grn-table [aria-invalid="true"]:focus { border-color: #e07a77 !important; }
+html body #grn [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122, 119, 0.25) !important; }
+#grn .grn-field-err { margin-left: 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#grn .grn-row-msg { margin-top: 2px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#grn .grn-table tr.grn-row-bad td { background: rgba(224, 122, 119, 0.08) !important; }
+#grn #grn-btn-save[data-problems]::after {
+  content: attr(data-problems);
+  display: inline-block !important;
+  min-width: 18px !important;
+  margin-left: 8px !important;
+  padding: 0 5px !important;
+  border-radius: 9999px !important;
+  background: #121614 !important;
+  color: #e07a77 !important;
+  font: 600 11px/18px var(--font-mono) !important;
+  text-align: center !important;
+}
+}

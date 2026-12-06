@@ -1,0 +1,148 @@
+/* Hallmark · shape: app screen (component: the Ctrl+K command palette) · genre: modern-minimal · theme: brand · redesign: full
+ * paper: oklch(19% 0.006 160) · accent: oklch(66% 0.12 62) · display: DM Sans · body: DM Sans
+ * nav: n/a (overlay) · signature: kept (one search field over one flat list) · states: ok, empty (no match), selected, hover, focus
+ * axes: dark-foundry/sans/copper · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 · weakest: S, a palette is a known shape; the rail's copper bar marks the selected row so both read as one system */
+
+/* Ctrl+K command palette (#cmd-palette-modal): dark Foundry like the rail, a flat left-aligned list.
+ * Markup and handlers come from index.html and nav-shell.js. To revert, remove this file's <link> in index.html.
+ * @layer legacy + !important outranks modern-theme.css and the shared button rules. */
+@layer legacy {
+
+:root {
+  --pl-scrim: oklch(12% 0.006 160 / 0.6);
+  --pl-paper: #161b19;
+  --pl-raise: #1f2723;
+  --pl-ink: #e4e8e6;
+  --pl-ink-2: #b8c2be;
+  --pl-muted: #8e9b96;
+  --pl-rule: #29302d;
+  --pl-control: #6a7772;
+  --pl-copper: #c8843a;
+  --pl-copper-ink: #e8a964;
+}
+
+#cmd-palette-modal.cmd-palette-backdrop { background: var(--pl-scrim) !important; padding-top: 12vh !important; }
+
+#cmd-palette-modal .cmd-palette-card {
+  width: min(640px, 92vw) !important;
+  max-height: 72vh !important;
+  background: var(--pl-paper) !important;
+  border: 1px solid var(--pl-rule) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  color: var(--pl-ink-2) !important;
+  color-scheme: dark;
+  font-family: var(--font-sans) !important;
+}
+
+/* Search field: one big line, the field is the whole header */
+#cmd-palette-modal .cmd-palette-input-wrap {
+  gap: 12px !important;
+  padding: 12px 12px 12px 16px !important;
+  border-bottom: 1px solid var(--pl-rule) !important;
+  color: var(--pl-muted) !important;
+  background: transparent !important;
+}
+#cmd-palette-modal .cmd-palette-input-wrap:focus-within { box-shadow: inset 0 -2px 0 0 var(--pl-copper) !important; color: var(--pl-copper) !important; }
+#cmd-palette-modal #cmd-palette-input {
+  height: 32px !important;
+  padding: 0 !important;
+  font-size: 16px !important;
+  color: var(--pl-ink) !important;
+  background: transparent !important;
+  border: 0 !important;
+  outline: none !important;
+}
+#cmd-palette-modal #cmd-palette-input::placeholder { color: var(--pl-muted) !important; }
+#cmd-palette-modal .cmd-esc-btn {
+  min-height: 28px !important;
+  padding: 0 8px !important;
+  border: 1px solid var(--pl-control) !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--pl-ink-2) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+  transition: background-color 120ms ease, color 120ms ease !important;
+}
+#cmd-palette-modal .cmd-esc-btn:hover { background: var(--pl-raise) !important; color: var(--pl-ink) !important; }
+#cmd-palette-modal .cmd-esc-btn:active { background: var(--pl-rule) !important; }
+
+/* Results: a flat list, text on the left, no row borders */
+#cmd-palette-modal .cmd-palette-results { max-height: none !important; flex: 1 1 auto; min-height: 0; padding: 8px !important; scrollbar-color: var(--pl-rule) transparent; }
+#cmd-palette-modal .cmd-palette-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  width: 100% !important;
+  min-height: 48px !important;
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--pl-ink-2) !important;
+  text-align: left !important;
+  transition: background-color 120ms ease !important;
+}
+#cmd-palette-modal .cmd-palette-row.is-selected,
+#cmd-palette-modal .cmd-palette-row[aria-selected="true"] { background: var(--pl-raise) !important; box-shadow: inset 2px 0 0 var(--pl-copper) !important; }
+#cmd-palette-modal .cmd-palette-row:focus-visible { outline: 2px solid var(--pl-copper) !important; outline-offset: -2px !important; transition: none !important; }
+#cmd-palette-modal .cmd-palette-row:active { background: var(--pl-rule) !important; }
+
+#cmd-palette-modal .cmd-row-main { align-items: flex-start !important; gap: 2px !important; min-width: 0; text-align: left !important; }
+#cmd-palette-modal .cmd-row-main strong { color: var(--pl-ink) !important; font-size: 14px !important; font-weight: 500 !important; line-height: 1.3 !important; }
+#cmd-palette-modal .cmd-palette-row.is-selected .cmd-row-main strong { font-weight: 600 !important; }
+#cmd-palette-modal .cmd-row-main small { color: var(--pl-muted) !important; font-weight: 400 !important; font-size: 12px !important; line-height: 1.3 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* Kind tag only where it tells something: screens are the default, so they carry none */
+#cmd-palette-modal .cmd-row-kind {
+  flex: none;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--pl-copper-ink) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+#cmd-palette-modal .cmd-palette-row[data-kind="Screen"] .cmd-row-kind { display: none !important; }
+
+#cmd-palette-modal .cmd-palette-empty { padding: 32px 16px !important; color: var(--pl-muted) !important; font-size: 14px !important; text-align: center !important; }
+
+/* Footer: the keys, quiet */
+#cmd-palette-modal .cmd-palette-footer {
+  gap: 16px !important;
+  padding: 8px 16px !important;
+  border-top: 1px solid var(--pl-rule) !important;
+  background: transparent !important;
+  color: var(--pl-muted) !important;
+  font-size: 12px !important;
+}
+#cmd-palette-modal .cmd-palette-footer kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--pl-rule);
+  border-radius: 4px;
+  color: var(--pl-ink-2);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+#cmd-palette-modal :is(button, input):focus-visible { outline: 2px solid var(--pl-copper) !important; outline-offset: 2px; transition: none !important; }
+#cmd-palette-modal #cmd-palette-input:focus-visible { outline: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  #cmd-palette-modal *, #cmd-palette-modal *::before, #cmd-palette-modal *::after { transition: none !important; animation: none !important; }
+}
+
+}

@@ -25,6 +25,11 @@ Representative established layouts:
 
 ## Approved visual system
 
+> Superseded: the visual system is now Foundry Control Room, see `DESIGN_SYSTEM.md`. The preservation
+> rules in this file still apply. Note: `tests/ui-structure-baseline.json` is stale on the beta branch
+> (56 of 87 fingerprinted files already differ at HEAD), so `check_ui_structure.py` fails until it is
+> deliberately re-baselined.
+
 Use the approved Premium Tamba Login concept as the visual reference:
 photographic brand region, paper/steel surfaces, deep teal emphasis, DM Sans
 for operational text, DM Mono for short metadata and tabular values, and

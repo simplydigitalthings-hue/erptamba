@@ -55,7 +55,7 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().split("T")[0];
+    return window.erpToday();
   }
 
   function numToWords(n) {
@@ -143,10 +143,50 @@
         populateDatalists();
       }
 
+      if (!ovRes.ok) throw new Error(`overview ${ovRes.status}`);
       renderOverview();
     } catch (err) {
       console.error("loadOverview error:", err);
+      const bankGrid = el("cf-bank-cards-container");
+      if (bankGrid) bankGrid.innerHTML = `<p class="cf-empty cf-empty-error">Could not load balances. Press Refresh to try again.</p>`;
     }
+  }
+
+  // Same curve as the Live Dashboard (dashboard.js smoothPath); floorY keeps the curve from dipping below zero
+  function smoothPath(pts, floorY = Infinity) {
+    const cy = (v) => Math.min(v, floorY).toFixed(1);
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${cy(p1[1] + (p2[1] - p0[1]) / 6)}` +
+        ` ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${cy(p2[1] - (p3[1] - p1[1]) / 6)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+
+  function chartSvg(months) {
+    const W = 600, H = 160, top = 8, bottom = 4, n = months.length;
+    const max = Math.max(1, ...months.map((m) => Math.max(m.inflows, m.outflows)));
+    const x = (i) => (i * W) / (n - 1);
+    const y = (v) => H - bottom - (Math.max(v, 0) / max) * (H - top - bottom);
+    const series = (key, cls) => {
+      const line = smoothPath(months.map((m, i) => [x(i), y(m[key])]), y(0));
+      return `<path d="${line} L${W},${H} L0,${H} Z" class="cf-area ${cls}" fill="url(#cf-grad-${cls})"/>
+        <path d="${line}" class="cf-line cf-line-glow ${cls}"/>
+        <path d="${line}" class="cf-line ${cls}"/>`;
+    };
+    const bands = months.map((m, i) => {
+      const x0 = i === 0 ? 0 : (x(i - 1) + x(i)) / 2, x1 = i === n - 1 ? W : (x(i) + x(i + 1)) / 2;
+      return `<rect x="${x0.toFixed(1)}" y="0" width="${(x1 - x0).toFixed(1)}" height="${H}" class="cf-chart-band"><title>${escapeHtml(m.key)}
+Inflow: ₹${formatCurrency(m.inflows)}
+Outflow: ₹${formatCurrency(m.outflows)}
+Net: ₹${formatCurrency(m.inflows - m.outflows)}</title></rect>`;
+    }).join("");
+    const grad = (cls) => `<linearGradient id="cf-grad-${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="cf-stop ${cls}" stop-opacity=".45"/><stop offset="1" class="cf-stop ${cls}" stop-opacity="0"/></linearGradient>`;
+    return `<svg class="cf-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Collections and payouts, past 6 months">
+      <defs>${grad("in")}${grad("out")}</defs>
+      ${series("outflows", "out")}${series("inflows", "in")}${bands}
+    </svg>`;
   }
 
   function renderOverview() {
@@ -159,85 +199,66 @@
     if (el("cf-total-liquid-val")) el("cf-total-liquid-val").textContent = `₹${formatCurrency(ov.totalLiquid)}`;
     if (el("cf-kpi-mtd-in")) el("cf-kpi-mtd-in").textContent = `₹${formatCurrency(ov.mtd?.inflows)}`;
     if (el("cf-kpi-mtd-out")) el("cf-kpi-mtd-out").textContent = `₹${formatCurrency(ov.mtd?.outflows)}`;
-    if (el("cf-kpi-forecast")) el("cf-kpi-forecast").textContent = `₹${formatCurrency(fc?.projectedNet || ov.totalLiquid)}`;
+    if (el("cf-kpi-forecast")) el("cf-kpi-forecast").textContent = `₹${formatCurrency(fc?.projectedNet ?? ov.totalLiquid)}`;
 
     // Bank Account Cards Grid
     const bankGrid = el("cf-bank-cards-container");
     if (bankGrid) {
-      let bHtml = "";
-      // Cash in Hand card
-      bHtml += `
+      const neg = (v) => (Number(v) < 0 ? " cf-out" : "");
+      let bHtml = `
         <div class="cf-bank-card cash-card">
           <div class="cf-bank-name">Cash in Hand / Petty Cash</div>
-          <div class="cf-bank-bal" style="color: ${ov.cashBalance >= 0 ? 'var(--primary)' : 'var(--danger)'};">₹${formatCurrency(ov.cashBalance)}</div>
           <div class="cf-bank-meta">Factory petty cash drawer</div>
+          <div class="cf-bank-bal${neg(ov.cashBalance)}">₹${formatCurrency(ov.cashBalance)}</div>
         </div>
       `;
-
       for (const b of (ov.banks || [])) {
         bHtml += `
           <div class="cf-bank-card">
             <div class="cf-bank-name">${escapeHtml(b.bankName)}</div>
-            <div class="cf-bank-bal">₹${formatCurrency(b.balance)}</div>
             <div class="cf-bank-meta">Credit Limit: ₹${formatCurrency(b.creditLimit)}</div>
+            <div class="cf-bank-bal${neg(b.balance)}">₹${formatCurrency(b.balance)}</div>
           </div>
         `;
       }
+      if (!(ov.banks || []).length) bHtml += `<p class="cf-empty">No bank accounts yet. Add them in Master, Banks.</p>`;
       bankGrid.innerHTML = bHtml;
     }
 
-    // Monthly Bar Chart (Inflows vs Outflows)
+    // Six-month chart: smooth area lines, drawn like the Live Dashboard sparklines
     const chartCont = el("cf-monthly-chart-container");
     const labelsCont = el("cf-monthly-chart-labels");
     if (chartCont && labelsCont && Array.isArray(ov.monthlyTrend)) {
-      chartCont.innerHTML = "";
-      labelsCont.innerHTML = "";
-
-      let maxVal = 1000;
-      ov.monthlyTrend.forEach(m => {
-        if (m.inflows > maxVal) maxVal = m.inflows;
-        if (m.outflows > maxVal) maxVal = m.outflows;
-      });
-
-      ov.monthlyTrend.forEach(m => {
-        const inH = Math.max(6, Math.round((m.inflows / maxVal) * 150));
-        const outH = Math.max(6, Math.round((m.outflows / maxVal) * 150));
-
-        const barGroup = document.createElement("div");
-        barGroup.style.display = "flex";
-        barGroup.style.alignItems = "flex-end";
-        barGroup.style.gap = "4px";
-        barGroup.style.flex = "1";
-        barGroup.style.justifyContent = "center";
-        barGroup.title = `${m.month}\nInflow: ₹${formatCurrency(m.inflows)}\nOutflow: ₹${formatCurrency(m.outflows)}\nNet: ₹${formatCurrency(m.net)}`;
-
-        barGroup.innerHTML = `
-          <div style="width: 14px; height: ${inH}px; background: var(--success); border-radius: 2px 2px 0 0;"></div>
-          <div style="width: 14px; height: ${outH}px; background: var(--danger); border-radius: 2px 2px 0 0;"></div>
-        `;
-        chartCont.appendChild(barGroup);
-
-        const lbl = document.createElement("div");
-        lbl.style.flex = "1";
-        lbl.style.textAlign = "center";
-        lbl.textContent = m.month.split(" ")[0];
-        labelsCont.appendChild(lbl);
-      });
+      // Months with no entries are missing from the API; show them as 0 so the line runs through all six
+      const byMonth = new Map(ov.monthlyTrend.map((m) => [String(m.month).trim(), m]));
+      const now = new Date();
+      const months = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${d.toLocaleString("en-US", { month: "short" })} ${d.getFullYear()}`;
+        const m = byMonth.get(key) || {};
+        months.push({ key, label: key.split(" ")[0], inflows: Number(m.inflows) || 0, outflows: Number(m.outflows) || 0 });
+      }
+      chartCont.innerHTML = chartSvg(months);
+      labelsCont.innerHTML = months.map((m) => `<div>${escapeHtml(m.label)}</div>`).join("");
+      if (!months.some((m) => m.inflows || m.outflows)) {
+        chartCont.insertAdjacentHTML("beforeend", `<p class="cf-empty cf-chart-empty">No receipts or payments in the past 6 months.</p>`);
+      }
     }
 
     // 30-Day Liquidity Forecast Buckets
     const forecastCont = el("cf-forecast-buckets-container");
     if (forecastCont && fc?.buckets) {
-      let fHtml = "";
+      let fHtml = `<div class="cf-fc-row cf-fc-head"><span>Due</span><span>To collect</span><span>To pay</span><span>Net</span></div>`;
       for (const key of Object.keys(fc.buckets)) {
         const b = fc.buckets[key];
         const net = b.rec - b.pay;
         fHtml += `
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: var(--bg-stripe); border-radius: var(--radius-xs); font-size: 11.5px;">
-            <span style="font-weight: 600; width: 100px;">${escapeHtml(b.label)}</span>
-            <span style="color: var(--success); font-family: var(--font-mono); width: 90px; text-align: right;">+₹${formatCurrency(b.rec)}</span>
-            <span style="color: var(--danger); font-family: var(--font-mono); width: 90px; text-align: right;">-₹${formatCurrency(b.pay)}</span>
-            <span style="font-weight: 700; font-family: var(--font-mono); width: 100px; text-align: right; color: ${net >= 0 ? 'var(--primary)' : 'var(--danger)'};">₹${formatCurrency(net)}</span>
+          <div class="cf-fc-row">
+            <span>${escapeHtml(b.label)}</span>
+            <span class="cf-in">+₹${formatCurrency(b.rec)}</span>
+            <span class="cf-out">-₹${formatCurrency(b.pay)}</span>
+            <span class="cf-fc-net${net < 0 ? " cf-out" : ""}">₹${formatCurrency(net)}</span>
           </div>
         `;
       }
@@ -1067,7 +1088,21 @@
   /* --------------------------------------------------------------------------
      Tab 4: Single Voucher Studio & Live Preview
      -------------------------------------------------------------------------- */
+  let previewHeadPromise = null;
+  function fillPreviewHead() {
+    if (!previewHeadPromise) {
+      previewHeadPromise = fetch("/api/print-head")
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({}));
+    }
+    return previewHeadPromise.then((d) => {
+      if (el("cf-pv-company")) el("cf-pv-company").textContent = String(d?.head || "").split(/\r?\n/)[0].trim(); // print head holds name, then address lines
+      if (el("cf-pv-tagline")) el("cf-pv-tagline").textContent = String(d?.shortAddr || "");
+    });
+  }
+
   function syncSingleVoucherPreview() {
+    fillPreviewHead();
     const type = el("cf-sv-type")?.value || "Payment";
     const date = el("cf-sv-date")?.value || todayStr();
     const accType = el("cf-sv-account-type")?.value || "Cash";
@@ -1247,7 +1282,7 @@
     el("cf-book-preset-week")?.addEventListener("click", () => {
       const now = new Date();
       const first = now.getDate() - now.getDay() + 1;
-      const weekStart = new Date(now.setDate(first)).toISOString().split("T")[0];
+      const weekStart = window.erpToday(new Date(now.setDate(first)));
       if (el("cf-book-from")) el("cf-book-from").value = weekStart;
       if (el("cf-book-to")) el("cf-book-to").value = todayStr();
       loadBook();
@@ -1646,6 +1681,7 @@
     const hub = el("cashflow-hub");
     if (!hub) return;
 
+    previewHeadPromise = null; // company details may have changed since the last open
     hub.hidden = false;
     hub.classList.remove("erp-panel-parked");
     if (typeof window.erpActivatePanel === "function") {

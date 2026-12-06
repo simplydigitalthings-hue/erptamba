@@ -465,7 +465,9 @@
     }
   }
 
+  let saveFlags = null; // inline Save errors (window-kit.js), created on first Save
   async function handleSave() {
+    const flags = saveFlags || (saveFlags = window.erpFlags(el("inspection-inde"), el("insinde-btn-save")));
     syncGridRowsFromDom();
 
     const id = Number(el("insinde-id")?.value || 0);
@@ -487,59 +489,37 @@
 
     // Exact VB6 Validations (Proc_DDC578)
     if (!sno) {
-      alert("Enter the Serial Number..... ");
-      el("insinde-sno")?.focus();
-      return;
+      return flags.stop(el("insinde-sno"), "Enter the serial number.");
     }
     if (!batchNo) {
-      alert("Enter the Batch Number..... ");
-      el("insinde-batchno")?.focus();
-      return;
+      return flags.stop(el("insinde-batchno"), "Enter the batch number.");
     }
     if (!sheetNo) {
-      alert("Enter the Inspection Number..... ");
-      el("insinde-sheetno")?.focus();
-      return;
+      return flags.stop(el("insinde-sheetno"), "Enter the inspection report number.");
     }
     if (!dcNo) {
-      alert("Please Enter a DC Number.....");
-      el("insinde-dcno")?.focus();
-      return;
+      return flags.stop(el("insinde-dcno"), "Enter the DC number.");
     }
     if (!el("insinde-qty")?.value || isNaN(qty) || qty <= 0) {
-      alert("Please Enter a DC Quantity.....");
-      el("insinde-qty")?.focus();
-      return;
+      return flags.stop(el("insinde-qty"), "Enter the DC quantity.");
     }
     if (!custId) {
-      alert("Please Select Customer Name.....");
-      el("insinde-cust")?.focus();
-      return;
+      return flags.stop(el("insinde-cust"), "Choose the customer.");
     }
     if (!itemId) {
-      alert("Please Select Item Name.....");
-      el("insinde-item-code")?.focus();
-      return;
+      return flags.stop(el("insinde-item-code"), "Choose the item.");
     }
     if (!itemName) {
-      alert("ItemName does not exist for this ItemCODE. Close this Screen and edit the ItemName from    MENU  Master-->Production-->Component ");
-      el("insinde-item-code")?.focus();
-      return;
+      return flags.stop(el("insinde-item-code"), "This item code has no item name. Add it in Masters > Production > Component, then save again.");
     }
     if (!description) {
-      alert(" Please Type the Description ..... ");
-      el("insinde-desc")?.focus();
-      return;
+      return flags.stop(el("insinde-desc"), "Enter the description.");
     }
     if (!poNo) {
-      alert("Please Enter the PO Number.....");
-      el("insinde-pono")?.focus();
-      return;
+      return flags.stop(el("insinde-pono"), "Enter the PO number.");
     }
     if (!insBy) {
-      alert("Enter the Person who has made the Inspection.....");
-      el("insinde-insby")?.focus();
-      return;
+      return flags.stop(el("insinde-insby"), "Choose who did the inspection.");
     }
 
     // Dimension check on non-empty rows
@@ -548,10 +528,8 @@
       const hasDescOrReadings = (r.desc && r.desc.trim()) ||
         [r.comp1, r.comp2, r.comp3, r.comp4, r.comp5, r.comp6, r.comp7, r.comp8, r.comp9, r.comp10].some(v => v !== undefined && v !== null && String(v).trim() !== "");
       if (hasDescOrReadings && (!r.dimens || !String(r.dimens).trim())) {
-        alert("You must fill 'Dimension' column !!!");
         const cell = el("insinde-grid-tbody")?.querySelector(`tr[data-index="${i}"] .insinde-col-dimens`);
-        cell?.focus();
-        return;
+        return flags.stop(cell || null, "Fill in the Dimension on every row that has readings.");
       }
     }
 
@@ -591,7 +569,8 @@
         return;
       }
 
-      alert("Record Stored successfully .");
+      if (typeof window.showToast === "function") window.showToast("Inspection report saved.", "success");
+      else alert("Record Stored successfully .");
       applyBundle(data);
     } catch (err) {
       console.error("handleSave error:", err);

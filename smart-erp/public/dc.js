@@ -70,7 +70,8 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().slice(0, 10);
+    const d = new Date(); // local date: toISOString gives yesterday before 05:30 IST
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
   async function apiGet(path) {
@@ -337,6 +338,14 @@
             } catch (e) {
               console.error("item-stock error:", e);
             }
+          } else {
+            line.itemId = 0;
+            line.name = "";
+            line.stkQty = "0.00";
+            line.poBalQty = "0.00";
+            tr.querySelector('[data-field="name"]').textContent = "";
+            tr.querySelector('[data-field="stkQty"]').textContent = "0.00";
+            tr.querySelector('[data-field="poBalQty"]').textContent = "0.00";
           }
         };
 
@@ -474,6 +483,7 @@
   }
 
   function renderNote(note) {
+    clearAllFlags();
     currentNote = note;
     if (!note) {
       dom.cust.value = "";
@@ -514,6 +524,11 @@
 
     // Populate POs
     loadCustomerPOs(note.custId).then(() => {
+      if (note.poNo && ![...dom.poNo.options].some((o) => o.value === note.poNo)) {
+        const opt = new Option(`${note.poNo} (${note.poDate || "-"})`, note.poNo);
+        opt.dataset.poDate = note.poDate || "";
+        dom.poNo.appendChild(opt);
+      }
       dom.poNo.value = note.poNo || "";
     });
 
@@ -600,6 +615,7 @@
       }
 
       if (isNew) {
+        clearAllFlags();
         currentNote = null;
         dom.cust.value = "";
         if (meta.costCenters.length > 0) dom.cost.value = meta.costCenters[0].id;
@@ -631,6 +647,8 @@
 
         setMode("new");
         updateCorresButton(0, 0);
+        const badge = document.querySelector("#dc-status-badge"); // the last DC's "Invoiced" badge stayed up on a new DC
+        if (badge) badge.style.display = "none";
         dom.cust.focus();
       } else {
         renderNote(data.note);
@@ -755,64 +773,96 @@
     await fetchBundle(0, true);
   });
 
+  // Entry errors: header ones inside the field label, item ones on the row (dc-layout.css), never as a pop-up.
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    const noteId = el.getAttribute("aria-describedby");
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    if (noteId) document.getElementById(noteId)?.remove();
+    const row = el.closest("tr.dc-row-bad");
+    if (row && !row.querySelector('[aria-invalid="true"]')) row.classList.remove("dc-row-bad");
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "dc-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    (dom.section.querySelector(`label[for="${el.id}"]`) || el.parentElement).appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+    return el;
+  }
+
+  function flagRow(idx, field, message) {
+    const row = dom.gridBody.rows[idx];
+    if (!row) return null;
+    const note = document.createElement("div");
+    note.className = "dc-row-msg";
+    note.id = `dc-row-${idx}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    row.classList.add("dc-row-bad");
+    row.children[2].appendChild(note);
+    const input = row.querySelector(`[data-field="${field}"]`);
+    if (input) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", note.id);
+    }
+    return input;
+  }
+
+  function clearAllFlags() {
+    dom.section.querySelectorAll('[aria-invalid="true"]').forEach(clearFlag);
+    dom.gridBody.querySelectorAll(".dc-row-msg").forEach((n) => n.remove());
+    dom.gridBody.querySelectorAll("tr.dc-row-bad").forEach((tr) => tr.classList.remove("dc-row-bad"));
+    delete dom.btnSave.dataset.problems;
+  }
+
+  dom.section.addEventListener("input", (e) => clearFlag(e.target));
+  dom.section.addEventListener("change", (e) => clearFlag(e.target));
+
   dom.btnSave.addEventListener("click", async () => {
     if (isSaving) return;
     isSaving = true;
     try {
+    clearAllFlags();
     const custId = Number(dom.cust.value || 0);
-    if (!custId) {
-      alert("Please Select a Customer");
-      dom.cust.focus();
-      return;
-    }
-
     const storeId = Number(dom.store.value || 0);
-    if (!storeId) {
-      alert("Please Select a Store from the list");
-      dom.store.focus();
-      return;
-    }
-
     const dcNo = dom.no.value.trim();
-    if (!dcNo) {
-      alert("Enter the DC Number ");
-      dom.no.focus();
-      return;
-    }
-
-    if (dom.poNo.options.length > 1 && !dom.poNo.value) {
-      alert("You have to select a PO Number from the list...");
-      dom.poNo.focus();
-      return;
-    }
-
     const costCntrId = Number(dom.cost.value || 0);
-    if (!costCntrId) {
-      alert("Please Select an existing CostCenter....");
-      dom.cost.focus();
-      return;
-    }
-
     const filteredLines = lines.filter((l) => l.code.trim() !== "");
-    if (filteredLines.length === 0) {
-      alert("Please enter at least one item.");
-      return;
-    }
+    const isOpen = dom.lblOpenPo.textContent.includes("Open PO");
 
-    for (let i = 0; i < filteredLines.length; i++) {
-      const l = filteredLines[i];
-      const sl = i + 1;
+    const problems = []; // focus targets, in screen order
+    if (!custId) problems.push(flagField(dom.cust, "Choose the customer."));
+    if (!costCntrId) problems.push(flagField(dom.cost, "Choose the cost center."));
+    if (!storeId) problems.push(flagField(dom.store, "Choose the store the goods leave from."));
+    if (!dcNo) problems.push(flagField(dom.no, "Enter the DC number."));
+    if (dom.poNo.options.length > 1 && !dom.poNo.value) problems.push(flagField(dom.poNo, "Choose the customer PO."));
+    if (filteredLines.length === 0) {
+      problems.push(flagRow(0, "code", "Add at least one item: type its code or pick a customer PO."));
+    }
+    lines.forEach((l, idx) => {
+      if (!l.code.trim()) return;
+      const sl = idx + 1;
       const qty = Number(l.qty || 0);
-      if (qty <= 0 || !Number.isFinite(qty)) {
-        alert(`In Row: ${sl} , Qty should not be greater than 0`);
-        return;
-      }
       const poBal = Number(l.poBalQty || 0);
-      const isOpen = dom.lblOpenPo.textContent.includes("Open PO");
-      if (dom.poNo.value && !isOpen && poBal > 0 && qty > poBal) {
-        alert(`In Row: ${sl} , Qty should not be greater than ${poBal}`);
-        return;
+      if (!l.itemId && !meta.items.some((it) => it.code.toUpperCase() === l.code.trim().toUpperCase())) {
+        problems.push(flagRow(idx, "code", `Row ${sl}: part no. ${l.code.trim()} is not in the Item Master (F5 to add it).`));
+      } else if (!(qty > 0) || !Number.isFinite(qty)) {
+        problems.push(flagRow(idx, "qty", `Row ${sl}: enter the quantity sent (more than 0).`));
+      } else if (dom.poNo.value && !isOpen && poBal > 0 && qty > poBal) {
+        problems.push(flagRow(idx, "qty", `Row ${sl}: quantity is more than the PO balance of ${poBal}.`));
       }
+    });
+    if (problems.length) {
+      dom.btnSave.dataset.problems = String(problems.length);
+      problems.find(Boolean)?.focus();
+      return;
     }
 
     const confirmMsg = (mode === "new") ? "Are You Sure To Save ?" : "Are You Sure To Modify ?";
@@ -1080,7 +1130,7 @@
         heat = lines[0].heat_no || lines[0].heat || "";
       }
       if (!heat) {
-        heat = prompt("Enter Heat Number for MTC 3.1 Certificate:", "HT-BRASS-701");
+        heat = prompt("Enter Heat Number for MTC 3.1 Certificate:", "");
       }
       if (heat && heat.trim()) {
         const url = `/api/print?type=mtc&heat_no=${encodeURIComponent(heat.trim())}`;
@@ -1133,6 +1183,7 @@
   });
 
   window.openDcFromMfgPo = async function (ctx) {
+    dockChrome();
     if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
     dom.section.classList.remove("erp-panel-parked");
     dom.section.removeAttribute("aria-hidden");
@@ -1162,8 +1213,26 @@
     renderStep3Summary();
   };
 
+  // Compact layout (dc-layout.css): wizard-shell's "More Actions" menu gives Find back to the search box and sits
+  // next to Save instead of at the far left. Only with that stylesheet linked, so removing its <link> reverts it.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="dc-layout.css"]')) return;
+    const title = dom.section.querySelector(".dc-titlebar");
+    const bar = dom.section.querySelector(".dc-card > .erp-wizard-bar");
+    if (title && bar) title.insertBefore(bar, title.lastElementChild);
+    if (dom.btnFind.parentElement !== dom.searchInput.parentElement) {
+      dom.btnFind.classList.remove("erp-more-menu-item");
+      dom.btnFind.removeAttribute("role");
+      dom.searchInput.after(dom.btnFind);
+    }
+    const more = dom.section.querySelector(".dc-footer > .erp-more-actions-wrap");
+    if (more) dom.btnSave.after(more);
+  }
+  window.addEventListener("load", dockChrome);
+
   // Global methods
   window.openDC = async function (isNew = false) {
+    dockChrome();
     dom.section.hidden = false;
     await fetchBundle(0, Boolean(isNew));
     if (!isNew && !currentNote && mode !== "new") {

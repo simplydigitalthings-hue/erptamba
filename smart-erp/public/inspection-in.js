@@ -310,7 +310,9 @@
     }
   }
 
+  let saveFlags = null; // inline Save errors (window-kit.js), created on first Save
   async function handleSave() {
+    const flags = saveFlags || (saveFlags = window.erpFlags(el("inspection-in"), el("insin-btn-save")));
     syncGridRowsFromDom();
 
     const id = Number(el("insin-id")?.value || 0);
@@ -324,29 +326,19 @@
 
     // Exact VB6 Validations (Proc_D4CD68)
     if (!insNo) {
-      alert("Enter the Inspection Number...");
-      el("insin-report-no")?.focus();
-      return;
+      return flags.stop(el("insin-report-no"), "Enter the inspection report number.");
     }
     if (!custId) {
-      alert("Please Select a Customer.....");
-      el("insin-cust")?.focus();
-      return;
+      return flags.stop(el("insin-cust"), "Choose the customer.");
     }
     if (!itemId) {
-      alert("Please Select a Item Code/Part No......");
-      el("insin-item-code")?.focus();
-      return;
+      return flags.stop(el("insin-item-code"), "Choose the item / part number.");
     }
     if (!qty) {
-      alert("Please Enter the Qty");
-      el("insin-qty")?.focus();
-      return;
+      return flags.stop(el("insin-qty"), "Enter the quantity.");
     }
     if (!insBy) {
-      alert("Enter the Person who has made the Inspection");
-      el("insin-inspected-by")?.focus();
-      return;
+      return flags.stop(el("insin-inspected-by"), "Choose who did the inspection.");
     }
 
     // Dimension validation
@@ -355,8 +347,7 @@
       const hasContent = (r.desc && r.desc.trim()) ||
         [r.comp1, r.comp2, r.comp3, r.comp4, r.comp5, r.comp6, r.comp7, r.comp8, r.comp9, r.comp10].some(v => v !== undefined && v !== null && String(v).trim() !== "");
       if (hasContent && (!r.dimens || !r.dimens.trim())) {
-        alert("You must fill 'Dimension' column !!!");
-        return;
+        return flags.stop(null, "Fill in the Dimension on every row that has readings.");
       }
     }
 
@@ -387,7 +378,8 @@
         return;
       }
 
-      alert("Record Stored successfully .");
+      if (typeof window.showToast === "function") window.showToast("Inspection report saved.", "success");
+      else alert("Record Stored successfully .");
       applyBundle(data);
     } catch (err) {
       console.error("handleSave error:", err);

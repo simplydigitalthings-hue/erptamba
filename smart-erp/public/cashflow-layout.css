@@ -1,0 +1,425 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full
+ * paper: oklch(21% 0.008 160) · accent: oklch(66% 0.12 62) · display: DM Sans · body: DM Sans
+ * nav: kept (title bar + underline tabs inside the ERP window) · signature: the voucher slip on paper beside its form · states: loading, empty, error, ok
+ * axes: dark-foundry/sans/copper · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, an ERP window shares the shell of its neighbours; kept the shell and made the figures the hierarchy instead of the boxes */
+
+/* Cash flow hub (#cashflow-hub): one stat strip, account rows, underline tabs, the voucher on paper.
+ * Every id, class hook and handler is unchanged. To revert, remove this file's <link> in index.html.
+ * @layer legacy + !important outranks modern-theme.css .cf-* rules, window-foundry.css and inline styles. */
+@layer legacy {
+
+:root {
+  /* The voucher slip is paper, the one light surface on this screen */
+  --cf-paper: oklch(98% 0.006 85);
+  --cf-paper-ink: oklch(22% 0.012 170);
+  --cf-paper-muted: oklch(47% 0.014 170);
+  --cf-paper-rule: oklch(87% 0.01 160);
+  --cf-paper-mark: oklch(42% 0.07 180);
+}
+
+#cashflow-hub {
+  --cf-ink: var(--text-main);
+  --cf-ink-2: var(--text-secondary);
+  --cf-muted: var(--text-muted);
+  --cf-rule: var(--border-color);
+  --cf-rule-soft: var(--border-light);
+  --cf-surface: var(--bg-surface);
+  --cf-well: var(--bg-toolbar);
+  --cf-field: var(--bg-input);
+  --cf-hover: var(--bg-hover);
+  --cf-accent: var(--primary);
+  --cf-accent-hover: var(--primary-hover);
+  --cf-accent-ink: var(--foundry-teal-ink);
+  --cf-accent-tint: var(--primary-subtle);
+  --cf-in: var(--success-text);
+  --cf-out: var(--danger-text);
+  --cf-focus: var(--border-focus);
+  --cf-sans: var(--font-sans);
+  --cf-mono: var(--font-mono);
+  --cf-radius: 8px;
+  --cf-radius-sm: 6px;
+  --cf-dur: 120ms;
+  --cf-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+#cashflow-hub.cf-hub {
+  padding: 16px 24px 24px !important;
+  background: var(--cf-surface) !important;
+  box-shadow: none !important;
+  font-family: var(--cf-sans) !important;
+  color: var(--cf-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Title bar */
+#cashflow-hub .cf-header {
+  align-items: flex-end !important;
+  gap: 12px 24px !important;
+  margin: 0 0 4px !important;
+  padding: 0 0 12px !important;
+  border-bottom: 0 !important;
+}
+#cashflow-hub .cf-title-group h2 {
+  margin: 0 0 2px !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--cf-ink) !important;
+  text-wrap: balance !important;
+}
+#cashflow-hub .cf-title-group p { margin: 0 !important; font-size: 13px !important; color: var(--cf-muted) !important; }
+#cashflow-hub .cf-header-actions { gap: 8px !important; }
+#cashflow-hub .cf-liquid-badge {
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  gap: 0 !important;
+  margin-right: 8px !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+#cashflow-hub .cf-liquid-badge > span:first-child { font-family: var(--cf-sans) !important; font-size: 12px !important; font-weight: 400 !important; color: var(--cf-muted) !important; }
+#cashflow-hub #cf-total-liquid-val { font-family: var(--cf-mono) !important; font-size: 17px !important; font-weight: 500 !important; color: var(--cf-ink) !important; }
+
+/* Buttons: outlined secondaries, one filled primary per tab */
+#cashflow-hub .cf-btn {
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--cf-rule) !important;
+  border-radius: var(--cf-radius-sm) !important;
+  background: transparent !important;
+  color: var(--cf-ink) !important;
+  font-family: var(--cf-sans) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background-color var(--cf-dur) var(--cf-ease), border-color var(--cf-dur) var(--cf-ease), color var(--cf-dur) var(--cf-ease) !important;
+}
+#cashflow-hub .cf-btn:hover { background: var(--cf-hover) !important; border-color: var(--border-strong) !important; }
+#cashflow-hub .cf-btn:active { background: var(--cf-well) !important; }
+#cashflow-hub .cf-btn:disabled { opacity: 0.55 !important; cursor: not-allowed !important; }
+#cashflow-hub .cf-btn-primary,
+#cashflow-hub .cf-btn-success {
+  background: var(--cf-accent) !important;
+  border-color: var(--cf-accent) !important;
+  color: var(--cf-accent-ink) !important;
+  font-weight: 600 !important;
+}
+#cashflow-hub .cf-btn-primary:hover,
+#cashflow-hub .cf-btn-success:hover { background: var(--cf-accent-hover) !important; border-color: var(--cf-accent-hover) !important; }
+#cashflow-hub .cf-btn-close { width: 32px !important; padding: 0 !important; justify-content: center !important; font-size: 18px !important; line-height: 1 !important; }
+
+/* Tabs: an underline rail */
+#cashflow-hub .cf-tabs {
+  gap: 4px !important;
+  margin: 0 0 20px !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--cf-rule) !important;
+  border-radius: 0 !important;
+}
+#cashflow-hub .cf-tab-btn {
+  margin-bottom: -1px !important;
+  padding: 12px !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  color: var(--cf-muted) !important;
+  font-family: var(--cf-sans) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  transition: color var(--cf-dur) var(--cf-ease), border-color var(--cf-dur) var(--cf-ease) !important;
+}
+#cashflow-hub .cf-tab-btn:hover { color: var(--cf-ink) !important; background: none !important; }
+#cashflow-hub .cf-tab-btn.active { color: var(--cf-ink) !important; border-bottom-color: var(--cf-accent) !important; background: none !important; }
+
+/* Focus: instant, never animated */
+#cashflow-hub button:focus-visible,
+#cashflow-hub input:focus-visible,
+#cashflow-hub select:focus-visible,
+#cashflow-hub textarea:focus-visible {
+  outline: 2px solid var(--cf-focus) !important;
+  outline-offset: 2px !important;
+  transition: none !important;
+}
+#cashflow-hub input:focus-visible,
+#cashflow-hub select:focus-visible { outline-offset: -1px !important; }
+
+/* Overview: one stat strip, sibling stats parted by hairlines */
+#cashflow-hub .cf-kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  margin: 0 0 20px !important;
+  padding: 0 0 20px !important;
+  border-bottom: 1px solid var(--cf-rule) !important;
+}
+#cashflow-hub .cf-kpi-card {
+  padding: 0 20px !important;
+  background: none !important;
+  border: 0 !important;
+  border-left: 1px solid var(--cf-rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  min-width: 0 !important;
+}
+#cashflow-hub .cf-kpi-card:first-child { padding-left: 0 !important; border-left: 0 !important; }
+#cashflow-hub .cf-kpi-card:last-child { padding-right: 0 !important; }
+#cashflow-hub .cf-kpi-label {
+  margin: 0 0 4px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  color: var(--cf-muted) !important;
+}
+#cashflow-hub .cf-kpi-value {
+  font-family: var(--cf-mono) !important;
+  font-size: 24px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+  line-height: 1.15 !important;
+  color: var(--cf-ink) !important;
+}
+#cashflow-hub .cf-kpi-sub { margin-top: 4px !important; font-size: 12px !important; color: var(--cf-muted) !important; }
+
+#cashflow-hub .cf-in { color: var(--cf-in) !important; }
+#cashflow-hub .cf-out { color: var(--cf-out) !important; }
+
+#cashflow-hub .cf-overview-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+#cashflow-hub .cf-panel {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--cf-rule);
+  border-radius: var(--cf-radius);
+  background: none;
+}
+#cashflow-hub .cf-panel-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+#cashflow-hub .cf-panel-head { margin: 0 0 12px !important; font-size: 14px !important; font-weight: 600 !important; color: var(--cf-ink) !important; letter-spacing: 0 !important; text-transform: none !important; }
+#cashflow-hub .cf-panel-bar .cf-panel-head { margin: 0 !important; }
+#cashflow-hub .cf-panel-note,
+#cashflow-hub .cf-legend { font-size: 12px; color: var(--cf-muted); }
+#cashflow-hub .cf-legend { display: inline-flex; align-items: center; gap: 4px; }
+#cashflow-hub .cf-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+#cashflow-hub .cf-key-out { margin-left: 8px; }
+#cashflow-hub .cf-key-in { background: var(--cf-in); }
+#cashflow-hub .cf-key-out { background: var(--cf-out); }
+
+/* Account balances: rows, not cards */
+#cashflow-hub .cf-bank-grid { display: block !important; margin: 0 !important; }
+#cashflow-hub .cf-bank-card {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-areas: "name bal" "meta bal" !important;
+  column-gap: 12px !important;
+  align-items: center !important;
+  padding: 8px 0 !important;
+  background: none !important;
+  border: 0 !important;
+  border-top: 1px solid var(--cf-rule-soft) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+#cashflow-hub .cf-bank-card:first-child { border-top: 0 !important; padding-top: 0 !important; }
+#cashflow-hub .cf-bank-name { grid-area: name; margin: 0 !important; font-size: 13px !important; font-weight: 500 !important; color: var(--cf-ink) !important; }
+#cashflow-hub .cf-bank-meta { grid-area: meta; margin: 0 !important; font-size: 12px !important; color: var(--cf-muted) !important; }
+#cashflow-hub .cf-bank-bal { grid-area: bal; font-family: var(--cf-mono) !important; font-size: 15px !important; font-weight: 500 !important; color: var(--cf-ink) !important; text-align: right !important; }
+#cashflow-hub .cf-bank-bal.cf-out { color: var(--cf-out) !important; }
+
+/* Six-month chart */
+#cashflow-hub .cf-chart { position: relative; height: 160px; border-bottom: 1px solid var(--cf-rule); }
+#cashflow-hub .cf-chart-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#cashflow-hub .cf-line { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+#cashflow-hub .cf-line-glow { stroke-width: 3; opacity: 0.35; filter: blur(2.5px); }
+#cashflow-hub .cf-line.in { stroke: var(--cf-in); }
+#cashflow-hub .cf-line.out { stroke: var(--cf-out); }
+#cashflow-hub .cf-stop.in { stop-color: var(--cf-in); }
+#cashflow-hub .cf-stop.out { stop-color: var(--cf-out); }
+#cashflow-hub .cf-chart-band { fill: transparent; }
+#cashflow-hub .cf-chart-band:hover { fill: var(--cf-hover); fill-opacity: 0.35; }
+#cashflow-hub .cf-chart-labels { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--cf-muted); }
+#cashflow-hub .cf-chart-empty { position: absolute; inset: 0; display: grid; place-items: center; }
+
+/* 30-day forecast: a small ledger */
+#cashflow-hub .cf-forecast { display: flex; flex-direction: column; }
+#cashflow-hub .cf-fc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--cf-rule-soft);
+  font-size: 13px;
+  color: var(--cf-ink);
+}
+#cashflow-hub .cf-fc-row > span:not(:first-child) { text-align: right; font-family: var(--cf-mono); }
+#cashflow-hub .cf-fc-head { border-top: 0; padding-top: 0; font-size: 12px; color: var(--cf-muted); }
+#cashflow-hub .cf-fc-head > span:not(:first-child) { font-family: var(--cf-sans); }
+#cashflow-hub .cf-fc-net { font-weight: 500; }
+
+#cashflow-hub .cf-empty { margin: 0; padding: 8px 0; font-size: 13px; color: var(--cf-muted); }
+#cashflow-hub .cf-empty-error { color: var(--cf-out); }
+#cashflow-hub .cf-empty-cell { padding: 20px !important; text-align: center !important; color: var(--cf-muted) !important; }
+
+/* Toolbars and filters */
+#cashflow-hub .cf-toolbar { gap: 8px 16px !important; margin: 0 0 12px !important; }
+#cashflow-hub .cf-filter-group { display: flex !important; align-items: center !important; flex-wrap: wrap !important; gap: 8px !important; }
+#cashflow-hub .cf-filter-group label { display: inline-flex !important; align-items: center !important; gap: 4px !important; font-size: 13px !important; font-weight: 400 !important; color: var(--cf-ink-2) !important; }
+#cashflow-hub .cf-input,
+#cashflow-hub .cf-select {
+  min-height: 32px !important;
+  padding: 0 8px !important;
+  border: 1px solid var(--control-border) !important;
+  border-radius: var(--cf-radius-sm) !important;
+  background: var(--cf-field) !important;
+  color: var(--cf-ink) !important;
+  font-family: var(--cf-sans) !important;
+  font-size: 13px !important;
+}
+#cashflow-hub .cf-book-search { width: 220px !important; }
+#cashflow-hub .cf-aa-party { width: 240px !important; }
+#cashflow-hub .cf-hint { font-size: 13px; color: var(--cf-muted); }
+#cashflow-hub kbd {
+  padding: 2px 4px;
+  border: 1px solid var(--cf-rule);
+  border-radius: 4px;
+  font-family: var(--cf-mono);
+  font-size: 12px;
+  color: var(--cf-ink);
+}
+#cashflow-hub .cf-batch-total { display: inline-flex; align-items: baseline; gap: 8px; margin-right: 8px; font-size: 13px; color: var(--cf-muted); }
+#cashflow-hub #cf-batch-total-val { font-family: var(--cf-mono); font-size: 15px; font-weight: 500; color: var(--cf-ink); }
+
+/* Book summary: a stat row */
+#cashflow-hub .cf-book-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 0;
+  margin: 0 0 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cf-rule);
+  border-bottom: 1px solid var(--cf-rule);
+}
+#cashflow-hub .cf-book-summary > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 20px;
+  border-left: 1px solid var(--cf-rule);
+  font-size: 12px;
+  color: var(--cf-muted);
+}
+#cashflow-hub .cf-book-summary > span:first-child { padding-left: 0; border-left: 0; }
+#cashflow-hub .cf-book-summary b { font-family: var(--cf-mono); font-size: 16px; font-weight: 500; color: var(--cf-ink); }
+#cashflow-hub .cf-book-summary b.cf-in { color: var(--cf-in) !important; }
+#cashflow-hub .cf-book-summary b.cf-out { color: var(--cf-out) !important; }
+
+/* Tables: full width, horizontal rules, sticky sentence-case heads */
+#cashflow-hub .cf-table-wrap {
+  max-height: calc(100vh - 330px) !important;
+  overflow: auto !important;
+  margin: 0 0 16px !important;
+  border: 1px solid var(--cf-rule) !important;
+  border-radius: var(--cf-radius) !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+#cashflow-hub .cf-table { font-size: 13px !important; }
+#cashflow-hub .cf-table th,
+#cashflow-hub .cf-batch-grid th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1 !important;
+  padding: 8px 12px !important;
+  background: var(--cf-well) !important;
+  color: var(--cf-muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--cf-rule) !important;
+  white-space: nowrap !important;
+}
+#cashflow-hub .cf-table td { padding: 8px 12px !important; border-bottom: 1px solid var(--cf-rule-soft) !important; color: var(--cf-ink) !important; }
+#cashflow-hub .cf-table td.num,
+#cashflow-hub .cf-table th.num { font-family: var(--cf-mono) !important; text-align: right !important; }
+#cashflow-hub .cf-table th.num { font-family: var(--cf-sans) !important; }
+#cashflow-hub .cf-table tr:nth-child(even) { background: none !important; }
+#cashflow-hub .cf-table tbody tr:hover { background: var(--cf-hover) !important; }
+#cashflow-hub .cf-batch-grid td { border: 0 !important; border-bottom: 1px solid var(--cf-rule-soft) !important; background: none !important; padding: 2px !important; }
+#cashflow-hub .cf-grid-input:focus { box-shadow: inset 0 0 0 1px var(--cf-accent) !important; background: var(--cf-accent-tint) !important; }
+
+/* Single voucher: the form beside the slip */
+#cashflow-hub .cf-voucher-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+#cashflow-hub .cf-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+#cashflow-hub .cf-form-row-wide { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+#cashflow-hub .cf-form-row-one { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+#cashflow-hub .cf-voucher-form label { display: flex !important; flex-direction: column !important; gap: 4px !important; font-size: 13px !important; font-weight: 400 !important; color: var(--cf-ink-2) !important; }
+#cashflow-hub .cf-voucher-form .cf-input,
+#cashflow-hub .cf-voucher-form .cf-select { width: 100% !important; }
+#cashflow-hub .cf-sv-amount { font-family: var(--cf-mono) !important; font-size: 16px !important; font-weight: 500 !important; }
+#cashflow-hub .cf-sv-words { min-height: 1lh; font-size: 12px; color: var(--cf-muted); }
+#cashflow-hub .cf-form-actions { display: flex; gap: 8px; margin-top: 16px; }
+#cashflow-hub .cf-form-actions .cf-btn { flex: 1; justify-content: center !important; }
+
+#cashflow-hub .cf-paper {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 380px;
+  padding: 24px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-paper);
+  color: var(--cf-paper-ink);
+  font-size: 13px;
+}
+#cashflow-hub .cf-paper-head { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid var(--cf-paper-mark); text-align: center; }
+#cashflow-hub .cf-paper-head h3 { min-height: 1lh; margin: 0 !important; font-size: 17px !important; font-weight: 700 !important; color: var(--cf-paper-mark) !important; }
+#cashflow-hub .cf-paper-head p { margin: 2px 0 0 !important; font-size: 12px !important; color: var(--cf-paper-muted) !important; }
+#cashflow-hub .cf-paper-head p:empty { display: none; }
+#cashflow-hub #cf-pv-title { margin: 8px 0 0 !important; font-size: 14px !important; font-weight: 600 !important; letter-spacing: 0.02em !important; color: var(--cf-paper-ink) !important; }
+#cashflow-hub .cf-paper-meta { display: flex; justify-content: space-between; margin-bottom: 12px; }
+#cashflow-hub .cf-paper .erp-table-scroll { background: none !important; border: 0 !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
+#cashflow-hub .cf-paper-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+#cashflow-hub .cf-paper-table td { padding: 4px 0 !important; border: 0 !important; color: var(--cf-paper-ink) !important; background: none !important; vertical-align: top; }
+#cashflow-hub .cf-paper-table td:first-child { width: 120px; color: var(--cf-paper-muted) !important; }
+#cashflow-hub .cf-paper-amount { font-family: var(--cf-mono); font-size: 16px; color: var(--cf-paper-mark); }
+#cashflow-hub .cf-paper-sign { display: flex; justify-content: space-between; gap: 12px; margin-top: 32px; padding-top: 12px; border-top: 1px dashed var(--cf-paper-rule); font-size: 12px; color: var(--cf-paper-muted); }
+#cashflow-hub .cf-paper-sign b { color: var(--cf-paper-ink); font-weight: 600; }
+
+/* Advance adjustments */
+#cashflow-hub .cf-aa-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; margin-bottom: 16px; }
+#cashflow-hub .cf-aa-grid .cf-panel { overflow: hidden; }
+#cashflow-hub .cf-panel-scroll { height: 200px; overflow-y: auto; margin: 0 -16px -16px; border-top: 1px solid var(--cf-rule); }
+#cashflow-hub .cf-aa-footer { padding-top: 12px; border-top: 1px solid var(--cf-rule); }
+#cashflow-hub .cf-aa-summary { gap: 20px !important; font-size: 13px !important; }
+#cashflow-hub .cf-aa-num { font-family: var(--cf-mono) !important; font-size: 15px !important; font-weight: 500 !important; }
+
+@media (max-width: 1100px) {
+  #cashflow-hub .cf-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; row-gap: 16px !important; }
+  #cashflow-hub .cf-kpi-card:nth-child(3) { padding-left: 0 !important; border-left: 0 !important; }
+  #cashflow-hub .cf-kpi-card:nth-child(2) { padding-right: 0 !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #cashflow-hub *,
+  #cashflow-hub *::before,
+  #cashflow-hub *::after { transition: none !important; animation: none !important; }
+}
+
+}

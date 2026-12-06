@@ -42,7 +42,11 @@ async function getTravelers(pool, { factoryId, yearLabel, status, q, limit = 50,
            rdrg.recipe_code AS drawing_recipe_code,
            d.file_name AS drawing_file_name,
            d.mime_type AS drawing_mime_type,
-           d.file_size AS drawing_file_size
+           d.file_size AS drawing_file_size,
+           (SELECT NULLIF(TRIM(it.item_desn), '') FROM item it
+             WHERE it.factory_id = t.factory_id AND it.year_label = t.year_label
+               AND (it.item_id = COALESCE(t.item_id_in, t.item_id_out) OR LOWER(TRIM(it.item_code)) = LOWER(TRIM(t.part_code)))
+             ORDER BY (it.item_id = COALESCE(t.item_id_in, t.item_id_out)) DESC NULLS LAST LIMIT 1) AS material_grade
     FROM prodn_traveler t
     LEFT JOIN LATERAL (
       SELECT r.drawing_file_id, r.recipe_code
@@ -88,6 +92,12 @@ async function getTravelers(pool, { factoryId, yearLabel, status, q, limit = 50,
 /**
  * Fetch a single traveler with all operation stages
  */
+function badInput(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
 async function getTravelerById(pool, { factoryId, yearLabel, travelerId, travelerNo }) {
   const selectJoin = `
     SELECT t.*,
@@ -100,7 +110,11 @@ async function getTravelerById(pool, { factoryId, yearLabel, travelerId, travele
            rdrg.recipe_code AS drawing_recipe_code,
            d.file_name AS drawing_file_name,
            d.mime_type AS drawing_mime_type,
-           d.file_size AS drawing_file_size
+           d.file_size AS drawing_file_size,
+           (SELECT NULLIF(TRIM(it.item_desn), '') FROM item it
+             WHERE it.factory_id = t.factory_id AND it.year_label = t.year_label
+               AND (it.item_id = COALESCE(t.item_id_in, t.item_id_out) OR LOWER(TRIM(it.item_code)) = LOWER(TRIM(t.part_code)))
+             ORDER BY (it.item_id = COALESCE(t.item_id_in, t.item_id_out)) DESC NULLS LAST LIMIT 1) AS material_grade
     FROM prodn_traveler t
     LEFT JOIN LATERAL (
       SELECT r.drawing_file_id, r.recipe_code
@@ -180,7 +194,7 @@ async function createTraveler(pool, {
   batchNo = null,
   partCode = null,
   partName = null,
-  drawingRev = 'REV-01',
+  drawingRev = null,
   drawingFileId = null,
   plannedQty = 0,
   createdBy = 'Production Planning',
@@ -229,8 +243,8 @@ async function createTraveler(pool, {
 
           if (inLine) {
             resolvedItemIdIn = inLine.item_id;
-            resolvedPartCode = inLine.code_in || resolvedPartCode || 'COMP-01';
-            resolvedPartName = inLine.name_in || resolvedPartName || 'Machined Component';
+            resolvedPartCode = inLine.code_in || resolvedPartCode;
+            resolvedPartName = inLine.name_in || resolvedPartName;
             resolvedQty = Number(inLine.qty) || resolvedQty;
             if (inLine.heat_no) resolvedHeatNo = inLine.heat_no;
             if (inLine.batch_no) resolvedBatchNo = inLine.batch_no;
@@ -240,7 +254,7 @@ async function createTraveler(pool, {
             resolvedItemIdOut = outLine.item_id_out;
             if (!resolvedPartCode) resolvedPartCode = outLine.code_out;
             if (!resolvedPartName) resolvedPartName = outLine.name_out;
-            if (!resolvedQty) resolvedQty = Number(outLine.qty_out) || 100;
+            if (!resolvedQty) resolvedQty = Number(outLine.qty_out) || 0;
             if (outLine.heat_no && !resolvedHeatNo) resolvedHeatNo = outLine.heat_no;
             if (outLine.batch_no && !resolvedBatchNo) resolvedBatchNo = outLine.batch_no;
           }
@@ -250,23 +264,24 @@ async function createTraveler(pool, {
 
     if (resolvedPartCode && !resolvedPartName) {
       const itmQ = await client.query(
-        'SELECT item_name, drg_no FROM item WHERE factory_id = $1 AND LOWER(TRIM(item_code)) = LOWER(TRIM($2)) LIMIT 1',
-        [factoryId, String(resolvedPartCode)]
+        'SELECT item_name, drg_no FROM item WHERE factory_id = $1 AND year_label = $3 AND LOWER(TRIM(item_code)) = LOWER(TRIM($2)) LIMIT 1',
+        [factoryId, String(resolvedPartCode), yearLabel]
       );
       if (itmQ.rowCount > 0) {
         resolvedPartName = itmQ.rows[0].item_name || resolvedPartCode;
-        if ((!drawingRev || drawingRev === 'REV-01') && itmQ.rows[0].drg_no) {
+        if (!drawingRev && itmQ.rows[0].drg_no) {
           drawingRev = itmQ.rows[0].drg_no;
         }
       }
     }
 
-    if (!resolvedPartCode) resolvedPartCode = 'COMP-01';
+    // Nothing is made up: no part, no quantity -> refuse; unknown heat / batch / work order stay blank.
+    if (!resolvedPartCode) throw badInput('Enter the part code (or pick the Inward Work Order).');
     if (!resolvedPartName) resolvedPartName = resolvedPartCode;
-    if (!resolvedQty || resolvedQty <= 0) resolvedQty = 1;
-    if (!resolvedDcNo) resolvedDcNo = `WO-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
-    if (!resolvedHeatNo) resolvedHeatNo = 'HT-STD-001';
-    if (!resolvedBatchNo) resolvedBatchNo = `BT-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+    if (!resolvedQty || resolvedQty <= 0) throw badInput('Enter the planned quantity.');
+    resolvedDcNo = resolvedDcNo || null;
+    resolvedHeatNo = resolvedHeatNo || null;
+    resolvedBatchNo = resolvedBatchNo || null;
 
     let validDrawingId = null;
     if (drawingFileId) {
@@ -306,93 +321,27 @@ async function createTraveler(pool, {
         factoryId, yearLabel, travelerNo, dcId ? Number(dcId) : null,
         resolvedDcNo, resolvedHeatNo, resolvedBatchNo,
         resolvedItemIdOut, resolvedItemIdIn, resolvedPartCode, resolvedPartName,
-        drawingRev || 'REV-01', validDrawingId, resolvedQty,
+        drawingRev || null, validDrawingId, resolvedQty,
         'Stage 1: Raw Material Cut-Off & Verification', createdBy || 'Production Planning'
       ]
     );
     const traveler = insertHead.rows[0];
 
-    // Standard Stage Templates for Precision Brass & Machining Components
+    // Standard route: stage names only. Machine, operator and QC are filled in on the shop floor.
     const defaultStages = customStages || [
-      {
-        seq_no: 1,
-        stage_name: 'Raw Material Cut-Off & Verification',
-        station_type: 'INTERNAL',
-        machine_name: 'Store Cut-Off Saw (Band-Saw)',
-        operator_name: 'Store Supervisor',
-        qty_in: resolvedQty,
-        qty_ok: resolvedQty,
-        qty_scrap: 0,
-        stage_status: 'PASSED',
-        qc_signoff_by: 'Raw Material QC',
-        qc_notes: `Bar Stock Grade IS 319 Gr. 1 Verified against Heat #${resolvedHeatNo}`
-      },
-      {
-        seq_no: 2,
-        stage_name: 'Primary CNC / Traub Turning & Facing',
-        station_type: 'INTERNAL',
-        machine_name: 'CNC-LATHE-01 (HAAS)',
-        operator_name: 'Ramesh K (Operator)',
-        qty_in: resolvedQty,
-        qty_ok: 0,
-        qty_scrap: 0,
-        stage_status: 'RUNNING',
-        qc_signoff_by: null,
-        qc_notes: null
-      },
-      {
-        seq_no: 3,
-        stage_name: 'Secondary Milling, Threading & Boring',
-        station_type: 'INTERNAL',
-        machine_name: 'VMC-DRILL-02',
-        operator_name: 'Pending Assignment',
-        qty_in: 0,
-        qty_ok: 0,
-        qty_scrap: 0,
-        stage_status: 'PENDING',
-        qc_signoff_by: null,
-        qc_notes: null
-      },
-      {
-        seq_no: 4,
-        stage_name: 'Deburring, Ultrasonic Degreasing & Washing',
-        station_type: 'INTERNAL',
-        machine_name: 'Ultrasonic Wash Tank #1',
-        operator_name: 'Finishing Line',
-        qty_in: 0,
-        qty_ok: 0,
-        qty_scrap: 0,
-        stage_status: 'PENDING',
-        qc_signoff_by: null,
-        qc_notes: null
-      },
-      {
-        seq_no: 5,
-        stage_name: 'Subcontract Surface Plating / Passivation',
-        station_type: 'SUBCON',
-        machine_name: 'Apex Electroplaters Pvt Ltd',
-        operator_name: 'Subcontract QC',
-        qty_in: 0,
-        qty_ok: 0,
-        qty_scrap: 0,
-        stage_status: 'PENDING',
-        qc_signoff_by: null,
-        qc_notes: null
-      },
-      {
-        seq_no: 6,
-        stage_name: 'Final Quality Inspection & Pressure Test',
-        station_type: 'INTERNAL',
-        machine_name: 'QA Inspection Lab / Hydro Rig',
-        operator_name: 'QA Inspector',
-        qty_in: 0,
-        qty_ok: 0,
-        qty_scrap: 0,
-        stage_status: 'PENDING',
-        qc_signoff_by: null,
-        qc_notes: null
-      }
-    ];
+      ['Raw Material Cut-Off & Verification', 'INTERNAL'],
+      ['Primary CNC / Traub Turning & Facing', 'INTERNAL'],
+      ['Secondary Milling, Threading & Boring', 'INTERNAL'],
+      ['Deburring, Ultrasonic Degreasing & Washing', 'INTERNAL'],
+      ['Subcontract Surface Plating / Passivation', 'SUBCON'],
+      ['Final Quality Inspection & Pressure Test', 'INTERNAL']
+    ].map(([stage_name, station_type], i) => ({
+      seq_no: i + 1,
+      stage_name,
+      station_type,
+      qty_in: i === 0 ? resolvedQty : 0,
+      stage_status: i === 0 ? 'RUNNING' : 'PENDING'
+    }));
 
     for (const stg of defaultStages) {
       await client.query(
@@ -679,9 +628,9 @@ async function renderTravelerPrintHtml({ traveler, companyInfo = {}, origin = ''
           <table class="doc-kv-table">
             ${printKit.renderKvRows([
               ['Work Order No.', traveler.dc_no || '-'],
-              ['Melt / Heat No.', traveler.heat_no || 'HT-BRASS-704', true],
+              ['Melt / Heat No.', traveler.heat_no || '-', true],
               ['Production Batch', traveler.batch_no || '-', true],
-              ['Raw Material Spec', 'IS 319 Gr. 1 Extruded Brass Rod']
+              ['Raw Material Spec', traveler.material_grade || '-']
             ])}
           </table>
         </div>
@@ -690,7 +639,7 @@ async function renderTravelerPrintHtml({ traveler, companyInfo = {}, origin = ''
           <table class="doc-kv-table">
             ${printKit.renderKvRows([
               ['Target Component', `${traveler.part_code || ''} - ${traveler.part_name || ''}`, true],
-              ['Drawing Revision', traveler.drawing_rev || 'REV-01'],
+              ['Drawing Revision', traveler.drawing_rev || '-'],
               ['Planned Lot Qty', `${traveler.planned_qty} NOS`, true],
               ['Current Stage', traveler.current_stage_name || '-']
             ])}

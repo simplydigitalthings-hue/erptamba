@@ -17,7 +17,6 @@
   const bar2b = document.getElementById("gst-2b-bar");
   const file2b = document.getElementById("gst-file-2b");
   const btnUpload2b = document.getElementById("gst-btn-upload-2b");
-  const btnSample2b = document.getElementById("gst-btn-sample-2b");
   const lblFile2b = document.getElementById("gst-2b-file-label");
   const btnExportCsv = document.getElementById("gst-btn-export-csv");
 
@@ -140,7 +139,10 @@
       cardIgst.textContent = `Rs. ${fmt2(totals.totalIGST)}`;
       cardTotal.textContent = `Rs. ${fmt2(totals.totalGST)}`;
 
-      statusLbl.textContent = `GSTR-1 Ready: ${data.invoiceCount || 0} Outward B2B Invoices Found`;
+      const pj = data.portalJson || {};
+      const count = (k) => (pj[k] || []).reduce((n, g) => n + (g.inv ? g.inv.length : 1), 0);
+      statusLbl.textContent = `GSTR-1 Ready: ${data.invoiceCount || 0} outward invoices (B2B ${count("b2b")}, B2CL ${count("b2cl")}, B2CS rows ${count("b2cs")}, Export ${count("exp")})`;
+      if (data.portalJsonError) statusLbl.textContent = `GSTR-1: ${data.invoiceCount || 0} outward invoices. File not available: ${data.portalJsonError}`;
 
       tableHead.innerHTML = `
         <th style="padding: 6px; text-align: left; border: 1px solid #d4d0c8;">#</th>
@@ -166,10 +168,10 @@
         <tr style="background: ${i % 2 === 0 ? '#fff' : '#f9fbfe'}; border-bottom: 1px solid #e1e7ee;">
           <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${i + 1}</td>
           <td style="padding: 5px 6px; font-weight: bold; border: 1px solid #e1e7ee;">${r.invno || "-"}</td>
-          <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.invdate ? new Date(r.invdate).toISOString().slice(0, 10) : "-"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.idt || "-"}</td>
           <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.cust_name || "-"}</td>
           <td style="padding: 5px 6px; font-family: monospace; border: 1px solid #e1e7ee;">${r.customer_gstin || "URP (Unregistered)"}</td>
-          <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.customer_state || "29"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.pos_state || r.customer_state || "-"}</td>
           <td style="padding: 5px 6px; text-align: right; font-weight: bold; border: 1px solid #e1e7ee;">${fmt2(r.taxable_amt)}</td>
           <td style="padding: 5px 6px; text-align: right; color: #006600; border: 1px solid #e1e7ee;">${fmt2(r.cgst_amt)}</td>
           <td style="padding: 5px 6px; text-align: right; color: #006600; border: 1px solid #e1e7ee;">${fmt2(r.sgst_amt)}</td>
@@ -211,7 +213,7 @@
         <tr style="background: ${i % 2 === 0 ? '#fff' : '#f9fbfe'}; border-bottom: 1px solid #e1e7ee;">
           <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${i + 1}</td>
           <td style="padding: 5px 6px; font-weight: bold; border: 1px solid #e1e7ee;">${r.invno || "-"}</td>
-          <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.invdate ? new Date(r.invdate).toISOString().slice(0, 10) : "-"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.invdate ? window.erpToday(new Date(r.invdate)) : "-"}</td>
           <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.vendor_name || "-"}</td>
           <td style="padding: 5px 6px; font-family: monospace; border: 1px solid #e1e7ee;">${r.vendor_gstin || "URP (Unregistered)"}</td>
           <td style="padding: 5px 6px; border: 1px solid #e1e7ee;">${r.vendor_state || "29"}</td>
@@ -317,7 +319,7 @@
             <div style="font-size: 10px; font-family: monospace; color: #555;">${escapeHtml(r.vendorGstin || "URP")}</div>
           </td>
           <td style="padding: 5px 6px; font-weight: bold; border: 1px solid #e1e7ee;">${escapeHtml(r.invNo || "-")}</td>
-          <td style="padding: 5px 6px; text-align: center; border: 1px solid #e1e7ee;">${r.invDate ? new Date(r.invDate).toISOString().slice(0, 10) : "-"}</td>
+          <td style="padding: 5px 6px; text-align: center; border: 1px solid #e1e7ee;">${r.invDate ? window.erpToday(new Date(r.invDate)) : "-"}</td>
           <td style="padding: 5px 6px; text-align: right; font-weight: bold; border: 1px solid #e1e7ee;">${fmt2(r.booksGst)}</td>
           <td style="padding: 5px 6px; text-align: right; font-weight: bold; color: ${r.portalGst > 0 ? '#006600' : '#888'}; border: 1px solid #e1e7ee;">${fmt2(r.portalGst)}</td>
           <td style="padding: 5px 6px; text-align: right; font-weight: bold; color: ${Math.abs(r.diffGst) > 1 ? '#b30000' : '#006600'}; border: 1px solid #e1e7ee;">${fmt2(r.diffGst)}</td>
@@ -325,7 +327,7 @@
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
               <span>${escapeHtml(r.actionRequired)}</span>
               ${isMissingIn2B ? `
-                <button type="button" class="btn gst-btn-copy-notice" data-inv="${escapeHtml(r.invNo)}" data-date="${r.invDate ? new Date(r.invDate).toISOString().slice(0, 10) : ""}" data-val="${r.booksTotalVal}" data-vendor="${escapeHtml(r.vendorName)}" style="font-size: 9px; padding: 1px 6px; background: #fff0f0; border: 1px solid #cc0000; color: #cc0000; cursor: pointer;" title="Copy WhatsApp/Email reminder note for vendor">Copy Notice</button>
+                <button type="button" class="btn gst-btn-copy-notice" data-inv="${escapeHtml(r.invNo)}" data-date="${r.invDate ? window.erpToday(new Date(r.invDate)) : ""}" data-val="${r.booksTotalVal}" data-vendor="${escapeHtml(r.vendorName)}" style="font-size: 9px; padding: 1px 6px; background: #fff0f0; border: 1px solid #cc0000; color: #cc0000; cursor: pointer;" title="Copy WhatsApp/Email reminder note for vendor">Copy Notice</button>
               ` : ""}
             </div>
           </td>
@@ -381,24 +383,6 @@
     });
   }
 
-  // 2B Sample Simulation Listener
-  if (btnSample2b) {
-    btnSample2b.addEventListener("click", async () => {
-      statusLbl.textContent = "Generating GSTR-2B Portal Simulation Data...";
-      try {
-        const res = await fetch("/api/gst/reconcile-2b/sample");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.error || "Failed to load sample");
-
-        gstr2bLoadedData = data.sample;
-        if (lblFile2b) lblFile2b.textContent = "Simulated Portal 2B (Auto-Generated)";
-        runReconciliation();
-      } catch (err) {
-        alert("Failed to load sample 2B: " + err.message);
-      }
-    });
-  }
 
   // Filter Pills Listeners
   document.querySelectorAll(".gst-pill-btn").forEach((pill) => {
@@ -425,7 +409,7 @@
         `"${(r.vendorName || "").replace(/"/g, '""')}"`,
         `"${r.vendorGstin || ""}"`,
         `"${(r.invNo || "").replace(/"/g, '""')}"`,
-        `"${r.invDate ? new Date(r.invDate).toISOString().slice(0, 10) : ""}"`,
+        `"${r.invDate ? window.erpToday(new Date(r.invDate)) : ""}"`,
         Number(r.booksTaxable || 0).toFixed(2),
         Number(r.booksGst || 0).toFixed(2),
         Number(r.portalTaxable || 0).toFixed(2),
@@ -439,7 +423,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `GSTR2B_Reconciliation_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `GSTR2B_Reconciliation_${window.erpToday()}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -452,48 +436,18 @@
       alert("No invoices available in GSTR-1 to export. Please ensure outward invoices exist.");
       return;
     }
+    if (!lastReportData.portalJson) {
+      statusLbl.textContent = lastReportData.portalJsonError || "The GSTR-1 file could not be built.";
+      return;
+    }
 
-    const b2bInvoices = (lastReportData.invoices || []).map((inv) => ({
-      ctin: inv.customer_gstin || "URP",
-      cpty: "",
-      inv: [
-        {
-          inum: inv.invno,
-          idt: inv.invdate ? new Date(inv.invdate).toISOString().slice(0, 10) : "",
-          val: Number(inv.total_inv_val || 0),
-          pos: String(inv.customer_state || "29").padStart(2, "0"),
-          rchrg: "N",
-          inv_typ: "R",
-          itms: [
-            {
-              num: 1,
-              itm_det: {
-                txval: Number(inv.taxable_amt || 0),
-                rt: Number(inv.gst_rate || 18),
-                camt: Number(inv.cgst_amt || 0),
-                samt: Number(inv.sgst_amt || 0),
-                iamt: Number(inv.igst_amt || 0),
-                csamt: 0
-              }
-            }
-          ]
-        }
-      ]
-    }));
-
-    const gstr1Payload = {
-      gstin: "29AABCB1234F1Z5",
-      fp: "032027",
-      cur_gt: Number(lastReportData.totals?.totalTaxable || 0),
-      gt: Number(lastReportData.totals?.totalTaxable || 0),
-      b2b: b2bInvoices
-    };
+    const gstr1Payload = lastReportData.portalJson; // built on the server from the saved invoice tax (tax-engine buildGstr1Json)
 
     const blob = new Blob([JSON.stringify(gstr1Payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `GSTR1_Filing_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `GSTR1_${gstr1Payload.gstin}_${gstr1Payload.fp}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

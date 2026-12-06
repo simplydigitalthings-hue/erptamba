@@ -173,7 +173,7 @@
       updateTypeView();
 
       if (el("banktrans-date")) {
-        el("banktrans-date").value = rec.transDate || new Date().toISOString().slice(0, 10);
+        el("banktrans-date").value = rec.transDate || window.erpToday();
       }
 
       if (rec.type === "bank-transfer") {
@@ -213,7 +213,7 @@
     updateTypeView();
 
     if (el("banktrans-date")) {
-      el("banktrans-date").value = new Date().toISOString().slice(0, 10);
+      el("banktrans-date").value = window.erpToday();
     }
 
     if (el("banktrans-amount")) el("banktrans-amount").value = "";

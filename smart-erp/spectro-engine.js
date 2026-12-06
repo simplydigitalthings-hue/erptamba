@@ -236,68 +236,92 @@ async function getSpectroByHeatNo(pool, { factoryId, yearLabel, heatNo, analysis
     return res.rows[0];
   }
 
-  // Not yet recorded: return a default draft using IS 319 Gr 1
-  const preset = ALLOY_PRESETS['IS 319 Gr 1'];
+  // Not yet recorded: an empty draft for the form (no readings are filled in; it can't be printed)
   return {
-    heat_no: cleanHeat || 'HT-NEW-001',
-    batch_no: `BT-${new Date().getFullYear()}-081`,
+    heat_no: cleanHeat,
     alloy_grade: 'IS 319 Gr 1',
-    sample_date: new Date().toISOString().slice(0, 10),
-    tested_by: 'Quality Lab Metallurgist',
-    lab_equipment: 'Optical Emission Spectrometer (OES-8000)',
-    cu_pct: preset.elements.cu.default,
-    zn_pct: preset.elements.zn.default,
-    pb_pct: preset.elements.pb.default,
-    fe_pct: preset.elements.fe.default,
-    sn_pct: preset.elements.sn.default,
-    ni_pct: preset.elements.ni.default,
-    al_pct: preset.elements.al.default,
-    mn_pct: 0.01,
-    as_pct: 0.00,
-    si_pct: 0.00,
-    total_imp_pct: preset.elements.total_imp.default,
-    tensile_strength_mpa: preset.mechanical.tensile_mpa.default,
-    elongation_pct: preset.mechanical.elongation_pct.default,
-    hardness_val: preset.mechanical.hardness.default,
-    rohs_compliant: true,
-    rohs_exemption: preset.rohsExemption,
-    reach_compliant: true,
-    qa_status: 'PASSED',
+    qa_status: 'PENDING_REVIEW',
+    rohs_compliant: false,
+    reach_compliant: false,
     is_draft: true
   };
+}
+
+const READING_COLUMNS = { cu: 'cu_pct', pb: 'pb_pct', fe: 'fe_pct', sn: 'sn_pct', ni: 'ni_pct', al: 'al_pct', mn: 'mn_pct',
+  as: 'as_pct', si: 'si_pct', total_imp: 'total_imp_pct', zn: 'zn_pct' };
+const QA_STATUSES = ['PASSED', 'REJECTED', 'PENDING_REVIEW'];
+
+function readingValue(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  const n = parseFloat(String(v)); // hardness is text like "125 BHN"
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Compare recorded readings with the alloy grade's limits. Nothing is assumed: a blank reading is NOT TESTED.
+ * Required for PASSED: every element with limits for the grade, plus tensile, elongation and hardness.
+ */
+function evaluateAnalysis(a) {
+  const preset = ALLOY_PRESETS[a.alloy_grade];
+  if (!preset) return { preset: null, chem: [], mech: [], missing: [], out: [] };
+  const state = (v, min, max) => (v === null ? 'NOT TESTED'
+    : ((min !== undefined && v < min) || (max !== undefined && v > max)) ? 'OUT OF LIMIT' : 'CONFORMS');
+  const chem = Object.entries(preset.elements).map(([key, lim]) => {
+    const value = readingValue(a[READING_COLUMNS[key]]);
+    return { key, name: lim.name, sym: lim.name.match(/\(([^)]+)\)/)?.[1]?.split(' ')[0] || (key === 'total_imp' ? 'Total Imp.' : key), value, min: lim.min, max: lim.max, state: state(value, lim.min, lim.max) };
+  });
+  const m = preset.mechanical;
+  const mech = [
+    { key: 'tensile', name: 'Tensile Strength (Rm)', unit: 'MPa', value: readingValue(a.tensile_strength_mpa), shown: a.tensile_strength_mpa, min: m.tensile_mpa.min },
+    { key: 'elongation', name: 'Elongation (A50mm)', unit: '%', value: readingValue(a.elongation_pct), shown: a.elongation_pct, min: m.elongation_pct.min },
+    { key: 'hardness', name: 'Hardness (Brinell / Rockwell)', unit: 'BHN', value: readingValue(a.hardness_val), shown: a.hardness_val, min: m.hardness.min }
+  ].map((r) => ({ ...r, state: state(r.value, r.min, undefined) }));
+  const all = [...chem, ...mech];
+  return {
+    preset, chem, mech,
+    missing: all.filter((r) => r.state === 'NOT TESTED').map((r) => r.name),
+    out: all.filter((r) => r.state === 'OUT OF LIMIT').map((r) => r.name)
+  };
+}
+
+function badInput(message) {
+  const e = new Error(message);
+  e.status = 400;
+  return e;
 }
 
 /**
  * Save or Update Spectrometer Chemical Analysis
  */
-async function saveSpectroAnalysis(pool, { factoryId, yearLabel, data, user = 'Quality Metallurgist' }) {
+async function saveSpectroAnalysis(pool, { factoryId, yearLabel, data }) {
   const heatNo = String(data.heat_no || '').trim().toUpperCase();
-  if (!heatNo) throw new Error('Heat Number is required.');
+  if (!heatNo) throw badInput('Heat Number is required.');
 
-  const grade = data.alloy_grade || 'IS 319 Gr 1';
-  const preset = ALLOY_PRESETS[grade] || ALLOY_PRESETS['IS 319 Gr 1'];
+  const grade = String(data.alloy_grade || '').trim();
+  if (!ALLOY_PRESETS[grade]) throw badInput('Choose the alloy grade.');
 
-  const cu = Number(data.cu_pct) || preset.elements.cu.default;
-  const pb = Number(data.pb_pct) || preset.elements.pb.default;
-  const fe = Number(data.fe_pct) || preset.elements.fe.default;
-  const sn = Number(data.sn_pct) || (preset.elements.sn ? preset.elements.sn.default : 0.05);
-  const ni = Number(data.ni_pct) || (preset.elements.ni ? preset.elements.ni.default : 0.05);
-  const al = Number(data.al_pct) || (preset.elements.al ? preset.elements.al.default : 0.01);
-  const mn = Number(data.mn_pct) || 0.01;
-  const asVal = Number(data.as_pct) || (preset.elements.as ? preset.elements.as.default : 0.00);
-  const siVal = Number(data.si_pct) || (preset.elements.si ? preset.elements.si.default : 0.00);
-  const totalImp = Number(data.total_imp_pct) || preset.elements.total_imp.default;
-
-  // Auto-calculate Zinc balance if not specified
-  let zn = Number(data.zn_pct);
-  if (!zn || zn <= 0) {
-    zn = Number((100 - (cu + pb + fe + sn + ni + al + mn + asVal + siVal)).toFixed(2));
+  // Only what the lab entered: a blank reading stays blank (NULL), never a typical value.
+  const r = {};
+  for (const col of Object.values(READING_COLUMNS)) {
+    const raw = data[col];
+    if (raw === null || raw === undefined || String(raw).trim() === '') { r[col] = null; continue; }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 100) throw badInput(`${col.replace('_pct', '').toUpperCase()} must be a percentage between 0 and 100.`);
+    r[col] = n;
   }
-
-  const tensile = Number(data.tensile_strength_mpa) || preset.mechanical.tensile_mpa.default;
-  const elongation = Number(data.elongation_pct) || preset.mechanical.elongation_pct.default;
-  const hardness = data.hardness_val || preset.mechanical.hardness.default;
-  const rohsExemption = data.rohs_exemption || preset.rohsExemption;
+  const tensile = readingValue(data.tensile_strength_mpa);
+  const elongation = readingValue(data.elongation_pct);
+  const hardness = String(data.hardness_val || '').trim() || null;
+  const qaStatus = QA_STATUSES.includes(data.qa_status) ? data.qa_status : 'PENDING_REVIEW';
+  if (qaStatus === 'PASSED') {
+    const ev = evaluateAnalysis({ ...data, ...r, alloy_grade: grade, tensile_strength_mpa: tensile, elongation_pct: elongation, hardness_val: hardness });
+    const problems = [
+      ev.missing.length ? `not tested: ${ev.missing.join(', ')}` : '',
+      ev.out.length ? `outside the ${grade} limits: ${ev.out.join(', ')}` : ''
+    ].filter(Boolean);
+    if (problems.length) throw badInput(`Can't mark PASSED - ${problems.join('; ')}.`);
+  }
+  const { cu_pct: cu, zn_pct: zn, pb_pct: pb, fe_pct: fe, sn_pct: sn, ni_pct: ni, al_pct: al, mn_pct: mn, as_pct: asVal, si_pct: siVal, total_imp_pct: totalImp } = r;
 
   const res = await pool.query(
     `INSERT INTO spectro_heat_analysis (
@@ -340,11 +364,11 @@ async function saveSpectroAnalysis(pool, { factoryId, yearLabel, data, user = 'Q
      RETURNING *`,
     [
       factoryId, yearLabel, heatNo, data.batch_no || null, grade,
-      data.sample_date || new Date(), user, data.lab_equipment || 'Optical Emission Spectrometer (OES)',
+      data.sample_date || new Date(), String(data.tested_by || '').trim() || null, String(data.lab_equipment || '').trim() || null,
       cu, zn, pb, fe, sn, ni, al, mn, asVal, siVal, totalImp,
       tensile, elongation, hardness,
-      data.rohs_compliant !== false, rohsExemption,
-      data.reach_compliant !== false, data.qa_status || 'PASSED', data.remarks || null
+      data.rohs_compliant === true, String(data.rohs_exemption || '').trim() || null,
+      data.reach_compliant === true, qaStatus, data.remarks || null
     ]
   );
 
@@ -370,16 +394,19 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
         stateCode: companyInfo.stateCode || ''
       };
 
-  const grade = analysis.alloy_grade || 'IS 319 Gr 1';
-  const preset = ALLOY_PRESETS[grade] || ALLOY_PRESETS['IS 319 Gr 1'];
+  const grade = analysis.alloy_grade || '';
+  const ev = evaluateAnalysis(analysis);
+  const preset = ev.preset || { alloyName: grade || '-', standardCode: '-' };
+  const status = analysis.qa_status || 'PENDING_REVIEW';
+  const statusColor = status === 'PASSED' ? '#166534' : status === 'REJECTED' ? '#b91c1c' : '#b45309';
+  const pill = (st) => `<span class="${st === 'CONFORMS' ? 'mtc-ok-pill' : st === 'OUT OF LIMIT' ? 'mtc-bad-pill' : 'mtc-na-pill'}">${st}</span>`;
+  const limitText = (min, max, unit) => (max === undefined ? `Min ${min} ${unit}` : min ? `${min}${unit} - ${max}${unit}` : `Max ${max}${unit}`);
 
   const qrPayload = JSON.stringify({
     cert: 'EN10204-3.1',
     heat: analysis.heat_no,
     grade: analysis.alloy_grade,
-    cu: `${analysis.cu_pct}%`,
-    pb: `${analysis.pb_pct}%`,
-    status: analysis.qa_status || 'PASSED',
+    status,
     url: `${origin}/api/print?type=mtc&heat_no=${encodeURIComponent(analysis.heat_no)}`
   });
   const qrSvg = await generateQrCodeSvg(qrPayload, { width: 84, margin: 1 });
@@ -387,31 +414,29 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
   const certId = `MTC-${analysis.heat_no}`;
   const barcodeSvg = generateCode128Svg(certId, { height: 30, moduleWidth: 1.3, fontSize: 9 });
 
-  const chemRows = [
-    { name: 'Copper', sym: 'Cu', val: analysis.cu_pct, limits: `${preset.elements.cu.min}% - ${preset.elements.cu.max}%` },
-    { name: 'Lead', sym: 'Pb', val: analysis.pb_pct, limits: `${preset.elements.pb.min}% - ${preset.elements.pb.max}%` },
-    { name: 'Iron', sym: 'Fe', val: analysis.fe_pct, limits: `Max ${preset.elements.fe.max}%` },
-    { name: 'Tin', sym: 'Sn', val: analysis.sn_pct, limits: preset.elements.sn ? `Max ${preset.elements.sn.max}%` : 'Max 0.30%' },
-    { name: 'Nickel', sym: 'Ni', val: analysis.ni_pct, limits: preset.elements.ni ? `Max ${preset.elements.ni.max}%` : 'Max 0.30%' },
-    { name: 'Aluminium', sym: 'Al', val: analysis.al_pct, limits: preset.elements.al ? `Max ${preset.elements.al.max}%` : 'Max 0.05%' },
-    { name: 'Total Impurities', sym: 'Total Imp.', val: analysis.total_imp_pct, limits: `Max ${preset.elements.total_imp.max}%` },
-    { name: 'Zinc (Remainder)', sym: 'Zn', val: analysis.zn_pct, limits: 'Balance Remainder' }
-  ];
-
-  if (String(analysis.alloy_grade || '').includes('DZR')) {
-    chemRows.splice(3, 0, { name: 'Arsenic', sym: 'As', val: analysis.as_pct, limits: '0.02% - 0.15%' });
-  }
-
-  const chemHtml = chemRows.map((r) => `
+  const chemHtml = ev.chem.map((r) => `
     <tr>
       <td style="font-weight:600;">${escapeHtml(r.name)}</td>
       <td style="text-align:center;font-weight:700;font-family:Consolas,monospace;">${escapeHtml(r.sym)}</td>
-      <td style="text-align:center;color:#475569;">${escapeHtml(r.limits)}</td>
-      <td class="doc-num" style="font-weight:700;color:#0f4f42;">${Number(r.val || 0).toFixed(2)}%</td>
+      <td style="text-align:center;color:#475569;">${escapeHtml(limitText(r.min, r.max, '%'))}</td>
+      <td class="doc-num" style="font-weight:700;color:#0f4f42;">${r.value === null ? '-' : r.value.toFixed(2) + '%'}</td>
       <td style="text-align:center;font-size:9.5px;color:#475569;">OES (ASTM E478)</td>
-      <td style="text-align:center;"><span class="mtc-ok-pill">CONFORMS</span></td>
+      <td style="text-align:center;">${pill(r.state)}</td>
     </tr>
   `).join('');
+  const mechHtml = ev.mech.map((r) => `
+    <tr>
+      <td style="font-weight:600;">${escapeHtml(r.name)}</td>
+      <td style="text-align:center;">${escapeHtml(limitText(r.min, undefined, r.unit))}</td>
+      <td class="doc-num" style="font-weight:700;color:#0f4f42;">${r.value === null ? '-' : escapeHtml(r.key === 'hardness' ? r.shown : `${r.value} ${r.unit}`)}</td>
+      <td style="text-align:center;font-size:9.5px;">${r.key === 'hardness' ? 'ASTM E10 / IS 1500' : 'ASTM E8 / IS 1608'}</td>
+      <td style="text-align:center;">${pill(r.state)}</td>
+    </tr>
+  `).join('');
+  const declarations = [
+    analysis.rohs_compliant ? `<div><strong>RoHS 3:</strong> Complies with Directive 2011/65/EU and amendment (EU) 2015/863.${analysis.rohs_exemption ? ' ' + escapeHtml(analysis.rohs_exemption) + '.' : ''}</div>` : '',
+    analysis.reach_compliant ? '<div style="margin-top:2px;"><strong>REACH (EC 1907/2006):</strong> None of the 240 Substances of Very High Concern (SVHC) exceed 0.1% w/w.</div>' : ''
+  ].filter(Boolean).join('');
 
   const extraCss = `
     .mtc-verify-bar {
@@ -442,6 +467,8 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
       background: #dcfce7;
       color: #166534;
     }
+    .mtc-bad-pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 8.5px; font-weight: 700; background: #fee2e2; color: #b91c1c; }
+    .mtc-na-pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 8.5px; font-weight: 700; background: #f1f5f9; color: #475569; }
     .mtc-compliance {
       background: #f0fdf4;
       border: 1px solid #bbf7d0;
@@ -468,8 +495,8 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
           <div>
             <div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#64748b;">Heat Verification &amp; QA Status</div>
             <div style="font-size:13px;font-weight:800;color:#0f4f42;font-family:Consolas,monospace;">HEAT #${escapeHtml(analysis.heat_no)}</div>
-            <div style="font-size:9.5px;color:${analysis.qa_status === 'REJECTED' ? '#b91c1c' : '#166534'};font-weight:700;">
-              QA STATUS: ${escapeHtml(analysis.qa_status || 'PASSED')} (CONFORMS)
+            <div style="font-size:9.5px;color:${statusColor};font-weight:700;">
+              QA STATUS: ${escapeHtml(status.replace('_', ' '))}
             </div>
           </div>
         </div>
@@ -487,7 +514,7 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
               ['Material / Alloy Grade', preset.alloyName, true],
               ['Standard Specification', preset.standardCode],
               ['Production Batch / Lot', analysis.batch_no || '-'],
-              ['Testing Equipment', analysis.lab_equipment || 'Optical Emission Spectrometer']
+              ['Testing Equipment', analysis.lab_equipment || '-']
             ])}
           </table>
         </div>
@@ -495,9 +522,9 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
           <div class="doc-card-label">Customer &amp; Dispatch Traceability</div>
           <table class="doc-kv-table">
             ${printKit.renderKvRows([
-              ['Customer / Buyer', dispatchInfo.custName || 'Precision Engineering Buyer'],
+              ['Customer / Buyer', dispatchInfo.custName || '-'],
               ['PO Reference', dispatchInfo.poNo || '-'],
-              ['Dispatch DC / Invoice', dispatchInfo.invNo || dispatchInfo.dcNo || 'Direct QA Clearance', true],
+              ['Dispatch DC / Invoice', dispatchInfo.invNo || dispatchInfo.dcNo || '-', true],
               ['Sample / Test Date', formatDate(analysis.sample_date)]
             ])}
           </table>
@@ -530,39 +557,16 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
             <th style="width:82px;text-align:center;">Status</th>
           </tr>
         </thead>
-        <tbody>
-          <tr>
-            <td style="font-weight:600;">Tensile Strength (Rm)</td>
-            <td style="text-align:center;">Min ${preset.mechanical.tensile_mpa.min} MPa</td>
-            <td class="doc-num" style="font-weight:700;color:#0f4f42;">${analysis.tensile_strength_mpa || preset.mechanical.tensile_mpa.default} MPa</td>
-            <td style="text-align:center;font-size:9.5px;">ASTM E8 / IS 1608</td>
-            <td style="text-align:center;"><span class="mtc-ok-pill">CONFORMS</span></td>
-          </tr>
-          <tr>
-            <td style="font-weight:600;">Elongation (A50mm)</td>
-            <td style="text-align:center;">Min ${preset.mechanical.elongation_pct.min}%</td>
-            <td class="doc-num" style="font-weight:700;color:#0f4f42;">${analysis.elongation_pct || preset.mechanical.elongation_pct.default}%</td>
-            <td style="text-align:center;font-size:9.5px;">ASTM E8 / IS 1608</td>
-            <td style="text-align:center;"><span class="mtc-ok-pill">CONFORMS</span></td>
-          </tr>
-          <tr>
-            <td style="font-weight:600;">Hardness (Brinell / Rockwell)</td>
-            <td style="text-align:center;">Min ${preset.mechanical.hardness.min} BHN</td>
-            <td class="doc-num" style="font-weight:700;color:#0f4f42;">${escapeHtml(analysis.hardness_val || preset.mechanical.hardness.default)}</td>
-            <td style="text-align:center;font-size:9.5px;">ASTM E10 / IS 1500</td>
-            <td style="text-align:center;"><span class="mtc-ok-pill">CONFORMS</span></td>
-          </tr>
-        </tbody>
+        <tbody>${mechHtml}</tbody>
       </table>
 
-      <div class="mtc-compliance doc-avoid-break">
-        <div style="font-weight:800;margin-bottom:2px;">Statutory RoHS 3 &amp; REACH Environmental Compliance Declaration</div>
-        <div><strong>RoHS 3:</strong> Complies with Directive 2011/65/EU and amendment (EU) 2015/863. ${escapeHtml(analysis.rohs_exemption || preset.rohsExemption)}.</div>
-        <div style="margin-top:2px;"><strong>REACH (EC 1907/2006):</strong> None of the 240 Substances of Very High Concern (SVHC) exceed 0.1% w/w.</div>
-      </div>
+      ${declarations ? `<div class="mtc-compliance doc-avoid-break">
+        <div style="font-weight:800;margin-bottom:2px;">RoHS &amp; REACH Declaration</div>
+        ${declarations}
+      </div>` : ''}
 
       ${printKit.renderSignatures(comp, {
-        leftLabel: `Tested By (${analysis.tested_by || 'Quality Metallurgist'})`,
+        leftLabel: analysis.tested_by ? `Tested By (${analysis.tested_by})` : 'Tested By',
         middleLabel: 'Verified By (QA / QC Dept.)',
         rightLabel: 'Quality Assurance Authorised Signatory',
         footerNote: `EN 10204 Type 3.1 Certificate — Heat #${analysis.heat_no}`
@@ -582,6 +586,7 @@ async function renderMtcPrintHtml({ analysis, companyInfo = {}, dispatchInfo = {
 
 module.exports = {
   ALLOY_PRESETS,
+  evaluateAnalysis,
   getSpectroList,
   getSpectroByHeatNo,
   saveSpectroAnalysis,

@@ -21,6 +21,7 @@
   let cachedData = null;
   let activeRole = null;
   let activePreset = "all";
+  let activeRange = "30"; // Owner / Plant analytics window: 7 | 30 | 90 | fy
   let activeFrom = "";
   let activeTo = "";
   let chartInstances = [];
@@ -108,6 +109,7 @@
 
       cachedData = data;
       activeRole = data.activeRole || "OWNER";
+      if (!isNonAnalyticsRole(activeRole)) data.analytics = await fetchAnalytics(analyticsRoleOf(activeRole));
       renderDashboard(data);
     } catch (e) {
       console.error("Dashboard load error:", e);
@@ -128,8 +130,8 @@
     if (!contentContainer) return;
 
     if (role === "OWNER") {
-      contentContainer.innerHTML = buildOwnerCockpitHtml(data);
-      renderOwnerCharts(data.trend, data.topCustomers, data.banks);
+      contentContainer.innerHTML = buildAnalyticsCockpitHtml(data);
+      renderAnalyticsCharts(data.analytics);
     } else if (role === "ACCOUNTS_BILLING") {
       contentContainer.innerHTML = buildAccountsCockpitHtml(data);
     } else if (role === "STORE_KEEPER") {
@@ -142,7 +144,8 @@
       contentContainer.innerHTML = buildHRCockpitHtml(data);
     } else {
       // Default to PLANT_MANAGER
-      contentContainer.innerHTML = buildPlantManagerCockpitHtml(data);
+      contentContainer.innerHTML = buildAnalyticsCockpitHtml({ ...data, activeRole: "PLANT_MANAGER" });
+      renderAnalyticsCharts(data.analytics);
     }
 
     // 3. Render Metal Rates if widget present
@@ -195,6 +198,11 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          ${!isNonAnalyticsRole(role) ? `
+          <div class="dash-date-pills dash-range-pills" role="group" aria-label="Analytics range">
+            ${ANALYTICS_RANGES.map(([v, label]) => `<button type="button" class="dash-date-pill ${activeRange === v ? 'active' : ''}" data-range="${v}" aria-pressed="${activeRange === v}">${label}</button>`).join('')}
+          </div>
+          ` : `
           <div class="dash-date-pills">
             <button type="button" class="dash-date-pill ${activePreset === 'all' ? 'active' : ''}" data-preset="all">Current FY</button>
             <button type="button" class="dash-date-pill ${activePreset === 'today' ? 'active' : ''}" data-preset="today">Today</button>
@@ -209,6 +217,7 @@
             <input type="date" id="dash-date-to" class="dash-date-input" value="${activeTo || ''}" />
             <button type="button" id="dash-btn-apply-date" class="dash-apply-btn">Apply</button>
           </div>
+          `}
 
           <button type="button" id="dash-btn-refresh-view" class="dash-apply-btn" style="background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border-color);" title="Refresh live view">↻</button>
         </div>
@@ -223,8 +232,16 @@
       });
     }
 
+    // Wire analytics range pills (Owner / Plant Manager)
+    container.querySelectorAll(".dash-date-pill[data-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeRange = btn.dataset.range;
+        loadDashboard(activeRole);
+      });
+    });
+
     // Wire Date Presets
-    container.querySelectorAll(".dash-date-pill").forEach((btn) => {
+    container.querySelectorAll(".dash-date-pill[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const preset = btn.dataset.preset;
         activePreset = preset;
@@ -270,438 +287,337 @@
   }
 
   // =========================================================================
-  // 1. OWNER COCKPIT (Financial & Growth with Chart.js)
+  // 1-2. OWNER + PLANT MANAGER ANALYTICS COCKPIT
+  // (daily series from /api/dashboard/analytics, helpers in analytics-helpers.js)
   // =========================================================================
-  function buildOwnerCockpitHtml(data) {
-    const kpis = data.kpis || {};
-    const topCust = data.topCustomers || [];
-    const topSupp = data.topSuppliers || [];
-    const banks = data.banks || [];
+  const ANALYTICS_ROLES = {
+    OWNER: {
+      title: "Business overview", sub: "Sales, purchases and margin", chartTitle: "Revenue & spend",
+      kpiColors: ["#7c6cf0", "#f59e42", "#34d399", "#ec4899"],
+      listTitle: "Recent documents", search: "Search doc no or party",
+      largestLabel: "Largest invoice", avgDocLabel: "Avg per invoice", avgDayLabel: "Avg per active day",
+      empty: "No documents in this range.",
+    },
+    PLANT_MANAGER: {
+      title: "Plant floor overview", sub: "Dispatch and inward movement", chartTitle: "Dispatch & inward",
+      kpiColors: ["#7c6cf0", "#22d3ee", "#f59e42", "#ec4899"],
+      listTitle: "Un-invoiced DCs", search: "Search DC no or party",
+      largestLabel: "Largest DC", avgDocLabel: "Avg per DC", avgDayLabel: "Avg DCs per active day",
+      empty: "All dispatched DCs have been billed.",
+    },
+  };
+  const NON_ANALYTICS_ROLES = ["ACCOUNTS_BILLING", "STORE_KEEPER", "PRODUCTION_SUPERVISOR", "QA_INSPECTOR", "HR_PAYROLL"];
+  const isNonAnalyticsRole = (role) => NON_ANALYTICS_ROLES.includes(role);
+  const analyticsRoleOf = (role) => role === "OWNER" ? "OWNER" : "PLANT_MANAGER"; // matches the PLANT_MANAGER fallback in renderDashboard
+  const ANALYTICS_RANGES = [["7", "7D"], ["30", "30D"], ["90", "90D"], ["fy", "FY"]];
+  const SERIES_COLORS = { mfg: "#7c6cf0", lab: "#34d399", pur: "#f59e42" };
+  const HEX_COLORS = ["#1f2523", "#3b2f86", "#7c6cf0", "#ec4899", "#f59e42", "#facc15"];
+  const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const compactIN = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
+  const sumArr = (arr) => arr.reduce((a, b) => a + b, 0);
+  const fmtRs0 = (n) => "Rs. " + Math.round(Number(n) || 0).toLocaleString("en-IN");
+  const fmtNum = (n) => (Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 1 });
+  const fmtAmt = (n) => (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const shortDate = (iso) => iso ? new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" }) : "";
+
+  async function fetchAnalytics(role) {
+    try {
+      const res = await fetch(`/api/dashboard/analytics?role=${encodeURIComponent(role)}&range=${encodeURIComponent(activeRange)}`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json.ok ? json : null;
+    } catch (e) {
+      console.error("Analytics load error:", e);
+      return null;
+    }
+  }
+
+  function smoothPath(pts) {
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)}` +
+        ` ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+
+  function sparkSvg(values, color, id) {
+    if (!values || values.length < 2) return "";
+    const W = 220, H = 48, max = Math.max(...values.map(Math.abs)) || 1;
+    const line = smoothPath(values.map((v, i) => [i * W / (values.length - 1), H - 4 - (Math.max(v, 0) / max) * (H - 10)]));
+    return `<svg class="dash-an-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".45"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+      <path d="${line} L${W},${H} L0,${H} Z" fill="url(#${id})"/>
+      <path d="${line}" fill="none" stroke="${color}" stroke-width="3" opacity=".35" class="dash-an-spark-glow"/>
+      <path d="${line}" fill="none" stroke="${color}" stroke-width="1.6"/>
+    </svg>`;
+  }
+
+  function kpiCardHtml(k, color, i, periodText) {
+    const value = k.fmt === "rs" ? fmtRs0(k.value) : fmtNum(k.value) + (k.suffix || "");
+    let delta;
+    if (k.note) {
+      delta = `<div class="dash-an-kpi-delta is-flat">${escapeHtml(k.note)}</div>`;
+    } else if (k.prev == null) {
+      delta = `<div class="dash-an-kpi-delta is-flat">${periodText}</div>`;
+    } else {
+      const pct = window.ErpAnalytics.pctChange(k.value, k.prev);
+      if (pct == null) {
+        delta = `<div class="dash-an-kpi-delta is-flat">${k.value ? "New" : "No activity"} <span>vs previous ${activeRange} days</span></div>`;
+      } else {
+        const good = k.goodDown ? pct <= 0 : pct >= 0;
+        delta = `<div class="dash-an-kpi-delta ${good ? "is-up" : "is-down"}">${pct >= 0 ? "&uarr;" : "&darr;"} ${Math.abs(pct).toFixed(1)}% <span>vs previous ${activeRange} days</span></div>`;
+      }
+    }
+    return `<div class="dash-an-card dash-an-kpi" style="--c:${color}">
+      <div class="dash-an-kpi-label"><span class="dash-an-dot"></span>${escapeHtml(k.label)}</div>
+      <div class="dash-an-kpi-value">${value}</div>
+      ${delta}
+      ${k.spark ? sparkSvg(k.spark, color, `dash-an-spark-${i}`) : '<div class="dash-an-spark"></div>'}
+    </div>`;
+  }
+
+  function heatmapSvg(heat, fmtV) {
+    const R = 9, w = Math.sqrt(3) * R, gap = 2, pad = 26, rowH = R * 1.5 + gap;
+    const offset = heat.length ? (new Date(heat[0].day + "T00:00:00Z").getUTCDay() + 6) % 7 : 0; // Monday = row 0
+    const cols = Math.ceil((heat.length + offset) / 7);
+    const max = Math.max(0, ...heat.map((h) => h.v));
+    const cells = heat.map((h, i) => {
+      const k = i + offset, col = Math.floor(k / 7), row = k % 7;
+      const cx = pad + col * (w + gap) + (row % 2 ? (w + gap) / 2 : 0) + w / 2, cy = R + row * rowH;
+      const pts = [-90, -30, 30, 90, 150, 210].map((a) => `${(cx + R * Math.cos(a * Math.PI / 180)).toFixed(1)},${(cy + R * Math.sin(a * Math.PI / 180)).toFixed(1)}`).join(" ");
+      const lvl = window.ErpAnalytics.heatLevel(h.v, max);
+      return `<polygon points="${pts}" fill="${HEX_COLORS[lvl]}"${lvl === 5 ? ' class="is-peak"' : ""}><title>${shortDate(h.day)}: ${fmtV(h.v)}</title></polygon>`;
+    }).join("");
+    const labels = ["Mon", "", "Wed", "", "Fri", "", ""].map((t, row) => t ? `<text x="0" y="${(R + row * rowH + 3).toFixed(1)}">${t}</text>` : "").join("");
+    const width = pad + cols * (w + gap) + w / 2, height = R * 2 + 6 * rowH;
+    return `<svg class="dash-an-heat" viewBox="0 0 ${width.toFixed(1)} ${height.toFixed(1)}" role="img" aria-label="Daily activity, last ${heat.length} days">${labels}${cells}</svg>`;
+  }
+
+  function buildAnalyticsCockpitHtml(data) {
+    const role = data.activeRole;
+    const cfg = ANALYTICS_ROLES[role];
+    const a = data.analytics;
+    if (!a) {
+      return `<div class="dash-analytics"><div class="dash-an-card dash-an-empty">Analytics could not be loaded. Use the refresh button to try again.</div></div>${buildQuickLaunchpadHtml()}`;
+    }
+    const isOwner = role === "OWNER";
+    const periodText = activeRange === "fy" ? "Financial year to date" : `Last ${activeRange} days`;
+    const kpis = a.kpis.slice();
+    if (!isOwner) {
+      const crit = (data.kpis && data.kpis.criticalStockCount) || 0;
+      kpis.push({ label: "Critical stock", fmt: "count", value: crit, suffix: crit === 1 ? " item" : " items", note: "Below re-order level", spark: null });
+    }
+
+    // Activity stats (primary metric: sales value for Owner, DC count for Plant).
+    const fmtHeat = isOwner ? fmtRs0 : fmtNum;
+    const heatVals = a.heat.map((h) => h.v);
+    const activeDays = heatVals.filter((v) => v > 0).length;
+    const streaks = window.ErpAnalytics.computeStreaks(heatVals);
+    const busiest = window.ErpAnalytics.busiestWeekday(a.heat);
+    const primaryCount = isOwner ? a.kpis[3].value : a.kpis[0].value;
+    const primaryValue = isOwner ? a.kpis[0].value : a.kpis[1].value;
+    const winActive = a.days.filter((_, i) => a.series[0].count[i] + a.series[1].count[i] > 0).length;
+    const stats = [
+      ["Active days", `${activeDays} / ${a.heat.length}`, `${a.heat.length ? Math.round(activeDays / a.heat.length * 100) : 0}% of days`],
+      ["Current streak", `${streaks.current} day${streaks.current === 1 ? "" : "s"}`, `Longest ${streaks.longest} days`],
+      ["Busiest day", busiest ? WEEKDAYS[busiest.weekday] : "-", busiest ? `Avg ${fmtHeat(busiest.avg)}` : ""],
+      [cfg.largestLabel, a.largest ? fmtRs0(a.largest.amount) : "-", a.largest ? escapeHtml(a.largest.no) : ""],
+      [cfg.avgDocLabel, primaryCount ? fmtRs0(primaryValue / primaryCount) : "-", periodText],
+      [cfg.avgDayLabel, winActive ? (isOwner ? fmtRs0(primaryValue / winActive) : fmtNum(primaryCount / winActive)) : "-", periodText],
+    ];
+
+    const maxAmt = Math.max(0, ...a.list.map((r) => r.amount));
+    const pillFor = (r) => {
+      if (isOwner) return { mfg: ["Mfg invoice", SERIES_COLORS.mfg], lab: ["Labour invoice", SERIES_COLORS.lab], pur: ["Purchase", SERIES_COLORS.pur] }[r.type];
+      const age = r.age || 0;
+      return [age <= 0 ? "Today" : `${age} day${age === 1 ? "" : "s"}`, age <= 1 ? "#34d399" : age <= 5 ? "#f59e42" : "#e07a77"];
+    };
+    const rows = a.list.map((r) => {
+      const [pill, color] = pillFor(r);
+      const sub = r.qty ? `${fmtNum(r.qty)} qty` : "";
+      const action = isOwner
+        ? `<span class="dash-an-muted-num" title="Taxable value">${fmtAmt(r.taxable)}</span>`
+        : `<button type="button" class="btn dash-btn-bill" data-type="${r.type === "lab" ? "Labour" : "Mfg"}">Bill Now</button>`;
+      return `<div class="dash-an-row" data-search="${escapeHtml(`${r.no} ${r.party}`.toLowerCase())}">
+        <div class="dash-an-doc">
+          <div class="dash-an-no">${escapeHtml(r.no)}${isOwner ? "" : ` <small>${r.type === "lab" ? "Labour DC" : "Mfg DC"}</small>`}</div>
+          <div class="dash-an-party">${escapeHtml(r.party)} &middot; ${shortDate(r.day)}</div>
+          <div class="dash-an-share"><span style="width:${maxAmt ? Math.max(2, Math.round(r.amount / maxAmt * 100)) : 0}%;background:${SERIES_COLORS[r.type] || color}"></span></div>
+        </div>
+        <div class="dash-an-amt">${fmtAmt(r.amount)}<small>${sub}</small></div>
+        <div><span class="dash-an-pill" style="--c:${color}">${pill}</span></div>
+        <div class="dash-an-act">${action}</div>
+      </div>`;
+    }).join("");
 
     return `
-      <!-- Top 5 Executive KPI Cards -->
-      <div class="dash-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
-        <div class="dash-kpi-card kpi-blue">
-          <div class="dash-kpi-label">TOTAL NET SALES</div>
-          <div class="dash-kpi-value">${fmtRs(kpis.totalSales)}</div>
-          <div class="dash-kpi-sub">Mfg: ${fmtRs(kpis.salesMfg)} | Labour: ${fmtRs(kpis.salesLabour)}</div>
+      <div class="dash-analytics">
+        <div class="dash-an-header">
+          <h2>${cfg.title}</h2>
+          <p>${cfg.sub} &middot; ${periodText} &middot; ${shortDate(a.from)} &ndash; ${shortDate(a.to)}</p>
         </div>
 
-        <div class="dash-kpi-card kpi-green">
-          <div class="dash-kpi-label">INWARD PURCHASES</div>
-          <div class="dash-kpi-value">${fmtRs(kpis.totalPurchases)}</div>
-          <div class="dash-kpi-sub">${kpis.purchasesCount || 0} Inward Bills Cleared</div>
-        </div>
+        <div class="dash-an-kpis">${kpis.map((k, i) => kpiCardHtml(k, cfg.kpiColors[i], i, periodText)).join("")}</div>
 
-        <div class="dash-kpi-card kpi-amber">
-          <div class="dash-kpi-label">ESTIMATED GROSS MARGIN</div>
-          <div class="dash-kpi-value">${fmtRs(kpis.grossMargin)}</div>
-          <div class="dash-kpi-sub" style="color: ${Number(kpis.grossMargin) >= 0 ? 'var(--success, #34c759)' : 'var(--danger, #ff3b30)'}; font-weight: bold;">
-            ${Number(kpis.grossMarginPct || 0).toFixed(1)}% Gross Margin
+        <div class="dash-an-card dash-an-chart">
+          <div class="dash-an-head">
+            <div>
+              <div class="dash-an-title">${cfg.chartTitle}</div>
+              <div class="dash-an-sub">Daily, stacked by business line</div>
+            </div>
+            <div class="dash-an-tabs" role="group" aria-label="Chart metric">
+              <button type="button" data-metric="value" aria-pressed="true">Value &#8377;</button>
+              <button type="button" data-metric="count" aria-pressed="false">Documents</button>
+            </div>
+          </div>
+          <div class="dash-an-totals">
+            ${a.series.map((s, i) => `<div><span>${escapeHtml(s.name)}</span><b id="dash-an-total-${i}">${fmtRs0(sumArr(s.value))}</b></div>`).join("")}
+          </div>
+          <div class="dash-an-plot">
+            <div class="dash-an-canvas"><canvas id="dash-an-main" aria-label="${cfg.chartTitle} chart"></canvas></div>
+            <div class="dash-an-events" id="dash-an-events" aria-hidden="true"></div>
+          </div>
+          <div class="dash-an-chips">
+            ${a.series.map((s, i) => `<button type="button" class="dash-an-chip" data-series="${i}" aria-pressed="true" style="--c:${SERIES_COLORS[s.key]}"><span class="dash-an-dot"></span>${escapeHtml(s.name)}</button>`).join("")}
           </div>
         </div>
 
-        <div class="dash-kpi-card kpi-blue">
-          <div class="dash-kpi-label">BANK &amp; CASH LIQUIDITY</div>
-          <div class="dash-kpi-value">${fmtRs(kpis.bankBalance)}</div>
-          <div class="dash-kpi-sub">${banks.length} Active Accounts</div>
-        </div>
+        <div class="dash-an-bottom">
+          <div class="dash-an-card dash-an-list">
+            <div class="dash-an-head">
+              <div class="dash-an-title">${cfg.listTitle} <span class="dash-an-count">${a.listTotal}</span></div>
+              <label class="dash-an-search">
+                <span class="sr-only">${cfg.search}</span>
+                <input type="search" id="dash-an-search" placeholder="${cfg.search}..." autocomplete="off" />
+              </label>
+            </div>
+            <div class="dash-an-rows" id="dash-an-rows">${rows || `<div class="dash-an-empty">${cfg.empty}</div>`}</div>
+            <div class="dash-an-foot" id="dash-an-foot">${a.list.length ? `Showing ${a.list.length} of ${a.listTotal}` : ""}</div>
+          </div>
 
-        <div class="dash-kpi-card kpi-red">
-          <div class="dash-kpi-label">RECEIVABLES vs PAYABLES</div>
-          <div class="dash-kpi-value" style="font-size: 16px;">Rec: ${fmtRs(kpis.receivables)}</div>
-          <div class="dash-kpi-sub">Pay: ${fmtRs(kpis.payables)}</div>
-        </div>
-      </div>
-
-      <!-- Interactive Chart.js Graphs Grid -->
-      <div class="dash-charts-grid">
-        <div class="dash-chart-card">
-          <div class="dash-chart-header">
-            <span class="dash-chart-title">Monthly Sales vs Purchases Trend</span>
-            <span class="dash-chart-badge">Monthly Comparison</span>
-          </div>
-          <div class="dash-chart-body">
-            <canvas id="chart-revenue-trend"></canvas>
-          </div>
-        </div>
-
-        <div class="dash-chart-card">
-          <div class="dash-chart-header">
-            <span class="dash-chart-title">Top 5 Customers by Revenue</span>
-            <span class="dash-chart-badge">Client Concentration</span>
-          </div>
-          <div class="dash-chart-body">
-            <canvas id="chart-top-customers"></canvas>
-          </div>
-        </div>
-
-        <div class="dash-chart-card">
-          <div class="dash-chart-header">
-            <span class="dash-chart-title">Bank Liquidity Distribution</span>
-            <span class="dash-chart-badge">Capital Allocation</span>
-          </div>
-          <div class="dash-chart-body">
-            <canvas id="chart-banks-liquidity"></canvas>
+          <div class="dash-an-card dash-an-activity">
+            <div class="dash-an-head"><div class="dash-an-title">Activity</div><div class="dash-an-sub">Last 12 weeks</div></div>
+            ${heatmapSvg(a.heat, fmtHeat)}
+            <div class="dash-an-legend">Less ${HEX_COLORS.map((c) => `<span style="background:${c}"></span>`).join("")} More</div>
+            <div class="dash-an-stats">
+              ${stats.map(([l, v, s]) => `<div><span>${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ""}</div>`).join("")}
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Financial Detail Tables Grid -->
-      <div class="dash-tables-grid">
-        <!-- Top 5 Customers -->
-        <div class="dash-panel">
-          <div class="dash-panel-header">
-            <span class="dash-panel-title">Top Customers by Revenue</span>
-            <span class="dash-panel-subbadge">Sales Leaders</span>
-          </div>
-          <div class="dash-table-wrap">
-            <table class="dash-table">
-              <thead>
-                <tr>
-                  <th style="width: 50px; text-align: center;">#</th>
-                  <th>Customer Name</th>
-                  <th style="width: 90px; text-align: right;">Invoices</th>
-                  <th style="width: 140px; text-align: right;">Total Sales (Rs)</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${topCust.length ? topCust.map((c, i) => `
-                  <tr>
-                    <td style="text-align: center; font-weight: bold; color: var(--primary);">${i + 1}</td>
-                    <td style="font-weight: 600; color: var(--text-main);">${escapeHtml(c.name)}</td>
-                    <td style="text-align: right; font-family: var(--font-mono);">${c.count}</td>
-                    <td style="text-align: right; font-family: var(--font-mono); font-weight: 700;">${fmtRs(c.total)}</td>
-                  </tr>
-                `).join('') : '<tr><td colspan="4" style="text-align: center; color: #888; padding: 12px;">No sales recorded for this period.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Top 5 Suppliers -->
-        <div class="dash-panel">
-          <div class="dash-panel-header">
-            <span class="dash-panel-title">Top Suppliers by Purchases</span>
-            <span class="dash-panel-subbadge">Procurement Leaders</span>
-          </div>
-          <div class="dash-table-wrap">
-            <table class="dash-table">
-              <thead>
-                <tr>
-                  <th style="width: 50px; text-align: center;">#</th>
-                  <th>Supplier / Vendor Name</th>
-                  <th style="width: 90px; text-align: right;">Bills</th>
-                  <th style="width: 140px; text-align: right;">Total Purchases (Rs)</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${topSupp.length ? topSupp.map((s, i) => `
-                  <tr>
-                    <td style="text-align: center; font-weight: bold; color: var(--primary);">${i + 1}</td>
-                    <td style="font-weight: 600; color: var(--text-main);">${escapeHtml(s.name)}</td>
-                    <td style="text-align: right; font-family: var(--font-mono);">${s.count}</td>
-                    <td style="text-align: right; font-family: var(--font-mono); font-weight: 700;">${fmtRs(s.total)}</td>
-                  </tr>
-                `).join('') : '<tr><td colspan="4" style="text-align: center; color: #888; padding: 12px;">No purchases recorded for this period.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Live Metal Rates Benchmark Ticker -->
-      ${buildMetalRatesTickerHtml()}
-
-      <!-- Quick Operations Launchpad -->
       ${buildQuickLaunchpadHtml()}
     `;
   }
 
-  function renderOwnerCharts(trendData, topCustData, banksData) {
-    if (typeof window.Chart === "undefined") {
-      console.warn("Chart.js not loaded, skipping chart rendering");
-      return;
+  function renderAnalyticsCharts(a) {
+    const canvas = document.getElementById("dash-an-main");
+    if (!a || !canvas || typeof Chart === "undefined") return;
+    let metric = "value";
+    const fmtMetric = (v) => metric === "value" ? fmtRs0(v) : `${fmtNum(v)} docs`;
+
+    function drawEvents(chart) {
+      const box = document.getElementById("dash-an-events");
+      if (!box || !chart.scales.x) return;
+      box.innerHTML = a.series.map((s, si) => chart.isDatasetVisible(si) ? s.count.map((c, i) => c > 0
+        ? `<span style="left:${chart.scales.x.getPixelForValue(i).toFixed(1)}px;top:${si * 9}px;background:${SERIES_COLORS[s.key]}"></span>` : "").join("") : "").join("");
     }
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    const textColor = isDark ? "#cbd5e1" : "#475569";
-    const gridColor = isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)";
 
-    // 1. Sales vs Purchases Trend
-    const ctxTrend = document.getElementById("chart-revenue-trend");
-    if (ctxTrend) {
-      const labels = (trendData || []).map(t => t.label || "");
-      const salesVals = (trendData || []).map(t => Number(t.sales || 0));
-      const purchVals = (trendData || []).map(t => Number(t.purch || 0));
-
-      const chartTrend = new window.Chart(ctxTrend, {
-        type: "bar",
-        data: {
-          labels: labels.length ? labels : ["Current Period"],
-          datasets: [
-            {
-              label: "Net Sales (Rs)",
-              data: salesVals.length ? salesVals : [0],
-              backgroundColor: "rgba(37, 99, 235, 0.8)",
-              borderColor: "#2563eb",
-              borderWidth: 1.5,
-              borderRadius: 4
+    const chart = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: a.days.map(shortDate),
+        datasets: a.series.map((s, i) => {
+          const color = SERIES_COLORS[s.key];
+          return {
+            label: s.name,
+            data: s.value.slice(),
+            borderColor: color,
+            borderWidth: 1.8,
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            pointHoverBackgroundColor: "#0b0d0c",
+            fill: i === 0 ? "origin" : "-1",
+            backgroundColor: (ctx) => {
+              const area = ctx.chart.chartArea;
+              if (!area) return color + "40";
+              const g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+              g.addColorStop(0, color + "8c");
+              g.addColorStop(1, color + "1f");
+              return g;
             },
-            {
-              label: "Inward Purchases (Rs)",
-              data: purchVals.length ? purchVals : [0],
-              backgroundColor: "rgba(16, 185, 129, 0.8)",
-              borderColor: "#10b981",
-              borderWidth: 1.5,
-              borderRadius: 4
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { labels: { color: textColor, font: { weight: 600, size: 11 } } },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => ` ${ctx.dataset.label}: Rs. ${Number(ctx.raw || 0).toLocaleString('en-IN')}`
-              }
-            }
+          };
+        }),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 300 },
+        interaction: { mode: "index", intersect: false },
+        onResize: (c) => requestAnimationFrame(() => drawEvents(c)),
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "rgba(16,19,18,0.95)", borderColor: "#2c3330", borderWidth: 1,
+            titleColor: "#8e9b96", bodyColor: "#e4e8e6", padding: 10, boxPadding: 4, usePointStyle: true,
+            callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${fmtMetric(ctx.parsed.y)}` },
           },
-          scales: {
-            x: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
-            y: {
-              ticks: {
-                color: textColor,
-                font: { size: 10 },
-                callback: (v) => "Rs. " + (v >= 100000 ? (v / 100000).toFixed(1) + "L" : (v / 1000).toFixed(0) + "k")
-              },
-              grid: { color: gridColor }
-            }
-          }
-        }
-      });
-      chartInstances.push(chartTrend);
-    }
-
-    // 2. Top 5 Customers Horizontal Bar Chart
-    const ctxCust = document.getElementById("chart-top-customers");
-    if (ctxCust) {
-      const custLabels = (topCustData || []).map(c => c.name.length > 18 ? c.name.slice(0, 16) + '...' : c.name);
-      const custVals = (topCustData || []).map(c => Number(c.total || 0));
-
-      const chartCust = new window.Chart(ctxCust, {
-        type: "bar",
-        data: {
-          labels: custLabels.length ? custLabels : ["No Data"],
-          datasets: [
-            {
-              axis: "y",
-              label: "Sales (Rs)",
-              data: custVals.length ? custVals : [0],
-              backgroundColor: [
-                "rgba(99, 102, 241, 0.85)",
-                "rgba(59, 130, 246, 0.85)",
-                "rgba(14, 165, 233, 0.85)",
-                "rgba(20, 184, 166, 0.85)",
-                "rgba(16, 185, 129, 0.85)"
-              ],
-              borderRadius: 4
-            }
-          ]
         },
-        options: {
-          indexAxis: "y",
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => ` Sales: Rs. ${Number(ctx.raw || 0).toLocaleString('en-IN')}`
-              }
-            }
+        scales: {
+          x: { grid: { display: false }, border: { display: false }, ticks: { color: "#84918c", maxTicksLimit: 8, maxRotation: 0, font: { size: 10 } } },
+          y: {
+            stacked: true, beginAtZero: true,
+            grid: { color: "rgba(255,255,255,0.05)" }, border: { display: false },
+            ticks: { color: "#84918c", maxTicksLimit: 5, font: { size: 10 }, callback: (v) => metric === "value" ? compactIN.format(v) : v },
           },
-          scales: {
-            x: {
-              ticks: {
-                color: textColor,
-                font: { size: 10 },
-                callback: (v) => "Rs. " + (v >= 100000 ? (v / 100000).toFixed(1) + "L" : (v / 1000).toFixed(0) + "k")
-              },
-              grid: { color: gridColor }
-            },
-            y: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } }
-          }
-        }
-      });
-      chartInstances.push(chartCust);
-    }
-
-    // 3. Bank Liquidity Doughnut Chart
-    const ctxBanks = document.getElementById("chart-banks-liquidity");
-    if (ctxBanks) {
-      const bankLabels = (banksData || []).map(b => b.name);
-      const bankVals = (banksData || []).map(b => Math.max(0, Number(b.balance || 0)));
-
-      const chartBanks = new window.Chart(ctxBanks, {
-        type: "doughnut",
-        data: {
-          labels: bankLabels.length ? bankLabels : ["No Accounts"],
-          datasets: [
-            {
-              data: bankVals.length ? bankVals : [1],
-              backgroundColor: [
-                "#3b82f6",
-                "#10b981",
-                "#f59e0b",
-                "#8b5cf6",
-                "#ec4899",
-                "#06b6d4"
-              ],
-              borderWidth: 2,
-              borderColor: isDark ? "#1e293b" : "#ffffff"
-            }
-          ]
         },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { position: "right", labels: { color: textColor, font: { size: 10 } } },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => ` ${ctx.label}: Rs. ${Number(ctx.raw || 0).toLocaleString('en-IN')}`
-              }
-            }
-          }
-        }
+      },
+    });
+    chartInstances.push(chart);
+    requestAnimationFrame(() => drawEvents(chart));
+
+    document.querySelectorAll(".dash-an-tabs button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        metric = btn.dataset.metric;
+        document.querySelectorAll(".dash-an-tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        chart.data.datasets.forEach((ds, i) => { ds.data = a.series[i][metric].slice(); });
+        chart.update();
+        a.series.forEach((s, i) => {
+          const el = document.getElementById(`dash-an-total-${i}`);
+          if (el) el.textContent = fmtMetric(sumArr(s[metric]));
+        });
       });
-      chartInstances.push(chartBanks);
+    });
+
+    document.querySelectorAll(".dash-an-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const i = Number(chip.dataset.series);
+        const visible = !chart.isDatasetVisible(i);
+        chart.setDatasetVisibility(i, visible);
+        chip.setAttribute("aria-pressed", String(visible));
+        chart.update();
+        drawEvents(chart);
+      });
+    });
+
+    const search = document.getElementById("dash-an-search");
+    if (search) {
+      search.addEventListener("input", () => {
+        const q = search.value.trim().toLowerCase();
+        const rows = document.querySelectorAll("#dash-an-rows .dash-an-row");
+        let shown = 0;
+        rows.forEach((row) => {
+          const hit = !q || row.dataset.search.includes(q);
+          row.hidden = !hit;
+          if (hit) shown += 1;
+        });
+        const foot = document.getElementById("dash-an-foot");
+        if (foot && rows.length) foot.textContent = q ? `${shown} matching of ${rows.length} shown` : `Showing ${rows.length} of ${a.listTotal}`;
+      });
     }
-  }
-
-  // =========================================================================
-  // 2. PLANT MANAGER COCKPIT (Operations & Dispatch Oversight)
-  // =========================================================================
-  function buildPlantManagerCockpitHtml(data) {
-    const kpis = data.kpis || {};
-    const uninvoicedDcs = data.uninvoicedDcs || [];
-    const stockWatch = data.stockWatch || [];
-    const recentInvoices = data.recentInvoices || [];
-
-    return `
-      <div class="dash-kpi-grid">
-        <div class="dash-kpi-card kpi-blue">
-          <div class="dash-kpi-label">TOTAL SALES (FY)</div>
-          <div class="dash-kpi-value">${fmtRs(kpis.totalSales)}</div>
-          <div class="dash-kpi-sub">Mfg: ${fmtRs(kpis.salesMfg)} | Labour: ${fmtRs(kpis.salesLabour)}</div>
-        </div>
-
-        <div class="dash-kpi-card kpi-green">
-          <div class="dash-kpi-label">PURCHASES (INWARD BILLS)</div>
-          <div class="dash-kpi-value">${fmtRs(kpis.totalPurchases)}</div>
-          <div class="dash-kpi-sub">${kpis.purchasesCount || 0} Inward Bills Cleared</div>
-        </div>
-
-        <div class="dash-kpi-card kpi-amber">
-          <div class="dash-kpi-label">UN-INVOICED OUTWARD DCS</div>
-          <div class="dash-kpi-value">${fmtRs(kpis.pendingDcVal)}</div>
-          <div class="dash-kpi-sub">${kpis.pendingDcCount || 0} DCs Awaiting Billing</div>
-        </div>
-
-        <div class="dash-kpi-card kpi-red">
-          <div class="dash-kpi-label">CRITICAL STOCK WATCH</div>
-          <div class="dash-kpi-value">${kpis.criticalStockCount || 0} Items</div>
-          <div class="dash-kpi-sub" style="color: ${kpis.criticalStockCount > 0 ? 'var(--danger, #ff3b30)' : 'var(--success, #34c759)'}; font-weight: bold;">
-            ${kpis.criticalStockCount > 0 ? 'Action Required: Below ROL' : 'Stock Levels Healthy'}
-          </div>
-        </div>
-      </div>
-
-      <!-- Live Metal Rates Benchmark Ticker -->
-      ${buildMetalRatesTickerHtml()}
-
-      <!-- Quick Operations Launchpad -->
-      ${buildQuickLaunchpadHtml()}
-
-      <!-- Split Operational Tables Grid -->
-      <div class="dash-tables-grid">
-        <!-- Un-invoiced DCs -->
-        <div class="dash-panel">
-          <div class="dash-panel-header">
-            <span class="dash-panel-title">Outward DCs Pending Invoicing (Action Required)</span>
-            <span class="dash-panel-subbadge">Top Dispatches</span>
-          </div>
-          <div class="dash-table-wrap">
-            <table class="dash-table">
-              <thead>
-                <tr>
-                  <th style="width: 130px;">DC No</th>
-                  <th style="width: 95px;">Date</th>
-                  <th style="width: 65px; text-align: center;">Type</th>
-                  <th>Customer Name</th>
-                  <th style="width: 80px; text-align: right;">Qty</th>
-                  <th style="width: 110px; text-align: right;">Value</th>
-                  <th style="width: 105px; text-align: center;">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${uninvoicedDcs.length ? uninvoicedDcs.map(d => `
-                  <tr>
-                    <td style="font-weight: 600; font-family: var(--font-mono); color: var(--primary);">${escapeHtml(d.dcNo)}</td>
-                    <td>${escapeHtml(d.date)}</td>
-                    <td style="text-align: center;"><span class="badge ${d.type === 'Labour' ? 'badge-info' : 'badge-primary'}">${d.type}</span></td>
-                    <td style="font-weight: 600; color: var(--text-main);" title="${escapeHtml(d.custName)}">${escapeHtml(d.custName)}</td>
-                    <td style="text-align: right; font-family: var(--font-mono); font-weight: 600;">${d.qty.toLocaleString('en-IN')}</td>
-                    <td style="text-align: right; font-family: var(--font-mono); font-weight: 700;">${fmtRs(d.val)}</td>
-                    <td style="text-align: center;">
-                      <button type="button" class="btn dash-btn-bill" data-type="${d.type}">Bill Now &gt;&gt;</button>
-                    </td>
-                  </tr>
-                `).join('') : '<tr><td colspan="7" style="text-align: center; color: var(--success, #34c759); padding: 12px; font-weight: bold;">[OK] All dispatched Delivery Challans have been billed!</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Critical Stock Watch -->
-        <div class="dash-panel">
-          <div class="dash-panel-header">
-            <span class="dash-panel-title">Critical Stock Watchlist (Below or Near ROL)</span>
-            <span class="dash-panel-subbadge">Re-Order Alerts</span>
-          </div>
-          <div class="dash-table-wrap">
-            <table class="dash-table">
-              <thead>
-                <tr>
-                  <th style="width: 110px;">Item Code</th>
-                  <th>Material Description</th>
-                  <th style="width: 65px; text-align: center;">UOM</th>
-                  <th style="width: 90px; text-align: right;">Stock</th>
-                  <th style="width: 90px; text-align: right;">ROL</th>
-                  <th style="width: 95px; text-align: center;">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${stockWatch.length ? stockWatch.map(item => `
-                  <tr>
-                    <td style="font-weight: 600; font-family: var(--font-mono); color: var(--primary);">${escapeHtml(item.code)}</td>
-                    <td style="font-weight: 600; color: var(--text-main);">${escapeHtml(item.name)}</td>
-                    <td style="text-align: center;"><span class="dash-metal-sym-pill badge-generic">${escapeHtml(item.uom)}</span></td>
-                    <td style="text-align: right; color: var(--danger, #ff3b30); font-weight: bold; font-family: var(--font-mono);">${item.stock.toLocaleString('en-IN')}</td>
-                    <td style="text-align: right; font-weight: bold; font-family: var(--font-mono);">${item.rol.toLocaleString('en-IN')}</td>
-                    <td style="text-align: center;">
-                      <button type="button" class="btn dash-btn-po" data-itemcode="${escapeHtml(item.code)}">Raise PO</button>
-                    </td>
-                  </tr>
-                `).join('') : '<tr><td colspan="6" style="text-align: center; color: var(--success, #34c759); padding: 12px; font-weight: bold;">[OK] All inventory items are above their Re-Order Level.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    `;
   }
 
   // =========================================================================
@@ -1218,28 +1134,6 @@
   // =========================================================================
   // SHARED REUSABLE COMPONENTS
   // =========================================================================
-  function buildMetalRatesTickerHtml() {
-    return `
-      <div class="dash-metal-strip" id="dash-metal-strip">
-        <div class="dash-metal-header">
-          <div class="dash-metal-title-wrap">
-            <span class="dash-metal-live-dot" title="Real-Time Market Stream Active"></span>
-            <span class="dash-metal-title">Live Metal Rates &amp; Mandi Benchmark</span>
-            <span class="dash-metal-badge">MCX &bull; Jamnagar &bull; Forex</span>
-          </div>
-          <div class="dash-metal-actions">
-            <span id="dash-metal-timestamp" class="dash-metal-time">Syncing live benchmark...</span>
-            <button type="button" id="btn-metal-edit-modal" class="dash-metal-action-btn" title="Set Today's Factory / Mandi Yard Rates">Set Mandi Rates</button>
-            <button type="button" id="btn-metal-refresh" class="dash-metal-action-btn" title="Refresh Live Market Rates">↻ Refresh</button>
-          </div>
-        </div>
-        <div class="dash-metal-grid" id="dash-metal-cards">
-          <!-- Dynamically populated -->
-        </div>
-      </div>
-    `;
-  }
-
   function buildQuickLaunchpadHtml() {
     return `
       <div class="dash-launchpad">
@@ -1264,58 +1158,62 @@
   // =========================================================================
   // METAL RATES RENDERING & MODAL
   // =========================================================================
-  function renderMetalRates(rates) {
-    const container = document.getElementById("dash-metal-cards");
-    const tsEl = document.getElementById("dash-metal-timestamp");
-    if (!container) return;
+  let hasMetalRates = false;
 
-    if (!rates || !rates.length) {
-      container.innerHTML = '<div style="color: #64748b; font-size: 11px; padding: 6px;">Live metal benchmarks syncing...</div>';
-      return;
+  // Live rates band under the top bar: visible with the Live Dashboard or when idle
+  // (dashboard off, no screen open); hidden while any screen is open.
+  function syncMetalTicker() {
+    const band = document.getElementById("metal-ticker");
+    if (!band) return;
+    const openPanels = typeof window.erpGetOpenPanels === "function" ? window.erpGetOpenPanels() : [];
+    const show = hasMetalRates && isSessionActive() && (isDashboardVisible || openPanels.length === 0);
+    if (band.hidden === show) band.hidden = !show;
+  }
+
+  async function refreshMetalTicker() {
+    try {
+      const res = await fetch("/api/metal-rates");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok) renderMetalRates(data.rates);
+    } catch (e) {
+      console.warn("Metal rates refresh failed:", e);
     }
+  }
+
+  function renderMetalRates(rates) {
+    const container = document.getElementById("metal-ticker-items");
+    const tsEl = document.getElementById("dash-metal-timestamp");
+    if (!container || !rates || !rates.length) return;
 
     if (tsEl) {
-      const now = new Date();
-      tsEl.textContent = `Synced: ${now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+      tsEl.textContent = `Synced ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
     }
 
-    const metalPillMeta = {
-      COPPER_MCX: { badgeClass: "badge-copper" },
-      BRASS_ROD: { badgeClass: "badge-brass" },
-      BRASS_HONEY_SCRAP: { badgeClass: "badge-honey" },
-      ZINC_MCX: { badgeClass: "badge-zinc" },
-      ALUMINIUM_INGOT: { badgeClass: "badge-aluminium" },
-      LEAD_INGOT: { badgeClass: "badge-lead" },
-      USD_INR: { badgeClass: "badge-forex" }
-    };
-
-    container.innerHTML = rates.map((m) => {
-      const info = metalPillMeta[m.metal_code] || { badgeClass: "badge-generic" };
+    const sep = '<span class="metal-ticker-sep" aria-hidden="true"></span>';
+    const itemsHtml = rates.map((m) => {
       const chgPct = Number(m.change_pct || 0);
-      const isUp = chgPct > 0;
-      const isZero = chgPct === 0;
-      const trendClass = isZero ? "metal-trend-flat" : (isUp ? "metal-trend-up" : "metal-trend-down");
-      const trendArrow = isZero ? "● " : (isUp ? "▲ +" : "▼ ");
+      const trendClass = chgPct === 0 ? "metal-trend-flat" : (chgPct > 0 ? "metal-trend-up" : "metal-trend-down");
+      const trendArrow = chgPct === 0 ? "● " : (chgPct > 0 ? "▲ +" : "▼ ");
       const rateFormatted = Number(m.rate).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const unitClean = m.unit ? m.unit.replace(/^Rs\.\s*/i, "").trim() : "/ kg";
-
       return `
-        <div class="dash-metal-card" data-code="${escapeHtml(m.metal_code)}" title="${escapeHtml(m.source || 'Benchmark')} | High: ₹${m.high_rate || rateFormatted} | Low: ₹${m.low_rate || rateFormatted}">
-          <div class="dash-metal-card-header">
-            <span class="dash-metal-sym-pill ${info.badgeClass}">${escapeHtml(m.symbol)}</span>
-            <span class="dash-metal-trend ${trendClass}">${trendArrow}${Math.abs(chgPct).toFixed(2)}%</span>
-          </div>
-          <div class="dash-metal-card-name" title="${escapeHtml(m.metal_name)}">${escapeHtml(m.metal_name)}</div>
-          <div class="dash-metal-card-price">
-            <span class="dash-metal-currency">₹</span><span class="dash-metal-number">${rateFormatted}</span>
-            <span class="dash-metal-unit">${escapeHtml(unitClean)}</span>
-          </div>
-          <div class="dash-metal-card-meta">
-            <span class="dash-metal-source-tag">${escapeHtml(m.source || 'Benchmark')}</span>
-          </div>
-        </div>
+        <span class="metal-ticker-item" data-code="${escapeHtml(m.metal_code)}" title="${escapeHtml(m.metal_name)} | ${escapeHtml(m.source || 'Benchmark')} | High: ₹${m.high_rate || rateFormatted} | Low: ₹${m.low_rate || rateFormatted}">
+          <span class="metal-ticker-sym">${escapeHtml(m.symbol)}</span>
+          <span class="metal-ticker-rate">₹${rateFormatted}</span>
+          <span class="metal-ticker-trend ${trendClass}">${trendArrow}${Math.abs(chgPct).toFixed(2)}%</span>
+        </span>
       `;
-    }).join('');
+    }).join(sep);
+    // Two identical groups scroll by -50% for a seamless loop; the copy is hidden from screen readers.
+    container.innerHTML = `
+      <div class="metal-ticker-track">
+        <span class="metal-ticker-group">${itemsHtml}${sep}</span>
+        <span class="metal-ticker-group" aria-hidden="true">${itemsHtml}${sep}</span>
+      </div>
+    `;
+
+    hasMetalRates = true;
+    syncMetalTicker();
   }
 
   async function openMetalRatesModal() {
@@ -1509,6 +1407,7 @@
     if (typeof window.erpRenderTabStrip === "function") {
       window.erpRenderTabStrip();
     }
+    syncMetalTicker();
   }
 
   function bindQuickLaunchers() {
@@ -1565,13 +1464,13 @@
       { id: "dash-btn-barcode-hub", fn: () => {
         toggleDashboard(false);
         if (typeof window.openBarcodeModal === "function") {
-          window.openBarcodeModal({ itemCode: "B1", heatNo: "HT-BRASS-704", batchNo: "BT-2026-081" });
+          window.openBarcodeModal({});
         }
       }},
       { id: "dash-btn-refresh", fn: () => loadDashboard(activeRole, activeFrom, activeTo) },
       { id: "dash-btn-close-cockpit", fn: () => toggleDashboard(false) },
       { id: "btn-metal-edit-modal", fn: () => openMetalRatesModal() },
-      { id: "btn-metal-refresh", fn: () => loadDashboard(activeRole, activeFrom, activeTo) },
+      { id: "btn-metal-refresh", fn: () => (isDashboardVisible ? loadDashboard(activeRole, activeFrom, activeTo) : refreshMetalTicker()) },
       { id: "metal-modal-close-x", fn: () => closeMetalRatesModal() },
       { id: "metal-modal-btn-close", fn: () => closeMetalRatesModal() },
       { id: "metal-modal-btn-save", fn: () => saveMetalRatesFromModal() },
@@ -1600,12 +1499,15 @@
   setInterval(() => {
     if (isDashboardVisible && isSessionActive()) {
       loadDashboard(activeRole, activeFrom, activeTo);
+    } else if (isSessionActive() && !document.getElementById("metal-ticker")?.hidden) {
+      refreshMetalTicker();
     }
   }, 60000);
 
   // Global Exports
   window.loadDashboard = loadDashboard;
   window.toggleDashboard = toggleDashboard;
+  window.erpSyncMetalTicker = syncMetalTicker;
   window.minimizeDashboard = () => toggleDashboard(false);
   window.initDashboard = (session) => {
     if (session && (session.role_key || session.roleKey)) {

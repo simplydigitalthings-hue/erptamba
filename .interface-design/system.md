@@ -1,5 +1,8 @@
 # Premium Tamba
 
+> Visual system superseded by `smart-erp/DESIGN_SYSTEM.md` (Foundry Control Room: dark graphite, copper actions,
+> multi-colour data series). The structure and preservation rules below still apply.
+
 Approved reference: the Premium Tamba login concept. Its photographic/editorial
 brand region and separate credential region are the visual reference for the
 live ERP, not a separate product or authentication system.

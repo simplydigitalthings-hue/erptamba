@@ -70,6 +70,7 @@
     btnLast: document.getElementById("dcout-btn-last"),
     btnPrint: document.getElementById("dcout-btn-print")
   };
+  const flags = window.erpFlags(dom.section, dom.btnSave); // inline Save errors (window-kit.js)
 
   function fmt2(v) {
     const n = Number(v);
@@ -77,7 +78,7 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().slice(0, 10);
+    return window.erpToday();
   }
 
   function escapeHtml(str) {
@@ -312,15 +313,11 @@
     const itemId = Number(dom.lineItem.value || 0);
     const sel = dom.lineItem.selectedOptions[0];
     if (!itemId || !sel) {
-      alert("Please select an Item Code / Part No.");
-      dom.lineItem.focus();
-      return;
+      return flags.stop(dom.lineItem, "Pick the item to send.");
     }
     const qty = Number(dom.lineQty.value || 0);
-    if (qty <= 0) {
-      alert("Quantity must be greater than 0.");
-      dom.lineQty.focus();
-      return;
+    if (!(qty > 0)) {
+      return flags.stop(dom.lineQty, "Enter the quantity (more than 0).");
     }
 
     const code = sel.dataset.code || "";
@@ -521,25 +518,18 @@
 
   async function doSave() {
     if (!dom.dcno.value.trim()) {
-      alert("DC No. is required.");
-      dom.dcno.focus();
-      return;
+      return flags.stop(dom.dcno, "Enter the DC number.");
     }
     const custId = Number(dom.cust.value || 0);
     if (!custId) {
-      alert("Please select a Customer.");
-      dom.cust.focus();
-      return;
+      return flags.stop(dom.cust, "Choose the customer.");
     }
     const storeId = Number(dom.store.value || 0);
     if (!storeId) {
-      alert("Please select a Store.");
-      dom.store.focus();
-      return;
+      return flags.stop(dom.store, "Choose the store the goods leave from.");
     }
     if (lines.length === 0) {
-      alert("Please add at least one line item with valid quantity.");
-      return;
+      return flags.stop(dom.lineItem, "Add at least one line: pick an item, enter the quantity and press Add Line.");
     }
 
     if (!confirm("Are You Sure To Save ?")) return;
@@ -571,7 +561,8 @@
         alert(res.error);
         return;
       }
-      alert(res.message || "Record Saved .");
+      if (typeof window.showToast === "function") window.showToast(res.message || "DC saved.", "success");
+      else alert(res.message || "Record Saved .");
       applyBundle(res);
     } catch (err) {
       console.error("Save error:", err);

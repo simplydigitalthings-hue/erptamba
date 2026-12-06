@@ -485,7 +485,7 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
         <span>Cockpit / Overview</span>
       </button>
-      <div class="nav-section-caption">Quick Pins</div>
+      <div class="nav-section-caption">Quick pins</div>
       <div id="sidebar-favorites" class="sidebar-favorites"></div>
       <div class="nav-section-caption">Domains</div>
     `;
@@ -870,7 +870,6 @@
     });
     const quick = [
       { kind: "Workspace", label: "Live Operations Dashboard", meta: "Home Cockpit", searchBlob: "live operations dashboard home cockpit workspace", run: () => { if (window.toggleDashboard) window.toggleDashboard(true); renderTabStrip(); } },
-      { kind: "Action", label: "Toggle Light / Dark Theme", meta: "Appearance", searchBlob: "toggle light dark theme appearance action", run: () => { if (window.toggleTheme) window.toggleTheme(); } },
       { kind: "Help", label: "User Guide & Knowledge Base", meta: "15 Chapters", searchBlob: "user guide knowledge base 15 chapters help", run: () => { if (window.openUserGuide) window.openUserGuide(); } }
     ];
     const all = [...screens, ...quick];
@@ -885,7 +884,7 @@
     paletteItems = buildCommandItems(input ? input.value : "");
     if (activePaletteIdx >= paletteItems.length) activePaletteIdx = 0;
     if (!paletteItems.length) {
-      box.innerHTML = `<div class="cmd-palette-empty">No matching screens found.</div>`;
+      box.innerHTML = `<div class="cmd-palette-empty">No screen matches that.</div>`;
       return;
     }
     box.innerHTML = "";
@@ -894,6 +893,7 @@
       btn.type = "button";
       btn.className = `cmd-palette-row${idx === activePaletteIdx ? " is-selected" : ""}`;
       btn.setAttribute("role", "option");
+      btn.dataset.kind = item.kind;
       btn.setAttribute("aria-selected", idx === activePaletteIdx ? "true" : "false");
       btn.innerHTML = `
         <span class="cmd-row-main">
@@ -915,6 +915,9 @@
       });
       box.appendChild(btn);
     });
+    // Arrow keys can move past the visible rows; keep the selected one in view
+    const sel = box.querySelector(".cmd-palette-row.is-selected");
+    if (sel) sel.scrollIntoView({ block: "nearest" });
   }
 
   function openCmdPalette() {

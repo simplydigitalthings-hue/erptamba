@@ -1,0 +1,123 @@
+/* Material Inspection & Acceptance (SCN): incoming inspection panel, Inspection column and inline entry errors.
+ * Feature styles (scnpurch.js creates these elements), kept apart from the removable compact layout file.
+ * Dark Foundry values to match window-foundry.css. @layer legacy + !important outranks modern-theme.css.
+ */
+@layer legacy {
+/* Inspection column */
+#scnpurch .scnpurch-insp-btn {
+  width: 100% !important;
+  height: 28px !important;
+  min-height: 0 !important;
+  padding: 0 8px !important;
+  border: 1px solid #3d4945 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: #e4e8e6 !important;
+  font: 500 12px var(--font-sans) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  cursor: pointer !important;
+}
+#scnpurch .scnpurch-insp-btn[data-state="none"] { color: #c8843a !important; border-style: dashed !important; }
+#scnpurch .scnpurch-insp-btn[data-state="ok"] { color: #34d399 !important; border-color: rgba(52, 211, 153, 0.35) !important; }
+#scnpurch .scnpurch-insp-btn[data-state="bad"] { color: #e07a77 !important; border-color: rgba(224, 122, 119, 0.35) !important; }
+#scnpurch .scnpurch-insp-btn:focus-visible { outline: 2px solid #c8843a !important; outline-offset: 2px !important; }
+#scnpurch .scnpurch-insp-none { color: #84918c !important; font-size: 11px !important; }
+
+/* Entry errors: beside the field or under the item name, never as a pop-up */
+html body #scnpurch [aria-invalid="true"],
+html body #scnpurch [aria-invalid="true"]:focus { border-color: #e07a77 !important; }
+html body #scnpurch [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122, 119, 0.25) !important; }
+#scnpurch .scnpurch-field-err { margin-left: 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#scnpurch .scnpurch-row-msg { margin-top: 2px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; }
+#scnpurch .scnpurch-table tr.scnpurch-row-bad td { background: rgba(224, 122, 119, 0.08) !important; }
+
+/* Panel: modal over the window */
+#scnpurch .scnpurch-insp {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1200 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+}
+#scnpurch .scnpurch-insp[hidden] { display: none !important; }
+#scnpurch .scnpurch-insp-card {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  width: min(1040px, 100%) !important;
+  max-height: calc(100vh - 32px) !important;
+  padding: 16px !important;
+  background: #1b221f !important;
+  border: 1px solid #3d4945 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  color: #e4e8e6 !important;
+  user-select: text !important;
+}
+#scnpurch .scnpurch-insp-head { display: flex !important; align-items: flex-start !important; justify-content: space-between !important; gap: 12px !important; }
+#scnpurch .scnpurch-insp-head h2 { margin: 0 !important; font: 600 16px/1.3 var(--font-sans) !important; color: #e4e8e6 !important; }
+#scnpurch .scnpurch-insp-item { margin: 2px 0 0 !important; font: 12px var(--font-mono) !important; color: #b8c2be !important; }
+#scnpurch .scnpurch-insp-fields {
+  display: grid !important;
+  grid-template-columns: auto minmax(160px, 260px) auto 160px auto 80px 1fr !important;
+  align-items: center !important;
+  gap: 8px 10px !important;
+}
+#scnpurch .scnpurch-insp-fields label { font-size: 11px !important; color: #8e9b96 !important; white-space: nowrap !important; }
+#scnpurch .scnpurch-insp-fields input { height: 30px !important; font-size: 12px !important; border-radius: 6px !important; }
+#scnpurch .scnpurch-insp-recd { justify-self: end !important; font: 500 12px var(--font-mono) !important; color: #b8c2be !important; }
+html.erp-compact #scnpurch .scnpurch-insp-fields { grid-template-columns: auto minmax(0, 1fr) !important; }
+html.erp-compact #scnpurch .scnpurch-insp-recd { grid-column: 1 / -1 !important; justify-self: start !important; }
+
+#scnpurch .scnpurch-insp-grid { flex: 1 1 auto !important; min-height: 120px !important; overflow: auto !important; border: 1px solid #29302d !important; border-radius: 8px !important; background: #161b19 !important; }
+#scnpurch .scnpurch-insp-table { width: 100% !important; min-width: 720px !important; border-collapse: collapse !important; table-layout: fixed !important; }
+#scnpurch .scnpurch-insp-table th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1 !important;
+  padding: 6px !important;
+  background: #101312 !important;
+  color: #84918c !important;
+  border-bottom: 1px solid #29302d !important;
+  font: 600 10px/1.25 var(--font-sans) !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  text-align: left !important;
+}
+#scnpurch .scnpurch-insp-table th:nth-child(1) { width: 32px !important; }
+#scnpurch .scnpurch-insp-table th:nth-child(2) { width: 22% !important; }
+#scnpurch .scnpurch-insp-table th:nth-child(3) { width: 90px !important; }
+#scnpurch .scnpurch-insp-table th:nth-child(4), #scnpurch .scnpurch-insp-table th:nth-child(5) { width: 70px !important; }
+#scnpurch .scnpurch-insp-table td { padding: 3px 4px !important; border-bottom: 1px solid #1f2523 !important; color: #8e9b96 !important; font-size: 12px !important; }
+#scnpurch .scnpurch-insp-table td:first-child { text-align: center !important; }
+#scnpurch .scnpurch-insp-table td input {
+  width: 100% !important;
+  height: 28px !important;
+  padding: 0 6px !important;
+  box-sizing: border-box !important;
+  border: 1px solid #6a7772 !important;
+  border-radius: 6px !important;
+  background: #0f1312 !important;
+  color: #e4e8e6 !important;
+  font: 12px var(--font-sans) !important;
+}
+#scnpurch .scnpurch-insp-table td:nth-child(n+3) input { text-align: right !important; font-family: var(--font-mono) !important; }
+#scnpurch .scnpurch-insp-table td input.is-pass { border-color: rgba(52, 211, 153, 0.5) !important; }
+#scnpurch .scnpurch-insp-table td input.is-fail { border-color: #e07a77 !important; background: rgba(224, 122, 119, 0.12) !important; color: #e07a77 !important; }
+#scnpurch .scnpurch-insp-table td input[readonly] { border-color: #29302d !important; }
+#scnpurch .scnpurch-insp-empty { padding: 16px !important; text-align: center !important; color: #84918c !important; }
+#scnpurch .scnpurch-insp-hint { margin: 0 !important; font-size: 11px !important; color: #84918c !important; }
+
+#scnpurch .scnpurch-insp-foot { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; }
+#scnpurch .scnpurch-insp-foot .btn { height: 34px !important; padding: 0 14px !important; }
+#scnpurch .scnpurch-insp-foot .btn:not(#scnpurch-insp-done) { background: transparent !important; border: 1px solid #3d4945 !important; color: #e4e8e6 !important; box-shadow: none !important; } /* Done is the only primary action */
+#scnpurch .scnpurch-insp-summary { flex: 1 1 auto !important; text-align: right !important; font: 500 12px var(--font-sans) !important; color: #8e9b96 !important; }
+#scnpurch .scnpurch-insp-summary[data-state="ok"] { color: #34d399 !important; }
+#scnpurch .scnpurch-insp-summary[data-state="bad"] { color: #e07a77 !important; }
+#scnpurch #scnpurch-insp-done { background: #c8843a !important; border-color: #c8843a !important; color: #121614 !important; font-weight: 600 !important; }
+}

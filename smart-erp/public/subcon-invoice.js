@@ -367,7 +367,9 @@
     }
   }
 
+  let saveFlags = null; // inline Save errors (window-kit.js), created on first Save once the markup exists
   async function handleSave() {
+    const flags = saveFlags || (saveFlags = window.erpFlags(el("subcon-invoice"), el("subcon-inv-btn-save")));
     recalculateTotals();
 
     const suppId = Number(el("subcon-inv-supp")?.value || 0);
@@ -380,40 +382,29 @@
 
     // Client pre-validations matching VB6 Proc_D231EC & Proc_CB4680
     if (!suppId) {
-      alert("Select a supplier Name.....");
-      el("subcon-inv-supp")?.focus();
-      return;
+      return flags.stop(el("subcon-inv-supp"), "Choose the sub-contractor.");
     }
     if (!invNo) {
-      alert("Enter the Invoice Number .....");
-      el("subcon-inv-no")?.focus();
-      return;
+      return flags.stop(el("subcon-inv-no"), "Enter the sub-contractor's invoice number.");
     }
     if (!selectedDcIds.length) {
-      alert("Select atleast a DC..... ");
-      el("subcon-inv-dcs")?.focus();
-      return;
+      return flags.stop(el("subcon-inv-dcs"), "Select at least one DC.");
     }
     if (!state.lines.length) {
-      alert("Select a DcNo to have the invoice particulars.....");
-      el("subcon-inv-dcs")?.focus();
-      return;
+      return flags.stop(el("subcon-inv-dcs"), "The selected DCs have no items to invoice. Pick another DC.");
     }
 
     for (let i = 0; i < state.lines.length; i++) {
       const l = state.lines[i];
       if (Number(l.rate || 0) <= 0) {
-        alert("Enter the Valid Rate .....");
         const rateInputs = el("subcon-inv-tbody")?.querySelectorAll(".inv-line-rate");
-        if (rateInputs && rateInputs[i]) rateInputs[i].focus();
-        return;
+        if (rateInputs && rateInputs[i]) { rateInputs[i].focus(); rateInputs[i].setAttribute("aria-invalid", "true"); }
+        return flags.stop(null, `Row ${i + 1}: enter a rate above 0.`);
       }
     }
 
     if (totVal <= 0) {
-      alert("Enter a Valid  Invoice Value .....");
-      el("subcon-inv-totval")?.focus();
-      return;
+      return flags.stop(el("subcon-inv-totval"), "The invoice value is 0. Check the rates, then Recalc Total.");
     }
 
     if (!confirm("Are You Sure To Save?")) {
@@ -455,7 +446,8 @@
         alert(data.error);
         return;
       }
-      alert(data.message || "Record Stored successfully .");
+      if (typeof window.showToast === "function") window.showToast(data.message || "Invoice saved.", "success");
+      else alert(data.message || "Record Stored successfully .");
       applyBundle(data);
     } catch (err) {
       console.error("handleSave error:", err);

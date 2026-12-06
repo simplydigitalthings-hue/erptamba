@@ -151,7 +151,8 @@
     const btnPoPdf = document.getElementById("exp-btn-po-pdf");
     if (btnPoPdf) {
       btnPoPdf.addEventListener("click", () => {
-        const poNo = document.getElementById("exp-input-pono")?.value?.trim() || "PO-TEST-2598";
+        const poNo = document.getElementById("exp-input-pono")?.value?.trim() || "";
+        if (!poNo) return alert("Enter the PO number.");
         downloadPdf({ type: "po", no: poNo });
       });
     }
@@ -159,7 +160,8 @@
     const btnTracePdf = document.getElementById("exp-btn-trace-pdf");
     if (btnTracePdf) {
       btnTracePdf.addEventListener("click", () => {
-        const q = document.getElementById("exp-input-trace")?.value?.trim() || "HT-BRASS-704";
+        const q = document.getElementById("exp-input-trace")?.value?.trim() || "";
+        if (!q) return alert("Enter a Heat No. or Batch No. to trace.");
         downloadPdf({ type: "traceability", q, dir: "forward" });
       });
     }
@@ -196,7 +198,8 @@
     const tracePdfBtn = document.getElementById("trace-btn-pdf");
     if (tracePdfBtn) {
       tracePdfBtn.addEventListener("click", () => {
-        const q = document.getElementById("trace-query-input")?.value?.trim() || "HT-BRASS-704";
+        const q = document.getElementById("trace-query-input")?.value?.trim() || "";
+        if (!q) return alert("Enter an Invoice No., DC No., Heat No. or Batch No. to trace.");
         const dir = document.querySelector('input[name="trace-dir"]:checked')?.value || "backward";
         downloadPdf({ type: "traceability", q, dir });
       });

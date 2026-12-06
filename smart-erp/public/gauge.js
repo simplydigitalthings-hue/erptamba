@@ -118,7 +118,7 @@
     container.innerHTML = gauges.map(g => {
       const isSelected = selectedGauge && selectedGauge.gauge_id === g.gauge_id;
       const wear = g.wear || { usedPct: 0, accumulatedCycles: 0, ratedCycles: 10000, color: '#16a34a', badge: 'GOOD' };
-      const calib = g.calib || { badge: 'CALIBRATED', color: '#16a34a', calibStatus: 'CURRENT' };
+      const calib = g.calib || { badge: 'NOT CALIBRATED', color: '#64748b', calibStatus: 'NOT_CALIBRATED' };
 
       const typeTag = (g.gauge_type || 'PLUG').replace('THREAD_', '').replace('_GO_NOGO', '');
 
@@ -213,7 +213,7 @@
     if (!container) return;
 
     const wear = gauge.wear || { usedPct: 0, accumulatedCycles: 0, ratedCycles: 10000, color: '#16a34a', badge: 'GOOD', remainingCycles: 10000 };
-    const calib = gauge.calib || { badge: 'CALIBRATED', color: '#16a34a', calibStatus: 'CURRENT', diffDays: 180 };
+    const calib = gauge.calib || { badge: 'NOT CALIBRATED', color: '#64748b', calibStatus: 'NOT_CALIBRATED', diffDays: null };
     const isNewDraft = !gauge.gauge_id;
 
     // Build preset options
@@ -390,12 +390,12 @@
 
           <div>
             <label style="display: block; font-weight: bold; margin-bottom: 3px; color: #334155;">Class of Fit</label>
-            <input type="text" name="class_of_fit" id="gauge-field-fit" value="${escapeHtml(gauge.class_of_fit || '6H')}" placeholder="6H / 6g / Class 2B" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px;">
+            <input type="text" name="class_of_fit" id="gauge-field-fit" value="${escapeHtml(gauge.class_of_fit || '')}" placeholder="6H / 6g / Class 2B" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px;">
           </div>
 
           <div>
             <label style="display: block; font-weight: bold; margin-bottom: 3px; color: #334155;">Pitch (mm)</label>
-            <input type="number" step="0.001" name="pitch_mm" id="gauge-field-pitch" value="${gauge.pitch_mm || 1.5}" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-family: monospace;">
+            <input type="number" step="0.001" name="pitch_mm" id="gauge-field-pitch" value="${gauge.pitch_mm || ''}" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; font-family: monospace;">
           </div>
 
           <div>
@@ -410,7 +410,7 @@
 
           <div>
             <label style="display: block; font-weight: bold; margin-bottom: 3px; color: #334155;">Manufacturer / Brand</label>
-            <input type="text" name="manufacturer_brand" value="${escapeHtml(gauge.manufacturer_brand || 'Baker Gauges')}" placeholder="Baker / Yamawa" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px;">
+            <input type="text" name="manufacturer_brand" value="${escapeHtml(gauge.manufacturer_brand || '')}" placeholder="Baker / Yamawa" style="width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid #cbd5e1; border-radius: 4px;">
           </div>
 
           <div>
@@ -500,7 +500,7 @@
         if (match) {
           getEl('gauge-field-standard').value = match.standard;
           getEl('gauge-field-size').value = match.size;
-          getEl('gauge-field-fit').value = match.class_of_fit || '6H';
+          getEl('gauge-field-fit').value = match.class_of_fit || '';
           getEl('gauge-field-pitch').value = match.pitch_mm || 1.5;
           getEl('gauge-field-go-dia').value = match.go_plug_dia || '';
           getEl('gauge-field-nogo-dia').value = match.nogo_plug_dia || '';
@@ -545,28 +545,28 @@
   function createNewGauge() {
     selectedGauge = {
       gauge_id: null,
-      gauge_control_no: 'TG-M16-001',
+      gauge_control_no: '',
       gauge_type: 'THREAD_PLUG_GO_NOGO',
       thread_standard: 'METRIC_ISO',
-      thread_size: 'M16 x 1.5',
-      class_of_fit: '6H',
-      pitch_mm: 1.500,
-      pitch_dia_go_nominal: 15.026,
-      pitch_dia_nogo_nominal: 15.216,
-      manufacturer_brand: 'Baker Gauges',
+      thread_size: '',
+      class_of_fit: '',
+      pitch_mm: null,
+      pitch_dia_go_nominal: null,
+      pitch_dia_nogo_nominal: null,
+      manufacturer_brand: '',
       serial_no: '',
-      storage_location: 'Tool Crib Rack B-1',
+      storage_location: 'Tool Crib',
       current_location: 'Tool Crib',
       issued_to: '',
       rated_wear_life_cycles: 10000,
       accumulated_cycles: 0,
       calib_interval_months: 6,
-      last_calib_date: new Date().toISOString().slice(0, 10),
+      last_calib_date: null,
       next_calib_due_date: '',
       gauge_status: 'ACTIVE',
       remarks: '',
       wear: { usedPct: 0, accumulatedCycles: 0, ratedCycles: 10000, color: '#16a34a', badge: 'GOOD' },
-      calib: { badge: 'CALIBRATED', color: '#16a34a', calibStatus: 'CURRENT', diffDays: 180 },
+      calib: { badge: 'NOT CALIBRATED', color: '#64748b', calibStatus: 'NOT_CALIBRATED', diffDays: null },
       calibration_history: []
     };
     renderGaugeDetail(selectedGauge);
@@ -704,18 +704,19 @@
     if (!modal) return;
 
     getEl('calib-modal-ctrl-no').textContent = gauge.gauge_control_no;
-    getEl('calib-modal-date').value = new Date().toISOString().slice(0, 10);
+    getEl('calib-modal-date').value = window.erpToday();
     getEl('calib-modal-cert').value = '';
     getEl('calib-modal-agency').value = 'INTERNAL_LAB';
-    getEl('calib-modal-by').value = 'Quality Metrology Lab';
-    getEl('calib-modal-go-dia').value = gauge.pitch_dia_go_nominal || '';
-    getEl('calib-modal-nogo-dia').value = gauge.pitch_dia_nogo_nominal || '';
-    getEl('calib-modal-result').value = 'PASS';
+    // Readings and result come from the calibration itself, never from the nominal values.
+    getEl('calib-modal-by').value = '';
+    getEl('calib-modal-go-dia').value = '';
+    getEl('calib-modal-nogo-dia').value = '';
+    getEl('calib-modal-result').value = '';
 
     // Calculate default next due date
     const next = new Date();
     next.setMonth(next.getMonth() + (Number(gauge.calib_interval_months) || 6));
-    getEl('calib-modal-next-due').value = next.toISOString().slice(0, 10);
+    getEl('calib-modal-next-due').value = window.erpToday(next);
     getEl('calib-modal-reset-cycles').checked = false;
     getEl('calib-modal-remarks').value = '';
 
@@ -737,6 +738,14 @@
     const nextDueDate = getEl('calib-modal-next-due').value;
     if (!calibDate || !nextDueDate) {
       alert('Please provide both Calibration Date and Next Due Date');
+      return;
+    }
+    if (!getEl('calib-modal-result').value) {
+      alert('Pick the calibration result.');
+      return;
+    }
+    if (!getEl('calib-modal-by').value.trim()) {
+      alert('Enter who calibrated the gauge.');
       return;
     }
 

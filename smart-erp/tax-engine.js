@@ -40,7 +40,9 @@ const STATE_CODES = {
   "35": "Andaman and Nicobar Islands",
   "36": "Telangana",
   "37": "Andhra Pradesh (New)",
-  "38": "Ladakh"
+  "38": "Ladakh",
+  "96": "Other Countries",
+  "97": "Other Territory"
 };
 
 const GST_RATES = [0, 5, 12, 18, 28];
@@ -78,157 +80,6 @@ function isSameState(supplierState, buyerState) {
 }
 
 /**
- * Calculates GST breakdown for a single item/service line
- */
-function calculateLineGST({
-  qty = 1,
-  rate = 0,
-  discount = 0,
-  gstRate = 18,
-  isIntraState = true,
-  hsnCode = "8482"
-}) {
-  const q = Number(qty) || 0;
-  const r = Number(rate) || 0;
-  const discPct = Number(discount) || 0;
-  const taxRate = Number(gstRate) || 0;
-
-  const gross = Math.round(q * r * 100) / 100;
-  const discountAmt = Math.round(gross * (discPct / 100) * 100) / 100;
-  const taxableAmt = Math.max(0, Math.round((gross - discountAmt) * 100) / 100);
-
-  let cgstRate = 0;
-  let sgstRate = 0;
-  let igstRate = 0;
-  let cgstAmt = 0;
-  let sgstAmt = 0;
-  let igstAmt = 0;
-
-  if (taxRate > 0) {
-    if (isIntraState) {
-      cgstRate = taxRate / 2;
-      sgstRate = taxRate / 2;
-      cgstAmt = Math.round(taxableAmt * (cgstRate / 100) * 100) / 100;
-      sgstAmt = Math.round(taxableAmt * (sgstRate / 100) * 100) / 100;
-    } else {
-      igstRate = taxRate;
-      igstAmt = Math.round(taxableAmt * (igstRate / 100) * 100) / 100;
-    }
-  }
-
-  const totalGst = Math.round((cgstAmt + sgstAmt + igstAmt) * 100) / 100;
-  const lineTotal = Math.round((taxableAmt + totalGst) * 100) / 100;
-
-  return {
-    hsnCode: String(hsnCode || "").trim(),
-    qty: q,
-    rate: r,
-    discountPct: discPct,
-    discountAmt,
-    taxableAmt,
-    gstRate: taxRate,
-    cgstRate,
-    cgstAmt,
-    sgstRate,
-    sgstAmt,
-    igstRate,
-    igstAmt,
-    totalGst,
-    lineTotal
-  };
-}
-
-/**
- * Calculates complete GST invoice aggregates, HSN table, and grand total
- */
-function calculateInvoiceGST({
-  lines = [],
-  isIntraState = true,
-  packForward = 0,
-  otherCharges = 0,
-  roundOff = true
-}) {
-  const pf = Number(packForward) || 0;
-  const other = Number(otherCharges) || 0;
-
-  let totalTaxable = 0;
-  let totalCGST = 0;
-  let totalSGST = 0;
-  let totalIGST = 0;
-
-  const hsnMap = new Map();
-  const processedLines = lines.map((line) => {
-    const computed = calculateLineGST({
-      qty: line.qty,
-      rate: line.rate,
-      discount: line.discount,
-      gstRate: line.gstRate ?? 18,
-      isIntraState,
-      hsnCode: line.hsnCode || "8482"
-    });
-
-    totalTaxable += computed.taxableAmt;
-    totalCGST += computed.cgstAmt;
-    totalSGST += computed.sgstAmt;
-    totalIGST += computed.igstAmt;
-
-    // HSN aggregation
-    const key = `${computed.hsnCode}_${computed.gstRate}`;
-    if (!hsnMap.has(key)) {
-      hsnMap.set(key, {
-        hsnCode: computed.hsnCode,
-        gstRate: computed.gstRate,
-        taxableAmt: 0,
-        cgstAmt: 0,
-        sgstAmt: 0,
-        igstAmt: 0,
-        totalGst: 0
-      });
-    }
-    const agg = hsnMap.get(key);
-    agg.taxableAmt = Math.round((agg.taxableAmt + computed.taxableAmt) * 100) / 100;
-    agg.cgstAmt = Math.round((agg.cgstAmt + computed.cgstAmt) * 100) / 100;
-    agg.sgstAmt = Math.round((agg.sgstAmt + computed.sgstAmt) * 100) / 100;
-    agg.igstAmt = Math.round((agg.igstAmt + computed.igstAmt) * 100) / 100;
-    agg.totalGst = Math.round((agg.totalGst + computed.totalGst) * 100) / 100;
-
-    return computed;
-  });
-
-  totalTaxable = Math.round(totalTaxable * 100) / 100;
-  totalCGST = Math.round(totalCGST * 100) / 100;
-  totalSGST = Math.round(totalSGST * 100) / 100;
-  totalIGST = Math.round(totalIGST * 100) / 100;
-  const totalGst = Math.round((totalCGST + totalSGST + totalIGST) * 100) / 100;
-
-  const rawGrandTotal = totalTaxable + totalGst + pf + other;
-  let finalGrandTotal = rawGrandTotal;
-  let roundOffAmt = 0;
-
-  if (roundOff) {
-    finalGrandTotal = Math.round(rawGrandTotal);
-    roundOffAmt = Math.round((finalGrandTotal - rawGrandTotal) * 100) / 100;
-  } else {
-    finalGrandTotal = Math.round(rawGrandTotal * 100) / 100;
-  }
-
-  return {
-    lines: processedLines,
-    hsnSummary: Array.from(hsnMap.values()),
-    isIntraState,
-    totalTaxable,
-    totalCGST,
-    totalSGST,
-    totalIGST,
-    totalGst,
-    packForward: pf,
-    otherCharges: other,
-    roundOffAmt,
-    grandTotal: finalGrandTotal
-  };
-}
-
-/**
  * GSTR-1 Outward Supplies (Sales) Summary Generator
  * Includes both Manufacturing (dcinv) and Labour Work (dcoutgoinginv) invoices
  */
@@ -248,13 +99,18 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
 
   const query = `
     SELECT 
-      inv.dcinvid, inv.invno, inv.invdate, inv.custid,
+      inv.dcinvid, inv.invno, inv.invdate, to_char(inv.invdate, 'DD-MM-YYYY') AS idt, inv.custid,
       c.cust_name, c.gstin AS customer_gstin, c.state_code AS customer_state,
       inv.taxable_amt, inv.cgst_amt, inv.sgst_amt, inv.igst_amt, inv.total_gst,
-      inv.round_off, inv.total_inv_val, inv.inv_type
+      inv.round_off, inv.total_inv_val, inv.inv_type,
+      COALESCE(inv.supply_type, 'N') AS supply_type, inv.pos_state, inv.cgst_rate, inv.sgst_rate, inv.igst_rate, inv.todayval,
+      inv.ship_bill_no, to_char(inv.ship_bill_date, 'DD-MM-YYYY') AS sbdt, inv.port_code
     FROM (
-      SELECT 
+      SELECT
         dcinvid, invno, invdate, custid, factory_id, year_label,
+        supply_type, pos_state, COALESCE(cgst_rate, 0) AS cgst_rate, COALESCE(sgst_rate, 0) AS sgst_rate, COALESCE(igst_rate, 0) AS igst_rate,
+        COALESCE(NULLIF(todayval, 0), 1) AS todayval,
+        ship_bill_no, ship_bill_date, port_code,
         COALESCE(taxable_amt, 0) AS taxable_amt,
         COALESCE(cgst_amt, 0) AS cgst_amt,
         COALESCE(sgst_amt, 0) AS sgst_amt,
@@ -265,8 +121,11 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
         'MFG' AS inv_type
       FROM dcinv
       UNION ALL
-      SELECT 
+      SELECT
         id AS dcinvid, invno, invdate, custid, factory_id, year_label,
+        supply_type, pos_state, COALESCE(cgst_rate, 0) AS cgst_rate, COALESCE(sgst_rate, 0) AS sgst_rate, COALESCE(igst_rate, 0) AS igst_rate,
+        COALESCE(NULLIF(todayval, 0), 1) AS todayval,
+        NULL::text AS ship_bill_no, NULL::date AS ship_bill_date, NULL::text AS port_code,
         COALESCE(taxable_amt, 0) AS taxable_amt,
         COALESCE(cgst_amt, 0) AS cgst_amt,
         COALESCE(sgst_amt, 0) AS sgst_amt,
@@ -277,7 +136,7 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
         'LABOUR' AS inv_type
       FROM dcoutgoinginv
     ) inv
-    LEFT JOIN customer c ON c.factory_id = inv.factory_id AND c.cust_id = inv.custid
+    LEFT JOIN customer c ON c.factory_id = inv.factory_id AND c.year_label = inv.year_label AND c.cust_id = inv.custid
     WHERE inv.factory_id = $1 AND inv.year_label = $2
       AND inv.invno IS NOT NULL AND TRIM(inv.invno) <> '' AND LOWER(TRIM(inv.invno)) <> 'nil'
       AND COALESCE(inv.total_inv_val, 0) > 0 ${dateFilter}
@@ -318,6 +177,62 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
 }
 
 /**
+ * GSTR-1 portal JSON (offline tool format) from generateGSTR1Summary's invoices.
+ * b2b: Normal with GSTIN (R), SEZ with IGST paid (SEWP), SEZ under LUT (SEWOP), grouped by ctin.
+ * b2cl: Normal, no GSTIN, inter-state, value above Rs 1,00,000. b2cs: other Normal without GSTIN, summed by pos + rate.
+ * exp: Export with IGST paid (WPAY), Export under LUT (WOPAY). Rates come from the saved invoice.
+ * shortcut: no hsn / doc_issue tables and one item per invoice at its single GST rate; add them when filing needs them.
+ */
+const B2CL_LIMIT = 100000;
+function buildGstr1Json(report, { gstin, fp }) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const supplierState = String(gstin || "").slice(0, 2);
+  const out = { gstin: String(gstin || ""), fp: String(fp || ""), b2b: [], b2cl: [], b2cs: [], exp: [] };
+  const b2b = new Map(), b2cl = new Map(), b2cs = new Map(), exp = new Map();
+  for (const inv of report.invoices || []) {
+    const type = String(inv.supply_type || "N");
+    const pos = String(inv.pos_state || inv.customer_state || supplierState).padStart(2, "0");
+    const ctin = String(inv.customer_gstin || "").trim().toUpperCase();
+    const fx = Number(inv.todayval) > 0 ? Number(inv.todayval) : 1; // foreign-currency invoice -> rupees
+    const camt = r2(inv.cgst_amt * fx), samt = r2(inv.sgst_amt * fx), iamt = r2(inv.igst_amt * fx);
+    const val = r2(inv.total_inv_val * fx);
+    const txval = r2(Number(inv.taxable_amt) ? inv.taxable_amt * fx : (val - camt - samt - iamt));
+    const rt = r2((Number(inv.cgst_rate) + Number(inv.sgst_rate)) || Number(inv.igst_rate) || 0);
+    const head = { inum: String(inv.invno || "").trim(), idt: inv.idt, val };
+    if (type === "LUT" || type === "IGST") {
+      const expTyp = type === "IGST" ? "WPAY" : "WOPAY";
+      const row = { ...head, itms: [{ txval, rt, iamt, csamt: 0 }] };
+      if (inv.port_code) row.sbpcode = inv.port_code;
+      if (inv.ship_bill_no) row.sbnum = String(inv.ship_bill_no);
+      if (inv.sbdt) row.sbdt = inv.sbdt;
+      if (!exp.has(expTyp)) exp.set(expTyp, []);
+      exp.get(expTyp).push(row);
+    } else if (ctin || type === "SEZLUT" || type === "SEZIGST") {
+      const invTyp = type === "SEZIGST" ? "SEWP" : type === "SEZLUT" ? "SEWOP" : "R";
+      if (!b2b.has(ctin)) b2b.set(ctin, []);
+      b2b.get(ctin).push({ ...head, pos, rchrg: "N", inv_typ: invTyp, itms: [{ num: 1, itm_det: { txval, rt, iamt, camt, samt, csamt: 0 } }] });
+    } else {
+      const inter = pos !== supplierState;
+      if (inter && val > B2CL_LIMIT) {
+        if (!b2cl.has(pos)) b2cl.set(pos, []);
+        b2cl.get(pos).push({ ...head, itms: [{ num: 1, itm_det: { txval, rt, iamt, csamt: 0 } }] });
+      } else {
+        const key = pos + "|" + rt;
+        const s = b2cs.get(key) || { sply_ty: inter ? "INTER" : "INTRA", pos, typ: "OE", rt, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
+        s.txval = r2(s.txval + txval); s.iamt = r2(s.iamt + iamt); s.camt = r2(s.camt + camt); s.samt = r2(s.samt + samt);
+        b2cs.set(key, s);
+      }
+    }
+  }
+  out.b2b = [...b2b].map(([ctin, inv]) => ({ ctin, inv }));
+  out.b2cl = [...b2cl].map(([pos, inv]) => ({ pos, inv }));
+  out.b2cs = [...b2cs.values()];
+  out.exp = [...exp].map(([exp_typ, inv]) => ({ exp_typ, inv }));
+  for (const k of ["b2b", "b2cl", "b2cs", "exp"]) if (!out[k].length) delete out[k];
+  return out;
+}
+
+/**
  * GSTR-3B Input Tax Credit (ITC) Summary Generator
  */
 async function generateGSTR3BSummary(pool, { factoryId, yearLabel, fromDate, toDate }) {
@@ -347,8 +262,8 @@ async function generateGSTR3BSummary(pool, { factoryId, yearLabel, fromDate, toD
       COALESCE(p.total_gst, 0) AS total_gst,
       COALESCE(p.totval, 0) AS total_purch_val
     FROM purchase p
-    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND (v.vendor_code = p.vendorcode OR v.cust_code = p.vendorcode::text)
-    LEFT JOIN supplier s ON s.factory_id = p.factory_id AND (s.supp_id = p.vendorcode OR s.cust_code = p.vendorcode::text)
+    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND (v.vendor_code = p.vendorcode OR v.cust_code = p.vendorcode::text)
+    LEFT JOIN supplier s ON s.factory_id = p.factory_id AND s.year_label = p.year_label AND (s.supp_id = p.vendorcode OR s.cust_code = p.vendorcode::text)
     WHERE p.factory_id = $1 AND p.year_label = $2
       AND p.invno IS NOT NULL AND TRIM(p.invno) <> '' ${dateFilter}
     ORDER BY p.invdate, p.purchid
@@ -553,20 +468,27 @@ function generateEInvoiceJson({
   buyer = {},
   items = [],
   transport = {},
-  totals = {}
+  totals = {},
+  supplyType = "N", // see public/supply-tax.js: N, LUT, IGST, SEZLUT, SEZIGST
+  intra,            // from the saved invoice (CGST + SGST charged); falls back to comparing states
+  exportDetails = {}
 }) {
+  const type = ["LUT", "IGST", "SEZLUT", "SEZIGST"].includes(supplyType) ? supplyType : "N";
+  const isExportType = type === "LUT" || type === "IGST";
   const sState = String(supplier.stateCode || "29").padStart(2, "0").slice(0, 2);
-  const bState = String(buyer.stateCode || buyer.posState || "29").padStart(2, "0").slice(0, 2);
-  const isIntra = sState === bState;
+  const bState = isExportType ? "96" : String(buyer.stateCode || buyer.posState || "29").padStart(2, "0").slice(0, 2);
+  const isIntra = type !== "N" ? false : (typeof intra === "boolean" ? intra : sState === bState);
+  const supTyp = { LUT: "EXPWOP", IGST: "EXPWP", SEZLUT: "SEZWOP", SEZIGST: "SEZWP" }[type]
+    || ((buyer.gstin && buyer.gstin !== "URP") ? "B2B" : "B2C");
 
   const einv = {
     Version: "1.1",
     TranDtls: {
       TaxSch: "GST",
-      SupTyp: (buyer.gstin && buyer.gstin !== "URP") ? "B2B" : "B2C",
+      SupTyp: supTyp,
       RegRev: "N",
       EcmGstin: null,
-      IgstOnIntra: "N"
+      IgstOnIntra: type === "SEZIGST" && sState === String(buyer.posState || buyer.stateCode || "").padStart(2, "0") ? "Y" : "N"
     },
     DocDtls: {
       Typ: docType || "INV",
@@ -584,19 +506,19 @@ function generateEInvoiceJson({
       Stcd: sState
     },
     BuyerDtls: {
-      Gstin: buyer.gstin || "URP",
+      Gstin: isExportType ? "URP" : (buyer.gstin || "URP"),
       LglNm: buyer.name || "Buyer",
       TrdNm: buyer.name || "Buyer",
       Pos: bState,
       Addr1: (buyer.address || "Address 1").slice(0, 100),
       Addr2: "",
       Loc: buyer.city || "Customer City",
-      Pin: Number(buyer.pincode || 560001),
+      Pin: isExportType ? 999999 : Number(buyer.pincode || 560001),
       Stcd: bState
     },
     ItemList: items.map((it, idx) => {
       const taxable = Number((it.taxableAmt || 0).toFixed(2));
-      const rate = Number(it.gstRate || 18);
+      const rate = Number(it.gstRate ?? 18); // 0 is a real rate (supply under LUT)
       const cgstAmt = isIntra ? Number((taxable * (rate / 2) / 100).toFixed(2)) : 0;
       const sgstAmt = isIntra ? Number((taxable * (rate / 2) / 100).toFixed(2)) : 0;
       const igstAmt = !isIntra ? Number((taxable * rate / 100).toFixed(2)) : 0;
@@ -641,6 +563,16 @@ function generateEInvoiceJson({
       TransMode: String(transport.transMode || "1")
     }
   };
+  const forCur = /^[A-Za-z]{3}$/.test(String(exportDetails.currency || "").trim()) ? String(exportDetails.currency).trim().toUpperCase() : "";
+  if (isExportType && (exportDetails.shipBillNo || exportDetails.portCode || (forCur && forCur !== "INR"))) {
+    einv.ExpDtls = {
+      ShipBNo: String(exportDetails.shipBillNo || ""),
+      ShipBDt: exportDetails.shipBillDate ? formatGstDate(exportDetails.shipBillDate) : "",
+      Port: String(exportDetails.portCode || ""),
+      RefClm: "N"
+    };
+    if (forCur && forCur !== "INR") einv.ExpDtls.ForCur = forCur;
+  }
 
   return [einv];
 }
@@ -692,8 +624,8 @@ async function reconcileGSTR2B(pool, { factoryId, yearLabel, fromDate, toDate, g
       COALESCE(p.total_gst, 0) AS total_gst,
       COALESCE(p.totval, 0) AS total_purch_val
     FROM purchase p
-    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.vendor_code = p.vendorcode
-    LEFT JOIN supplier s ON s.factory_id = p.factory_id AND s.supp_id = p.vendorcode
+    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendorcode
+    LEFT JOIN supplier s ON s.factory_id = p.factory_id AND s.year_label = p.year_label AND s.supp_id = p.vendorcode
     WHERE p.factory_id = $1 AND p.year_label = $2
       AND p.invno IS NOT NULL AND TRIM(p.invno) <> '' ${dateFilter}
     ORDER BY p.invdate, p.purchid
@@ -935,154 +867,15 @@ async function reconcileGSTR2B(pool, { factoryId, yearLabel, fromDate, toDate, g
   };
 }
 
-/**
- * Generates sample/simulation GSTR-2B data for testing reconciliation.
- */
-async function generateSampleGSTR2B(pool, { factoryId, yearLabel }) {
-  const query = `
-    SELECT 
-      p.purchid, p.invno, p.invdate, p.vendorcode,
-      COALESCE(v.vendor_name, s.supp_name, 'Standard Vendor') AS vendor_name,
-      COALESCE(v.gstin, s.gstin, '29AABCB8888M1Z2') AS vendor_gstin,
-      COALESCE(p.taxable_amt, 0) AS taxable_amt,
-      COALESCE(p.cgst_amt, 0) AS cgst_amt,
-      COALESCE(p.sgst_amt, 0) AS sgst_amt,
-      COALESCE(p.igst_amt, 0) AS igst_amt,
-      COALESCE(p.total_gst, 0) AS total_gst,
-      COALESCE(p.totval, 0) AS total_purch_val
-    FROM purchase p
-    LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.vendor_code = p.vendorcode
-    LEFT JOIN supplier s ON s.factory_id = p.factory_id AND s.supp_id = p.vendorcode
-    WHERE p.factory_id = $1 AND p.year_label = $2
-      AND p.invno IS NOT NULL AND TRIM(p.invno) <> ''
-    ORDER BY p.invdate DESC, p.purchid DESC
-    LIMIT 3
-  `;
-  const res = await pool.query(query, [factoryId, yearLabel]);
-  const rows = res.rows;
-
-  const b2b = [];
-
-  if (rows.length > 0) {
-    const r1 = rows[0];
-    b2b.push({
-      ctin: r1.vendor_gstin || "29AABCZ1234D1Z5",
-      cpty: r1.vendor_name,
-      inv: [
-        {
-          inum: r1.invno,
-          typ: "R",
-          dt: r1.invdate ? new Date(r1.invdate).toISOString().slice(0, 10) : "2026-11-05",
-          val: Number(r1.total_purch_val) || 45135,
-          pos: "29",
-          rev: "N",
-          itcavl: "Y",
-          diffprcnt: 0,
-          items: [
-            {
-              num: 1,
-              itm_det: {
-                txval: Number(r1.taxable_amt) || 38250,
-                rt: 18.0,
-                camt: Number(r1.cgst_amt) || 3442.5,
-                samt: Number(r1.sgst_amt) || 3442.5,
-                iamt: Number(r1.igst_amt) || 0,
-                csamt: 0
-              }
-            }
-          ]
-        }
-      ]
-    });
-  }
-
-  if (rows.length > 1) {
-    const r2 = rows[1];
-    const tx = Number(r2.taxable_amt) || 20000;
-    const cgst = (Number(r2.cgst_amt) || 1800) + 15.0;
-    const sgst = (Number(r2.sgst_amt) || 1800) + 15.0;
-    b2b.push({
-      ctin: r2.vendor_gstin || "29AAACB4444N1Z1",
-      cpty: r2.vendor_name,
-      inv: [
-        {
-          inum: r2.invno,
-          typ: "R",
-          dt: r2.invdate ? new Date(r2.invdate).toISOString().slice(0, 10) : "2026-11-04",
-          val: tx + cgst + sgst,
-          pos: "29",
-          rev: "N",
-          itcavl: "Y",
-          diffprcnt: 0,
-          items: [
-            {
-              num: 1,
-              itm_det: {
-                txval: tx,
-                rt: 18.0,
-                camt: cgst,
-                samt: sgst,
-                iamt: 0,
-                csamt: 0
-              }
-            }
-          ]
-        }
-      ]
-    });
-  }
-
-  // Extra portal invoice not in books (Unclaimed ITC)
-  b2b.push({
-    ctin: "29AABCP9999M1Z9",
-    cpty: "KIRLOSKAR METALS & TUBES LTD",
-    inv: [
-      {
-        inum: "KMT-2026-904",
-        typ: "R",
-        dt: "2026-11-02",
-        val: 29500.00,
-        pos: "29",
-        rev: "N",
-        itcavl: "Y",
-        diffprcnt: 0,
-        items: [
-          {
-            num: 1,
-            itm_det: {
-              txval: 25000.00,
-              rt: 18.0,
-              camt: 2250.00,
-              samt: 2250.00,
-              iamt: 0.00,
-              csamt: 0.00
-            }
-          }
-        ]
-      }
-    ]
-  });
-
-  return {
-    gstin: "29AABCB1234F1Z5",
-    fp: "112026",
-    data: {
-      b2b
-    }
-  };
-}
-
 module.exports = {
   STATE_CODES,
   GST_RATES,
   validateGSTIN,
   isSameState,
-  calculateLineGST,
-  calculateInvoiceGST,
   generateGSTR1Summary,
+  buildGstr1Json,
   generateGSTR3BSummary,
   reconcileGSTR2B,
-  generateSampleGSTR2B,
   formatGstDate,
   mapToGstUom,
   extractPincode,

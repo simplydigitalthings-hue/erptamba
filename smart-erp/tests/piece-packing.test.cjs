@@ -85,7 +85,7 @@ test('Feature 4: 4x6" Thermal Carton Label & A4 Master Packing List HTML Renderi
   };
 
   // Test 4x6" Thermal Label
-  const labelHtml = await renderCartonLabelHtml(sampleConsignment, sampleCarton);
+  const labelHtml = await renderCartonLabelHtml(sampleConsignment, sampleCarton, { name: 'BHARANI BRASS INDUSTRIES' });
   assert.ok(labelHtml.includes('BHARANI BRASS INDUSTRIES'), 'Must include company name');
   assert.ok(labelHtml.includes('BOX 1 OF 2'), 'Must include box numbering badge');
   assert.ok(labelHtml.includes('B1-VALVE-BODY'), 'Must include part code');

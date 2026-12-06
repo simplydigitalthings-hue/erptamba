@@ -469,7 +469,7 @@ test("R5-1: handleAdvAdjustSave enforces finite positive amounts, Manual Bill su
 test("R5-2: handleCashflowBatchSave settles explicit e.allocations from Bill Matcher and public/cashflow.js + index.html align", () => {
   const serverSrc = read("server.js");
   const batchStart = serverSrc.indexOf("async function handleCashflowBatchSave(");
-  const batchEnd = serverSrc.indexOf("async function getSessionWithFallback(", batchStart);
+  const batchEnd = serverSrc.indexOf("async function inspectionBundle(", batchStart);
   assert.ok(batchStart !== -1 && batchEnd !== -1, "handleCashflowBatchSave must exist in server.js");
   const batchBody = serverSrc.slice(batchStart, batchEnd);
 
@@ -483,7 +483,8 @@ test("R5-2: handleCashflowBatchSave settles explicit e.allocations from Bill Mat
   assert.ok(cf.includes("Math.round(rawVal * 100) / 100"), "applyBillMatcher must round allocations to 2 decimals");
   assert.ok(cf.includes("row.autoAllocate = true"), "applyBillMatcher must reset autoAllocate when allocations are cleared");
   const html = read("public/index.html");
-  assert.ok(html.includes('/cashflow.js?v=20261203_r5"'), "index.html must bump cashflow.js cache-buster to ?v=20261203_r5");
+  const cfKey = html.match(/\/cashflow\.js\?v=(\d{8})_/); // later fixes bump the key again; it must not go below r5
+  assert.ok(cfKey && cfKey[1] >= "20261203", "index.html must bump cashflow.js cache-buster to ?v=20261203_r5 or later");
 });
 
 test("R5-3: AdvAdjust and Bills query endpoints safely coerce non-numeric IDs via parseNonNegIntParam", () => {
@@ -542,7 +543,7 @@ test("R6-1: handleAdvAdjustSave enforces party ownership on Manual Bill and Auto
 test("R6-2: handleCashflowBatchSave resolves partyId=0 via partyName and rejects cross-party explicit allocations", () => {
   const serverSrc = read("server.js");
   const batchStart = serverSrc.indexOf("async function handleCashflowBatchSave(");
-  const batchEnd = serverSrc.indexOf("async function getSessionWithFallback(", batchStart);
+  const batchEnd = serverSrc.indexOf("async function inspectionBundle(", batchStart);
   assert.ok(batchStart !== -1 && batchEnd !== -1, "handleCashflowBatchSave must exist");
   const batchBody = serverSrc.slice(batchStart, batchEnd);
 
@@ -590,7 +591,7 @@ test("R6-3: parseNonNegIntParam enforces INT4 ceiling (2147483647) and strict ca
   assert.ok(saveBody.includes("isValidStrictDateStr"), "handleAdvAdjustSave must validate dates with isValidStrictDateStr");
 
   const batchStart = serverSrc.indexOf("async function handleCashflowBatchSave(");
-  const batchEnd = serverSrc.indexOf("async function getSessionWithFallback(", batchStart);
+  const batchEnd = serverSrc.indexOf("async function inspectionBundle(", batchStart);
   const batchBody = serverSrc.slice(batchStart, batchEnd);
   assert.ok(batchBody.includes("MAX_PG_INT4"), "handleCashflowBatchSave must enforce MAX_PG_INT4");
   assert.ok(batchBody.includes("isValidStrictDateStr"), "handleCashflowBatchSave must validate dates with isValidStrictDateStr");
@@ -868,7 +869,7 @@ test("R8-2: AdvAdjust (p_r_a=4) and BankTrans (p_r_a=3) enforce mutual SQL isola
 
   // 3. Batch voucher numbering & DOC_REGISTRY_QUERIES isolation
   const batchStart = serverSrc.indexOf("async function handleCashflowBatchSave(");
-  const batchEnd = serverSrc.indexOf("async function getSessionWithFallback(", batchStart);
+  const batchEnd = serverSrc.indexOf("async function inspectionBundle(", batchStart);
   const batchBody = serverSrc.slice(batchStart, batchEnd);
   assert.ok(batchBody.includes("p_r_a_type IN ('Against Bill', 'On Account', 'Advance', 'Bill')"), "handleCashflowBatchSave next_pra must exclude BankTrans/AdvAdjust p_r_a");
 
@@ -956,7 +957,7 @@ test("R8-4: Save endpoints reject sub-cent (< 0.01) amounts and zero-advance Adv
   assert.equal((btSaveBody.match(/if \(amount < 0\.01\)/g) || []).length, 2, "handleBankTransSave must reject amount < 0.01 in both deposit/withdraw and bank-transfer branches");
 
   const batchStart = serverSrc.indexOf("async function handleCashflowBatchSave(");
-  const batchEnd = serverSrc.indexOf("async function getSessionWithFallback(", batchStart);
+  const batchEnd = serverSrc.indexOf("async function inspectionBundle(", batchStart);
   const batchBody = serverSrc.slice(batchStart, batchEnd);
   assert.ok(batchBody.includes("!Number.isFinite(rawAmount) || rawAmount <= 0"), "handleCashflowBatchSave must keep <= 0 check");
   assert.ok(batchBody.includes("if (rawAmount < 0.01)"), "handleCashflowBatchSave must reject rawAmount < 0.01 before rounding");
@@ -1066,7 +1067,7 @@ test("R9-3: Labour and Subcontract enforce balance=0 on DC/GRN, primary-DC alloc
 test("R9-4: Cashflow batch-save and cashflow.js enforce voucher/party parity, valid bankId, remove Contra, and guard double-submit", () => {
   const serverSrc = read("server.js");
   const batchStart = serverSrc.indexOf("async function handleCashflowBatchSave(");
-  const batchEnd = serverSrc.indexOf("async function getSessionWithFallback(", batchStart);
+  const batchEnd = serverSrc.indexOf("async function inspectionBundle(", batchStart);
   const batchBody = serverSrc.slice(batchStart, batchEnd);
 
   assert.ok(batchBody.includes('if (type !== "Payment" && type !== "Receipt")'), "handleCashflowBatchSave must allowlist type to Payment/Receipt");
@@ -1224,6 +1225,7 @@ test("R11-1: labourInvoiceBundle returns factoryState/stateCode and labour-invoi
   const ctx = {
     factoryState: "24",
     dom,
+    window: { erpSupplyTax: require("../public/supply-tax.js").erpSupplyTax },
     fmt2: (v) => Number(v || 0).toFixed(2)
   };
   vm.runInNewContext(fnSrc, ctx);
@@ -1497,6 +1499,8 @@ test("R12-2: invoice-mfg.js defaults New mode POS state to factoryState and upda
       })
     }),
     alert: () => {},
+    clearAllFlags: () => {}, // inline Save errors (defined after this snippet in invoice-mfg.js)
+    window: { erpSupplyTax: require("../public/supply-tax.js").erpSupplyTax },
     console
   };
   vm.runInNewContext(preamble + "\n" + snippet + "\nthis._test = { fetchBundle, loadCustomerDcs };", ctx);
@@ -1723,6 +1727,7 @@ test("R13-3: labour-invoice.js printInvoice renders EXEMPT 0%, 5% CGST/SGST, 0% 
       json: async () => ({ head: "Tamba Precision Brass Works\nJamnagar", stateCode: "24" })
     }),
     window: {
+      erpSupplyTax: require("../public/supply-tax.js").erpSupplyTax,
       PrintKit: {
         companyContext: (raw) => ({ name: "Tamba Precision Brass Works", stateCode: "24", ...raw }),
         masthead: () => "<div>MASTHEAD</div>",

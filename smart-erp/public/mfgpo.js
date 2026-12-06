@@ -62,7 +62,8 @@
   }
 
   function todayStr() {
-    return new Date().toISOString().slice(0, 10);
+    const d = new Date(); // local date: toISOString gives yesterday before 05:30 IST
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
   async function apiGet(path) {
@@ -236,6 +237,7 @@
           line.code = val;
           const matched = meta.items.find((it) => it.code.toUpperCase() === val);
           if (matched) {
+            if (matched.id !== line.itemId) line.rate = ""; // a different item must not keep the old item's rate
             line.itemId = matched.id;
             line.name = matched.name;
             line.uom = matched.uom || "";
@@ -250,6 +252,7 @@
           } else {
             line.itemId = 0;
             line.name = "";
+            tdName.textContent = "";
           }
         });
 
@@ -467,6 +470,7 @@
   }
 
   function renderNote(note) {
+    clearAllFlags();
     currentNote = note;
     if (!note) {
       dom.chkOpen.checked = false;
@@ -505,8 +509,8 @@
     dom.validTo.value = note.validTo || todayStr();
     dom.chkRetrk.checked = note.reTrkRej === true;
     dom.payTerm.value = note.payTerm || "";
-    if (dom.gstRate) dom.gstRate.value = fmt2(note.tinPerc || 18);
-    if (dom.vat) dom.vat.value = fmt2(note.tinPerc || 0);
+    if (dom.gstRate) dom.gstRate.value = fmt2(note.tinPerc ?? 18); // a saved 0% (e.g. export order) stays 0%
+    if (dom.vat) dom.vat.value = fmt2(note.tinPerc ?? 0);
     if (dom.cst) dom.cst.value = fmt2(note.cstPerc || 0);
     dom.val.value = fmt2(note.purchVal || 0);
     dom.curr.value = note.currId || 1;
@@ -619,6 +623,7 @@
       }
 
       if (isNew) {
+        clearAllFlags();
         currentNote = null;
         dom.chkOpen.checked = false;
         dom.chkSch.checked = false;
@@ -651,6 +656,8 @@
         }];
         setMode("new");
         updateCorresButton(0, 0);
+        const badge = document.querySelector("#mfgpo-status-badge"); // the last PO's status badge stayed up on a new PO
+        if (badge) badge.style.display = "none";
         dom.cust.focus();
       } else {
         renderNote(data.note);
@@ -739,72 +746,90 @@
     await fetchBundle(0, true);
   });
 
+  // Entry errors: header ones inside the field label, item ones on the row (mfgpo-layout.css), never as a pop-up.
+  function clearFlag(el) {
+    if (!el || el.getAttribute("aria-invalid") !== "true") return;
+    const noteId = el.getAttribute("aria-describedby");
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+    if (noteId) document.getElementById(noteId)?.remove();
+    const row = el.closest("tr.mfgpo-row-bad");
+    if (row && !row.querySelector('[aria-invalid="true"]')) row.classList.remove("mfgpo-row-bad");
+  }
+
+  function flagField(el, message) {
+    clearFlag(el);
+    const note = document.createElement("span");
+    note.className = "mfgpo-field-err";
+    note.id = `${el.id}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    (dom.section.querySelector(`label[for="${el.id}"]`) || el.closest(".mfgpo-form-row")?.querySelector("label") || el.parentElement).appendChild(note);
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", note.id);
+    return el;
+  }
+
+  function flagRow(idx, field, message) {
+    const row = dom.gridBody.rows[idx];
+    if (!row) return null;
+    const note = document.createElement("div");
+    note.className = "mfgpo-row-msg";
+    note.id = `mfgpo-row-${idx}-err`;
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    row.classList.add("mfgpo-row-bad");
+    row.children[2].appendChild(note);
+    const input = row.querySelector(`[data-field="${field}"]`);
+    if (input) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", note.id);
+    }
+    return input;
+  }
+
+  function clearAllFlags() {
+    dom.section.querySelectorAll('[aria-invalid="true"]').forEach(clearFlag);
+    dom.gridBody.querySelectorAll(".mfgpo-row-msg").forEach((n) => n.remove());
+    dom.gridBody.querySelectorAll("tr.mfgpo-row-bad").forEach((tr) => tr.classList.remove("mfgpo-row-bad"));
+    delete dom.btnSave.dataset.problems;
+  }
+
+  dom.section.addEventListener("input", (e) => clearFlag(e.target));
+  dom.section.addEventListener("change", (e) => clearFlag(e.target));
+
   dom.btnSave.addEventListener("click", async () => {
+    clearAllFlags();
     const custId = Number(dom.cust.value || 0);
-    if (!custId) {
-      alert("Please Select a Customer .....");
-      dom.cust.focus();
-      return;
-    }
-
     const poNo = dom.no.value.trim();
-    if (!poNo) {
-      alert("Enter the Purchase Order Number..... ");
-      dom.no.focus();
-      return;
-    }
-
     const costCntrId = Number(dom.cost.value || 0);
-    if (!costCntrId) {
-      alert("Please Select an existing CostCenter....");
-      dom.cost.focus();
-      return;
-    }
-
     const currId = Number(dom.curr.value || 0);
-    if (!currId) {
-      alert("Please Select an existing Currency Name....");
-      dom.curr.focus();
-      return;
-    }
-
     const filteredLines = lines.filter((l) => l.code.trim() !== "");
-    if (filteredLines.length === 0) {
-      alert("Please Enter the Item details by clicking the grid heading...");
-      return;
-    }
-
     const isOpenPo = dom.chkOpen.checked;
-    for (let i = 0; i < filteredLines.length; i++) {
-      const l = filteredLines[i];
-      const sl = i + 1;
-      if (!l.code.trim()) {
-        alert(`Enter a Valid Item Code/Part No. for the SlNo. .....${sl}`);
-        return;
-      }
+
+    const problems = []; // focus targets, in screen order
+    if (!custId) problems.push(flagField(dom.cust, "Choose the customer."));
+    if (!costCntrId) problems.push(flagField(dom.cost, "Choose the cost center."));
+    if (!poNo) problems.push(flagField(dom.no, "Enter the customer's PO number."));
+    if (!currId) problems.push(flagField(dom.curr, "Choose the currency."));
+    if (filteredLines.length === 0) {
+      problems.push(flagRow(0, "code", "Add at least one item: type its code or press F5 for the Item Master."));
+    }
+    lines.forEach((l, idx) => {
+      if (!l.code.trim()) return;
+      const sl = idx + 1;
       const matched = meta.items.find((it) => it.code.toUpperCase() === l.code.trim().toUpperCase());
-      if (!matched) {
-        alert("Part No. does not exist ... !!!");
-        return;
-      }
-      if (!l.name.trim()) {
-        alert(`Enter Item/Component Name for the SlNo. ${sl}`);
-        return;
-      }
-      if (!l.uom.trim()) {
-        alert(`Enter a Valid 'Unit Of Measurements' 'UOM'  in short Form \r\n eg., Kg for Kilograms, Nos for Numbers etc.\r\n for the SlNo.${sl}`);
-        return;
-      }
       const qty = Number(l.qty || 0);
-      if (!isOpenPo && (qty <= 0 || !Number.isFinite(qty))) {
-        alert("Enter the Valid Qty ..... ");
-        return;
-      }
       const rate = Number(l.rate || 0);
-      if (rate <= 0 || !Number.isFinite(rate)) {
-        alert("Enter the Valid Rate ");
-        return;
-      }
+      if (!matched || !l.name.trim()) problems.push(flagRow(idx, "code", `Row ${sl}: part no. ${l.code.trim()} is not in the Item Master (F5 to add it).`));
+      else if (!l.uom.trim()) problems.push(flagRow(idx, "uom", `Row ${sl}: enter the unit, e.g. NOS or KG.`));
+      else if (!isOpenPo && (!(qty > 0) || !Number.isFinite(qty))) problems.push(flagRow(idx, "qty", `Row ${sl}: enter the ordered quantity (or tick Open PO).`));
+      else if (!(rate > 0) || !Number.isFinite(rate)) problems.push(flagRow(idx, "rate", `Row ${sl}: enter the rate.`));
+    });
+    if (problems.length) {
+      dom.btnSave.dataset.problems = String(problems.length);
+      problems.find(Boolean)?.focus();
+      return;
     }
 
     const purchVal = calculateTotalValue();
@@ -943,14 +968,14 @@
     } catch (e) {}
     const comp = PK.companyContext(compRaw);
 
-    const rowsHtml = (lines || []).filter(l => l.itemCode || l.itemName).map((l, i) => {
-      const amt = Number(l.amount || (Number(l.qty || 0) * Number(l.rate || 0)));
+    const rowsHtml = (lines || []).filter(l => l.code || l.name).map((l, i) => {
+      const amt = calculateLineAmount(l);
       return `
         <tr>
           <td class="doc-center">${i + 1}</td>
           <td>
-            <div class="doc-item-code">${PK.esc(l.itemCode || "")}</div>
-            <div class="doc-item-desc">${PK.esc(l.itemName || "")}</div>
+            <div class="doc-item-code">${PK.esc(l.code || "")}</div>
+            <div class="doc-item-desc">${PK.esc(l.name || "")}</div>
           </td>
           <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
           <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
@@ -961,7 +986,11 @@
       `;
     }).join("");
 
-    const totalVal = Number(note.totalVal || (lines || []).reduce((acc, l) => acc + (Number(l.amount) || 0), 0));
+    // Same figures as the screen's PO Value (calculateTotalValue): line amounts plus GST at the saved rate
+    const subTotal = (lines || []).filter(l => l.code || l.name).reduce((acc, l) => acc + calculateLineAmount(l), 0);
+    const gstPerc = Number(note.tinPerc || 0);
+    const gstAmt = subTotal * gstPerc / 100;
+    const totalVal = subTotal + gstAmt;
 
     const docHtml = `
       <div class="doc-sheet">
@@ -969,7 +998,7 @@
         <div class="doc-meta-grid">
           ${PK.partyCard("Customer / Client", {
             name: cust.name || dom.cust.selectedOptions[0]?.textContent?.trim() || "-",
-            address: cust.address || dom.custAddr.value || "",
+            address: cust.addr || "",
             gstin: cust.gstin || "",
             attn: note.kindAttn || ""
           })}
@@ -997,7 +1026,17 @@
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="5" class="doc-num">Total Order Value</td>
+              <td colspan="5" class="doc-num">Sub Total</td>
+              <td class="doc-num">${PK.fmtRs(subTotal)}</td>
+              <td></td>
+            </tr>
+            <tr>
+              <td colspan="5" class="doc-num">GST @ ${PK.fmtNum(gstPerc, 2)}%</td>
+              <td class="doc-num">${PK.fmtRs(gstAmt)}</td>
+              <td></td>
+            </tr>
+            <tr>
+              <td colspan="5" class="doc-num">Total Order Value (incl. GST)</td>
               <td class="doc-num">${PK.fmtRs(totalVal)}</td>
               <td></td>
             </tr>
@@ -1007,7 +1046,7 @@
           <strong>Order Value in Words</strong>
           ${PK.esc(PK.wordsINR(totalVal))}
         </div>
-        ${note.remarks ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(note.remarks)}</div></div>` : ""}
+        ${note.remark ? `<div class="doc-card doc-card--tinted" style="margin-bottom:8px;"><div class="doc-card-label">Remarks</div><div class="doc-terms-list">${PK.esc(note.remark)}</div></div>` : ""}
         ${PK.signatures(comp, { leftLabel: "Accepted by Client", rightLabel: "Authorised Signatory" })}
       </div>
     `;
@@ -1032,6 +1071,23 @@
     window.closeMfgPO();
   });
 
+  // Compact layout (mfgpo-layout.css): Search PO No. joins the button row; wizard-shell's "More Actions" menu
+  // gives Find back and sits next to Save. Only with that stylesheet linked, so removing its <link> reverts it.
+  function dockChrome() {
+    if (!document.querySelector('link[href*="mfgpo-layout.css"]')) return;
+    const search = dom.section.querySelector(".mfgpo-search-group");
+    const buttons = dom.section.querySelector(".mfgpo-buttons-row");
+    if (search && buttons && search.parentElement !== buttons) buttons.prepend(search);
+    if (search && dom.btnFind.parentElement !== search) {
+      dom.btnFind.classList.remove("erp-more-menu-item");
+      dom.btnFind.removeAttribute("role");
+      dom.searchNo.after(dom.btnFind);
+    }
+    const more = dom.section.querySelector(".mfgpo-bottom-bar > .erp-more-actions-wrap");
+    if (more) dom.btnSave.after(more);
+  }
+  window.addEventListener("load", dockChrome);
+
   // Global methods
   window.getMfgPoContext = function () {
     return {
@@ -1045,6 +1101,7 @@
   };
 
   window.openMfgPO = async function (isNew = false) {
+    dockChrome();
     dom.section.hidden = false;
     dom.section.classList.remove("erp-panel-parked");
     if (typeof window.erpActivatePanel === "function") {
@@ -1057,6 +1114,7 @@
   };
 
   window.openMfgPoFromQuote = async function (ctx) {
+    dockChrome();
     dom.section.hidden = false;
     dom.section.classList.remove("erp-panel-parked");
     if (typeof window.erpActivatePanel === "function") {

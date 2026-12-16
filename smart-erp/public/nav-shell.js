@@ -303,7 +303,10 @@
     DOMAIN_DEFS.forEach((domain) => {
       domain.menus.forEach((menuKey) => {
         if (!Array.isArray(nav.MENUS[menuKey])) return;
-        walk(menuKey, domain.label, nav.MENUS[menuKey], [domain.label]);
+        // A domain holding two menus (Purchase + Sub Contract) names the menu, so same-named screens stay distinguishable
+        const menuBtn = domain.menus.length > 1 ? document.querySelector(`button[data-menu="${menuKey}"]`) : null;
+        const menuLabel = menuBtn ? (menuBtn.querySelector(".nav-btn-text") || menuBtn).textContent.trim() : "";
+        walk(menuKey, domain.label, nav.MENUS[menuKey], menuLabel ? [domain.label, menuLabel] : [domain.label]);
       });
     });
     return results;

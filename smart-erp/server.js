@@ -11692,7 +11692,10 @@ async function grnBundle(session, purchId) {
       note = {
         purchId: Number(row.purchid),
         grnDate: formatDateInput(row.grndate),
-        grnDateTime: row.recdate ? String(row.recdate) : "",
+        // "YYYY-MM-DDTHH:MM" for the datetime-local box and the print; String(Date) gave "Wed Dec 16 2026 ... (Coordinated Universal Time)"
+        grnDateTime: row.recdate instanceof Date
+          ? `${formatDateInput(row.recdate)}T${String(row.recdate.getHours()).padStart(2, "0")}:${String(row.recdate.getMinutes()).padStart(2, "0")}`
+          : (row.recdate ? String(row.recdate).slice(0, 16) : ""),
         vendorCode: Number(row.vendorcode) || 0,
         dcNo: row.dcno || "",
         dcDate: formatDateInput(row.dcdatet),

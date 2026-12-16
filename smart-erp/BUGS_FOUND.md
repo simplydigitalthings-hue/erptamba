@@ -504,3 +504,9 @@ Not done (logged):
 ## Login crash on short old passwords (2026-12-16)
 
 - The audit fix that re-stores old-format passwords as a hash at login called hashPassword, which refuses passwords under 12 characters (the rule for new passwords). Users with a short old password got "The server could not complete that request." Fixed: login passes minLength 1 for this re-store; choosing a new password still needs 12. Backups in `.hallmark/backup/login-fix2/`.
+
+## GRN print (2026-12-16)
+
+- Date & Time ran off the page: the server sent the receipt time as `String(Date)` ("Wed Dec 16 2026 ... (Coordinated Universal Time)"). It now sends `YYYY-MM-DDTHH:MM`; the print shows `DD/MM/YYYY HH:MM`. This also fills the Date & Time box when an existing GRN is opened (it was blank).
+- Every quantity printed 0.00 or "-": the print read `qtyDc/qtyReci/qtyAccp/qtyRej`, which the server never sends. It now reads the grid fields `dnQty/qty/rejQty/toStock`. Test: `tests/grn-print.test.cjs`.
+- Seen, not changed: `server.js` lines ~5836 and ~6782 also call `String(date).slice(0, 10)` on DATE columns, which gives "Wed Dec 16" rather than a date; the year filter at ~6782 may drop rows.

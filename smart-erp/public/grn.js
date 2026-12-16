@@ -823,7 +823,10 @@
     } catch (e) {}
     const comp = PK.companyContext(compRaw);
 
-    const rowsHtml = (state.lines || []).filter(l => l.itemCode || l.itemName).map((l, i) => `
+    // Same line fields the grid uses: dnQty (DC qty), qty (received), rejQty, toStock (accepted = received - rejected)
+    const accepted = (l) => Number(l.toStock || Math.max(0, (Number(l.qty) || 0) - (Number(l.rejQty) || 0)));
+    const printLines = (state.lines || []).filter(l => l.itemCode || l.itemName);
+    const rowsHtml = printLines.map((l, i) => `
       <tr>
         <td class="doc-center">${i + 1}</td>
         <td>
@@ -831,17 +834,17 @@
           <div class="doc-item-desc">${PK.esc(l.itemName || "")}</div>
         </td>
         <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
-        <td class="doc-num">${l.qtyDc !== undefined ? PK.fmtNum(l.qtyDc, 2) : "-"}</td>
-        <td class="doc-num"><strong>${PK.fmtNum(l.qtyReci, 2)}</strong></td>
-        <td class="doc-num"><span class="doc-pill doc-pill--pass">${PK.fmtNum(l.qtyAccp, 2)}</span></td>
-        <td class="doc-num">${Number(l.qtyRej) > 0 ? `<span class="doc-pill doc-pill--fail">${PK.fmtNum(l.qtyRej, 2)}</span>` : "0.00"}</td>
+        <td class="doc-num">${PK.fmtNum(l.dnQty, 2)}</td>
+        <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
+        <td class="doc-num"><span class="doc-pill doc-pill--pass">${PK.fmtNum(accepted(l), 2)}</span></td>
+        <td class="doc-num">${Number(l.rejQty) > 0 ? `<span class="doc-pill doc-pill--fail">${PK.fmtNum(l.rejQty, 2)}</span>` : "0.00"}</td>
         <td>${PK.esc(l.remarks || "")}</td>
       </tr>
     `).join("");
 
-    const totalReci = (state.lines || []).reduce((acc, l) => acc + (Number(l.qtyReci) || 0), 0);
-    const totalAccp = (state.lines || []).reduce((acc, l) => acc + (Number(l.qtyAccp) || 0), 0);
-    const totalRej = (state.lines || []).reduce((acc, l) => acc + (Number(l.qtyRej) || 0), 0);
+    const totalReci = printLines.reduce((acc, l) => acc + (Number(l.qty) || 0), 0);
+    const totalAccp = printLines.reduce((acc, l) => acc + accepted(l), 0);
+    const totalRej = printLines.reduce((acc, l) => acc + (Number(l.rejQty) || 0), 0);
 
     const docHtml = `
       <div class="doc-sheet">
@@ -854,7 +857,7 @@
           })}
           ${PK.metaCard("Receipt & Gate Details", [
             ["GRN No.", note.purchId, true],
-            ["Date & Time", note.grnDateTime ? note.grnDateTime.replace("T", " ") : ""],
+            ["Date & Time", note.grnDateTime ? `${PK.fmtDate(note.grnDateTime.slice(0, 10))} ${note.grnDateTime.slice(11, 16)}` : ""],
             ["Supplier DC / Inv", note.dcNo ? `${note.dcNo}${note.dcDate ? " Dt " + PK.fmtDate(note.dcDate) : ""}` : ""],
             ["PO Reference", note.poNo ? `${note.poNo}${note.poDate ? " Dt " + PK.fmtDate(note.poDate) : ""}` : ""],
             ["Transport / Vehicle", note.transport ? `${note.transport}${note.vehicleNo ? " (" + note.vehicleNo + ")" : ""}` : ""]

@@ -1,9 +1,23 @@
 const fs = require("fs");
 const path = require("path");
-const { Pool } = require("pg");
+const { Pool, types } = require("pg");
+
+// Calendar values come back as the text Postgres stored, so no time zone can shift them (docs/adr/0001).
+// date -> "YYYY-MM-DD"; timestamp without time zone -> "YYYY-MM-DDTHH:MM:SS"; timestamptz stays a Date.
+const DATE_OID = 1082;
+const TIMESTAMP_OID = 1114;
+const dateTypes = {
+  getTypeParser(oid, format) {
+    if (format === "binary") return types.getTypeParser(oid, format);
+    if (oid === DATE_OID) return (v) => v;
+    if (oid === TIMESTAMP_OID) return (v) => v.replace(" ", "T").slice(0, 19);
+    return types.getTypeParser(oid, format);
+  }
+};
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || process.env.EXTERNAL_DATABASE_URL || "postgres://smart:smart@127.0.0.1:5434/smart"
+  connectionString: process.env.DATABASE_URL || process.env.EXTERNAL_DATABASE_URL || "postgres://smart:smart@127.0.0.1:5434/smart",
+  types: dateTypes
 });
 
 function encrypDecryp(value) {

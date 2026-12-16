@@ -9435,6 +9435,7 @@ function toolStamp(now) {
 }
 
 function toolDay(now) {
+  if (typeof now === "string") return now.slice(0, 10); // date columns arrive as "YYYY-MM-DD" (docs/adr/0001)
   const pad = (value) => String(value).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
@@ -9465,7 +9466,7 @@ async function toolOpen(session) {
     whom: row.issued_to || "",
     code: row.item_code || "",
     qty: String(toolRound(row.qty)),
-    date: row.date_trans_t ? `${String(row.date_trans_t.getDate()).padStart(2, "0")}/${String(row.date_trans_t.getMonth() + 1).padStart(2, "0")}/${row.date_trans_t.getFullYear()}` : "",
+    date: row.date_trans_t ? String(row.date_trans_t).slice(0, 10).split("-").reverse().join("/") : "",
     storeId: Number(row.store_id) || 0
   }));
 }
@@ -11692,10 +11693,8 @@ async function grnBundle(session, purchId) {
       note = {
         purchId: Number(row.purchid),
         grnDate: formatDateInput(row.grndate),
-        // "YYYY-MM-DDTHH:MM" for the datetime-local box and the print; String(Date) gave "Wed Dec 16 2026 ... (Coordinated Universal Time)"
-        grnDateTime: row.recdate instanceof Date
-          ? `${formatDateInput(row.recdate)}T${String(row.recdate.getHours()).padStart(2, "0")}:${String(row.recdate.getMinutes()).padStart(2, "0")}`
-          : (row.recdate ? String(row.recdate).slice(0, 16) : ""),
+        // "YYYY-MM-DDTHH:MM" for the datetime-local box and the print; the pool returns recdate as "YYYY-MM-DDTHH:MM:SS"
+        grnDateTime: row.recdate ? String(row.recdate).slice(0, 16) : "",
         vendorCode: Number(row.vendorcode) || 0,
         dcNo: row.dcno || "",
         dcDate: formatDateInput(row.dcdatet),

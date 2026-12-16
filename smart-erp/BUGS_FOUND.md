@@ -510,3 +510,16 @@ Not done (logged):
 - Date & Time ran off the page: the server sent the receipt time as `String(Date)` ("Wed Dec 16 2026 ... (Coordinated Universal Time)"). It now sends `YYYY-MM-DDTHH:MM`; the print shows `DD/MM/YYYY HH:MM`. This also fills the Date & Time box when an existing GRN is opened (it was blank).
 - Every quantity printed 0.00 or "-": the print read `qtyDc/qtyReci/qtyAccp/qtyRej`, which the server never sends. It now reads the grid fields `dnQty/qty/rejQty/toStock`. Test: `tests/grn-print.test.cjs`.
 - Seen, not changed: `server.js` lines ~5836 and ~6782 also call `String(date).slice(0, 10)` on DATE columns, which gives "Wed Dec 16" rather than a date; the year filter at ~6782 may drop rows.
+
+## Date seam: date and timestamp columns as text (2026-12-16)
+
+- `db.js` now returns `date` as `"YYYY-MM-DD"` and `timestamp` as `"YYYY-MM-DDTHH:MM:SS"`; `timestamptz` stays a Date. Reasons and rejected options: `docs/adr/0001-calendar-values-as-text.md`.
+- Fixed by this: currency-today date (~5836), the work-order year filter (~6782, which compared "Wed Dec 16" with "2026-04-01" and could drop rows), the material issue note date (~9209), employee doj/dol (~2835), and every place that sent a date as a UTC ISO string or used `toISOString().slice(0, 10)` (a day early before 05:30 IST).
+- Grep of Date methods on row values (server.js and the engine files): only three needed a change.
+  - `server.js` ~9468, tool crib `date_trans_t.getDate()`: now formats the text.
+  - `server.js` ~11696, GRN `recdate`: now `slice(0, 16)`.
+  - `toolDay()` ~9437, called with row values by PO validFrom/validTo/dueDate and IST date: it now accepts text. This one was missed by the grep and found by the preview sweep, where `/api/po` returned 500.
+  - Every other site wraps the value in `new Date(...)` first (excel, traveler, spectro, tax, print-kit and gauge engines; `scnStamp`, `enqDay`, `docRegDay`, `formatDateInput`, `localDates`), which works with text.
+- Checked: `tests/date-seam.test.cjs` (round trip, and the audit chain verifies through the app pool); 162 GET routes, 318 register rows and the register prints in the preview showed no 500s, no "Invalid Date" and no long Date strings.
+- Risk to watch: a new `row.someDate.getX()` call will throw. The ADR says to wrap the value in `new Date(...)` first.
+- Backups: `.hallmark/backup/date-seam/`.

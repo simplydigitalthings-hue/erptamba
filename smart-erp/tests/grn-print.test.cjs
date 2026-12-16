@@ -15,5 +15,5 @@ test("GRN print reads the grid's line fields, not names the server never sends",
 test("GRN date-time is sent as YYYY-MM-DDTHH:MM, not the long Date string", () => {
   const server = read("server.js");
   assert.doesNotMatch(server, /grnDateTime: row\.recdate \? String\(row\.recdate\) : ""/);
-  assert.match(server, /grnDateTime: row\.recdate instanceof Date\s+\? `\$\{formatDateInput\(row\.recdate\)\}T/);
+  assert.match(server, /grnDateTime: row\.recdate \? String\(row\.recdate\)\.slice\(0, 16\) : ""/, "the pool returns recdate as text (docs/adr/0001), so the first 16 characters are YYYY-MM-DDTHH:MM");
 });

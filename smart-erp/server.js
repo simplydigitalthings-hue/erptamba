@@ -11754,6 +11754,7 @@ async function grnBundle(session, purchId) {
           dnQty: Number(lr.dnqty) || 0,
           qty: Number(lr.qty) || 0,
           rejQty: Number(lr.rejqty) || 0,
+          accpQty: Number(lr.accpqty) || 0, // set by the Store Credit Note inspection; 0 before it
           toStock: Number(lr.tmpstkqty) || 0,
           poBalQty
         });

@@ -1518,16 +1518,21 @@ function renderDeliveryChallan(company, { note, cust, lines }) {
 
 function renderGrn(company, { note, vendor, lines }) {
   const rowsHtml = lines.map((l, i) => {
-    const reciQty = l.dnQty ?? l.qtyReci ?? 0;
-    const accpQty = l.qty ?? l.qtyAccp ?? 0;
-    const rejQty = l.rejQty ?? l.qtyRej ?? 0;
+    // dnQty = supplier DC qty, qty = received; accpQty and rejQty come from the Store Credit Note inspection.
+    // toStock is the temporary stock booked at receipt, not the accepted qty. Before inspection Accepted shows "-".
+    const dcQty = Number(l.dnQty) || 0;
+    const reciQty = Number(l.qty) || 0;
+    const rejQty = Number(l.rejQty) || 0;
+    const accpQty = Number(l.accpQty) || 0;
+    const inspected = accpQty + rejQty > 0;
     return `
     <tr>
       <td class="doc-center">${i + 1}</td>
       <td><div class="doc-item-code">${esc(l.itemCode || "")}</div><div class="doc-item-desc">${esc(l.itemName || "")}</div></td>
       <td class="doc-center">${esc(l.uom || "NOS")}</td>
+      <td class="doc-num">${fmtNum(dcQty, 2)}</td>
       <td class="doc-num"><strong>${fmtNum(reciQty, 2)}</strong></td>
-      <td class="doc-num"><span class="doc-pill doc-pill--pass">${fmtNum(accpQty, 2)}</span></td>
+      <td class="doc-num">${inspected ? `<span class="doc-pill doc-pill--pass">${fmtNum(accpQty, 2)}</span>` : "-"}</td>
       <td class="doc-num">${Number(rejQty || 0) > 0 ? `<span class="doc-pill doc-pill--fail">${fmtNum(rejQty, 2)}</span>` : "0.00"}</td>
     </tr>
   `;
@@ -1550,12 +1555,13 @@ function renderGrn(company, { note, vendor, lines }) {
             <th class="doc-center" style="width:32px;">Sl</th>
             <th>Item Code / Description</th>
             <th class="doc-center" style="width:48px;">UOM</th>
+            <th class="doc-num" style="width:76px;">DC Qty</th>
             <th class="doc-num" style="width:76px;">Received</th>
             <th class="doc-num" style="width:76px;">Accepted</th>
             <th class="doc-num" style="width:76px;">Rejected</th>
           </tr>
         </thead>
-        <tbody>${rowsHtml || `<tr><td colspan="6" class="doc-center">No items</td></tr>`}</tbody>
+        <tbody>${rowsHtml || `<tr><td colspan="7" class="doc-center">No items</td></tr>`}</tbody>
       </table>
       ${renderSignatures(company, { leftLabel: "Store Incharge", middleLabel: "Quality Control", rightLabel: "Authorised Signatory" })}
     </div>

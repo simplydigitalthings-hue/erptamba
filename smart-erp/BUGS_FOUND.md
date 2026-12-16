@@ -523,3 +523,9 @@ Not done (logged):
 - Checked: `tests/date-seam.test.cjs` (round trip, and the audit chain verifies through the app pool); 162 GET routes, 318 register rows and the register prints in the preview showed no 500s, no "Invalid Date" and no long Date strings.
 - Risk to watch: a new `row.someDate.getX()` call will throw. The ADR says to wrap the value in `new Date(...)` first.
 - Backups: `.hallmark/backup/date-seam/`.
+
+## GRN print: Received and Accepted columns (2026-12-16)
+
+- The server GRN print (`renderGrn`, opened from Browse Records) put the supplier DC qty under Received and the received qty under Accepted. It now prints DC Qty, Received, Accepted and Rejected, matching the screen print.
+- Both prints, the screen one included (my earlier fix), took Accepted from `toStock`. But `toStock` is the temporary stock booked at receipt (`tmpstkqty`, which equals the received qty), not the accepted qty. The real accepted qty is `accpqty`, written by the Store Credit Note inspection. GRN 8 printed 150 accepted with 30 rejected out of 150; it now prints 120. The GRN bundle now also sends `accpQty`; before inspection, Accepted prints "-".
+- Test: `tests/grn-print.test.cjs` (renders the print and checks each cell). Backups: `.hallmark/backup/grn-labels/`.

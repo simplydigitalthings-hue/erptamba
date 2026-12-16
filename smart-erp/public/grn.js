@@ -823,8 +823,10 @@
     } catch (e) {}
     const comp = PK.companyContext(compRaw);
 
-    // Same line fields the grid uses: dnQty (DC qty), qty (received), rejQty, toStock (accepted = received - rejected)
-    const accepted = (l) => Number(l.toStock || Math.max(0, (Number(l.qty) || 0) - (Number(l.rejQty) || 0)));
+    // dnQty = DC qty, qty = received; accpQty and rejQty come from the Store Credit Note inspection
+    // (toStock is the temporary stock booked at receipt). Before inspection Accepted shows "-".
+    const accepted = (l) => Number(l.accpQty) || 0;
+    const inspected = (l) => accepted(l) + (Number(l.rejQty) || 0) > 0;
     const printLines = (state.lines || []).filter(l => l.itemCode || l.itemName);
     const rowsHtml = printLines.map((l, i) => `
       <tr>
@@ -836,7 +838,7 @@
         <td class="doc-center">${PK.esc(l.uom || "NOS")}</td>
         <td class="doc-num">${PK.fmtNum(l.dnQty, 2)}</td>
         <td class="doc-num"><strong>${PK.fmtNum(l.qty, 2)}</strong></td>
-        <td class="doc-num"><span class="doc-pill doc-pill--pass">${PK.fmtNum(accepted(l), 2)}</span></td>
+        <td class="doc-num">${inspected(l) ? `<span class="doc-pill doc-pill--pass">${PK.fmtNum(accepted(l), 2)}</span>` : "-"}</td>
         <td class="doc-num">${Number(l.rejQty) > 0 ? `<span class="doc-pill doc-pill--fail">${PK.fmtNum(l.rejQty, 2)}</span>` : "0.00"}</td>
         <td>${PK.esc(l.remarks || "")}</td>
       </tr>
@@ -883,7 +885,7 @@
             <tr>
               <td colspan="4" class="doc-num">Total Quantities</td>
               <td class="doc-num">${PK.fmtNum(totalReci, 2)}</td>
-              <td class="doc-num">${PK.fmtNum(totalAccp, 2)}</td>
+              <td class="doc-num">${printLines.some(inspected) ? PK.fmtNum(totalAccp, 2) : "-"}</td>
               <td class="doc-num">${PK.fmtNum(totalRej, 2)}</td>
               <td></td>
             </tr>

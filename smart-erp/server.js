@@ -2134,13 +2134,13 @@ async function handleDashboardSummary(req, res, url) {
 
   // Allowed roles for executive switcher
   const allowedRoles = isExecutive ? [
-    { key: "OWNER", name: "💎 Business Owner", badge: "💎 Owner" },
-    { key: "PLANT_MANAGER", name: "👑 Plant Manager", badge: "👑 Plant Manager" },
-    { key: "ACCOUNTS_BILLING", name: "💼 Accounts & Billing", badge: "💼 Accounts" },
-    { key: "STORE_KEEPER", name: "📦 Store & Warehouse", badge: "📦 Store" },
-    { key: "PRODUCTION_SUPERVISOR", name: "⚙️ Production Shop-Floor", badge: "⚙️ Production" },
-    { key: "QA_INSPECTOR", name: "🔬 Quality Assurance", badge: "🔬 QA" },
-    { key: "HR_PAYROLL", name: "👥 HR & Payroll", badge: "👥 HR" }
+    { key: "OWNER", name: "Business Owner", badge: "Owner" },
+    { key: "PLANT_MANAGER", name: "Plant Manager", badge: "Plant Manager" },
+    { key: "ACCOUNTS_BILLING", name: "Accounts & Billing", badge: "Accounts" },
+    { key: "STORE_KEEPER", name: "Store & Warehouse", badge: "Store" },
+    { key: "PRODUCTION_SUPERVISOR", name: "Production Shop-Floor", badge: "Production" },
+    { key: "QA_INSPECTOR", name: "Quality Assurance", badge: "QA" },
+    { key: "HR_PAYROLL", name: "HR & Payroll", badge: "HR" }
   ] : [];
 
   // 4. Sales Mfg Totals (with optional date filter)

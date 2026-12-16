@@ -1710,6 +1710,7 @@ function renderTaxInvoiceMfg(company, { note, lines = [] }) {
       <td class="doc-center">${esc(l.uom || "NOS")}</td>
       <td class="doc-num"><strong>${fmtNum(l.qty, 2)}</strong></td>
       <td class="doc-num">${fmtNum(l.rate, 2)}</td>
+      <td class="doc-num">${Number(l.discount || 0) ? fmtNum(l.discount, 2) + "%" : "-"}</td>
       <td class="doc-num"><strong>${fmtNum(l.amount || (Number(l.qty || 0) * Number(l.rate || 0)), 2)}</strong></td>
     </tr>
   `).join("");
@@ -1724,12 +1725,12 @@ function renderTaxInvoiceMfg(company, { note, lines = [] }) {
   const roundOff = Number(note.roundOff || 0);
 
   const taxRows = [];
-  if (taxableAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">Taxable Value</td><td class="doc-num">${fmtNum(taxableAmt, 2)}</td></tr>`);
-  if (cgstAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">CGST (${fmtNum(note.cgstRate, 2)}%)</td><td class="doc-num">${fmtNum(cgstAmt, 2)}</td></tr>`);
-  if (sgstAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">SGST (${fmtNum(note.sgstRate, 2)}%)</td><td class="doc-num">${fmtNum(sgstAmt, 2)}</td></tr>`);
-  if (igstAmt > 0) taxRows.push(`<tr><td colspan="7" class="doc-num">IGST (${fmtNum(note.igstRate, 2)}%)</td><td class="doc-num">${fmtNum(igstAmt, 2)}</td></tr>`);
-  if (otherChrg !== 0) taxRows.push(`<tr><td colspan="7" class="doc-num">Other Charges</td><td class="doc-num">${fmtNum(otherChrg, 2)}</td></tr>`);
-  if (roundOff !== 0) taxRows.push(`<tr><td colspan="7" class="doc-num">Round Off</td><td class="doc-num">${fmtNum(roundOff, 2)}</td></tr>`);
+  if (taxableAmt > 0) taxRows.push(`<tr><td colspan="8" class="doc-num">Taxable Value</td><td class="doc-num">${fmtNum(taxableAmt, 2)}</td></tr>`);
+  if (cgstAmt > 0) taxRows.push(`<tr><td colspan="8" class="doc-num">CGST (${fmtNum(note.cgstRate, 2)}%)</td><td class="doc-num">${fmtNum(cgstAmt, 2)}</td></tr>`);
+  if (sgstAmt > 0) taxRows.push(`<tr><td colspan="8" class="doc-num">SGST (${fmtNum(note.sgstRate, 2)}%)</td><td class="doc-num">${fmtNum(sgstAmt, 2)}</td></tr>`);
+  if (igstAmt > 0) taxRows.push(`<tr><td colspan="8" class="doc-num">IGST (${fmtNum(note.igstRate, 2)}%)</td><td class="doc-num">${fmtNum(igstAmt, 2)}</td></tr>`);
+  if (otherChrg !== 0) taxRows.push(`<tr><td colspan="8" class="doc-num">Other Charges</td><td class="doc-num">${fmtNum(otherChrg, 2)}</td></tr>`);
+  if (roundOff !== 0) taxRows.push(`<tr><td colspan="8" class="doc-num">Round Off</td><td class="doc-num">${fmtNum(roundOff, 2)}</td></tr>`);
 
   const bodyHtml = `
     <div class="doc-sheet">
@@ -1754,14 +1755,15 @@ function renderTaxInvoiceMfg(company, { note, lines = [] }) {
             <th class="doc-center" style="width:45px;">UOM</th>
             <th class="doc-num" style="width:64px;">Qty</th>
             <th class="doc-num" style="width:72px;">Rate</th>
+            <th class="doc-num" style="width:46px;">Disc%</th>
             <th class="doc-num" style="width:88px;">Amount</th>
           </tr>
         </thead>
-        <tbody>${rowsHtml || `<tr><td colspan="8" class="doc-center">No items</td></tr>`}</tbody>
+        <tbody>${rowsHtml || `<tr><td colspan="9" class="doc-center">No items</td></tr>`}</tbody>
         <tfoot>
           ${taxRows.join("")}
           <tr>
-            <td colspan="7" class="doc-num"><strong>Grand Total</strong></td>
+            <td colspan="8" class="doc-num"><strong>Grand Total</strong></td>
             <td class="doc-num"><strong>${fmtRs(totVal)}</strong></td>
           </tr>
         </tfoot>

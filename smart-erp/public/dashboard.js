@@ -183,7 +183,7 @@
 
           ${data.isExecutive && allowedRoles.length ? `
             <label style="font-size: 11px; font-weight: 600; color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px;">
-              <span>Viewing View:</span>
+              <span style="white-space: nowrap;">View as</span>
               <select id="dash-role-select" class="dash-role-select" title="Switch Departmental Dashboard View">
                 ${allowedRoles.map(r => `
                   <option value="${r.key}" ${r.key === role ? "selected" : ""}>${r.name}</option>

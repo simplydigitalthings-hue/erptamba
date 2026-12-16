@@ -10,8 +10,9 @@ function secretEqual(a, b) {
 }
 function randomToken() { return crypto.randomBytes(32).toString("base64url"); }
 function isPasswordHash(value) { return String(value).startsWith("scrypt$"); }
-async function hashPassword(password) {
-  if (typeof password !== "string" || password.length < 12 || password.length > 128) {
+// minLength is the rule for choosing a new password; login passes 1 to re-store a password that already matched
+async function hashPassword(password, { minLength = 12 } = {}) {
+  if (typeof password !== "string" || password.length < minLength || password.length > 128) {
     throw new Error("Use a password between 12 and 128 characters.");
   }
   const salt = crypto.randomBytes(16).toString("hex");

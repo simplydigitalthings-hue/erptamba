@@ -411,7 +411,7 @@ async function handleLogin(req, res) {
 
   // Old-format passwords are a reversible byte shift; store a real hash now that we know the password
   if (!isPasswordHash(row.password_stored)) {
-    await pool.query("UPDATE users SET password_stored = $1 WHERE id = $2", [await hashPassword(password), row.id]);
+    await pool.query("UPDATE users SET password_stored = $1 WHERE id = $2", [await hashPassword(password, { minLength: 1 }), row.id]);
   }
   await pool.query(`DELETE FROM sessions s WHERE NOT (${SESSION_LIVE})`);
 

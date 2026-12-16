@@ -500,3 +500,7 @@ Not done (logged):
 ## Login username box (2026-12-06)
 
 - The login username box only allowed A-Z, 0-9 and spaces, and turned every letter into a capital, so email usernames (with @ and .) could not be typed. The server then matched the name exactly, case included. Fixed: the box keeps what is typed, and the server matches the username without case, preferring an exact match. Backups in `.hallmark/backup/login-fix/`.
+
+## Login crash on short old passwords (2026-12-16)
+
+- The audit fix that re-stores old-format passwords as a hash at login called hashPassword, which refuses passwords under 12 characters (the rule for new passwords). Users with a short old password got "The server could not complete that request." Fixed: login passes minLength 1 for this re-store; choosing a new password still needs 12. Backups in `.hallmark/backup/login-fix2/`.

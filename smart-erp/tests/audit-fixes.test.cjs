@@ -25,7 +25,7 @@ test("every session lookup ignores sessions older than the session length", () =
 
 test("login upgrades an old-format password and the cookie expires", () => {
   const login = fnBody(server, "async function handleLogin(req, res)");
-  assert.match(login, /if \(!isPasswordHash\(row\.password_stored\)\) \{\s+await pool\.query\("UPDATE users SET password_stored = \$1 WHERE id = \$2", \[await hashPassword\(password\), row\.id\]\);/);
+  assert.match(login, /if \(!isPasswordHash\(row\.password_stored\)\) \{\s+await pool\.query\("UPDATE users SET password_stored = \$1 WHERE id = \$2", \[await hashPassword\(password, \{ minLength: 1 \}\), row\.id\]\);/);
   assert.match(server, /Max-Age=\$\{SESSION_HOURS \* 3600\}\$\{secure\}/);
 });
 
@@ -86,4 +86,11 @@ test("login accepts email usernames as typed and matches them without case", () 
   const app = read("public/app.js");
   assert.doesNotMatch(app, /allowedUserChar|upperLetter/, "no filter strips @ or . from the username box");
   assert.match(fnBody(server, "async function handleLogin(req, res)"), /LOWER\(username\) = LOWER\(TRIM\(\$3\)\) ORDER BY \(username = \$3\) DESC, id LIMIT 1/);
+});
+
+test("login can re-store a short old password as a hash; new passwords still need 12 characters", async () => {
+  const { hashPassword, verifyPassword } = require("../platform/security");
+  const stored = await hashPassword("short1", { minLength: 1 });
+  assert.equal(await verifyPassword("short1", stored), true);
+  await assert.rejects(hashPassword("short1"), /12 and 128/);
 });

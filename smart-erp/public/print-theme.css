@@ -105,6 +105,11 @@
   gap: 6px;
 }
 
+/* print.js hides fields (the Copy picker) with the hidden attribute; keep display from overriding it */
+.print-studio-field[hidden] {
+  display: none;
+}
+
 .print-studio-field {
   display: inline-flex;
   align-items: center;

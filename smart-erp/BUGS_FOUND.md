@@ -557,7 +557,7 @@ Not done (logged):
 - Test: `tests/report-builder.test.cjs`. It covers whitelist refusals, parameters only, money refusal and stripping, periods, buckets, the group / split / total sums, rejection % over all rows, breakdown hours, and the owner and sharing rules.
 - Not checked live: sharing and editing as the Owner through the screen. The preview login is a Plant Manager; the test covers this, and a Plant Manager's share attempt returns 403.
 - Seen, not changed:
-  - `print-theme.css:108` `.print-studio-field { display: ... }` overrides the `hidden` attribute. The "Copy" picker in the print preview therefore shows even when print.js hides it, for every document without a copy badge (reports included). A `.print-studio-field[hidden] { display: none; }` rule would fix it.
+  - Fixed after (same day): `print-theme.css:108` `.print-studio-field { display: ... }` overrode the `hidden` attribute; a `.print-studio-field[hidden] { display: none; }` rule now keeps it hidden. Was: The "Copy" picker in the print preview therefore shows even when print.js hides it, for every document without a copy badge (reports included). A `.print-studio-field[hidden] { display: none; }` rule would fix it.
   - `fund_trans.track_bill` links receipts to bills as free text, so a true days-to-pay figure is not reliable yet.
   - `modern-theme.css` puts its button rules in `@layer components` with `!important`. A screen that needs a button to look different has to override it from an earlier layer (`legacy`, as `reports-layout.css` does).
 - Backups: `.hallmark/backup/report-builder/`.

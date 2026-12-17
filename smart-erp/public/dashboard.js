@@ -109,7 +109,12 @@
 
       cachedData = data;
       activeRole = data.activeRole || "OWNER";
-      if (!isNonAnalyticsRole(activeRole)) data.analytics = await fetchAnalytics(analyticsRoleOf(activeRole));
+      const [analytics, attention] = await Promise.all([
+        isNonAnalyticsRole(activeRole) ? null : fetchAnalytics(analyticsRoleOf(activeRole)),
+        fetchAttention(activeRole)
+      ]);
+      if (analytics) data.analytics = analytics;
+      data.attention = attention;
       renderDashboard(data);
     } catch (e) {
       console.error("Dashboard load error:", e);
@@ -147,6 +152,10 @@
       contentContainer.innerHTML = buildAnalyticsCockpitHtml({ ...data, activeRole: "PLANT_MANAGER" });
       renderAnalyticsCharts(data.analytics);
     }
+
+    // "Needs attention" from the reports rules, above every role's cockpit
+    contentContainer.insertAdjacentHTML("afterbegin", attentionHtml(data.attention));
+    bindAttention(contentContainer, role);
 
     // 3. Render Metal Rates if widget present
     renderMetalRates(data.metalRates);
@@ -319,6 +328,46 @@
   const fmtNum = (n) => (Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 1 });
   const fmtAmt = (n) => (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const shortDate = (iso) => iso ? new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" }) : "";
+
+  async function fetchAttention(role) {
+    try {
+      const res = await fetch(`/api/reports/attention?role=${encodeURIComponent(role)}`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json.ok ? json : null;
+    } catch (e) {
+      console.error("Attention load error:", e);
+      return null;
+    }
+  }
+
+  function attentionHtml(att) {
+    if (!att) return "";
+    if (!att.checks) return "";
+    const unitText = (i) => (i.unit && i.threshold ? ` (over ${i.threshold} days)` : "");
+    const items = (att.items || []).map((i, n) => `
+      <li>
+        <span class="att-label">${escapeHtml(i.label)}${escapeHtml(unitText(i))}</span>
+        <span class="att-count">${i.count} record${i.count === 1 ? "" : "s"}</span>
+        ${i.amount != null ? `<span class="att-amount">${fmtRs(i.amount)}</span>` : ""}
+        <button type="button" class="btn att-open" data-att="${n}">Open report</button>
+      </li>`).join("");
+    return `
+      <section class="dash-attention" aria-labelledby="dash-attention-title">
+        <h3 id="dash-attention-title">Needs attention</h3>
+        ${items ? `<ol>${items}</ol>` : `<p class="att-none">Nothing off target in the ${att.checks} check${att.checks === 1 ? "" : "s"} for this role.</p>`}
+      </section>`;
+  }
+
+  function bindAttention(container, role) {
+    const att = cachedData && cachedData.attention;
+    container.querySelectorAll(".att-open[data-att]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = att && att.items[Number(btn.dataset.att)];
+        if (item && window.openReports) window.openReports({ key: item.report, params: item.params, role });
+      });
+    });
+  }
 
   async function fetchAnalytics(role) {
     try {
@@ -1506,6 +1555,7 @@
 
   // Global Exports
   window.loadDashboard = loadDashboard;
+  window.refreshDashboardAttention = () => loadDashboard();
   window.toggleDashboard = toggleDashboard;
   window.erpSyncMetalTicker = syncMetalTicker;
   window.minimizeDashboard = () => toggleDashboard(false);

@@ -82,6 +82,7 @@
     frmSpectroMTC: "spectro-hub",
     frmConv: "convert",
     frmGSTReports: "gst-reports",
+    frmReports: "reports-window",
     frmUserGuide: "user-guide-window"
   };
 
@@ -162,6 +163,7 @@
     "spectro-hub": "Spectro MTC 3.1",
     convert: "Conversion",
     "gst-reports": "GST Tax Returns",
+    "reports-window": "Reports & Insights",
     "user-guide-window": "User Guide",
     corres: "Correspondences"
   };

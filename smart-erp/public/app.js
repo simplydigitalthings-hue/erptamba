@@ -209,6 +209,7 @@ const MENUS = {
   utilities: [
     { label: "Conversion", form: "frmConv" },
     { label: "GST Tax Returns (GSTR-1 & GSTR-3B)", form: "frmGSTReports" },
+    { label: "Reports & Insights", form: "frmReports" },
     { label: "Security & Audit Trail", form: "frmAuditTrail" },
     { label: "WhatsApp & Email Dispatch Hub", form: "frmNotificationHub" },
     { label: "Barcode & QR Label Center", form: "frmBarcodeHub" },
@@ -618,6 +619,7 @@ function dispatchMenuItem(item) {
         if (item.form !== "frmInspectionIn" && window.closeInspectionIn) window.closeInspectionIn();
         if (item.form !== "frmAttendance" && window.closeAttendance) window.closeAttendance();
         if (item.form !== "frmGSTReports" && window.closeGSTReports) window.closeGSTReports();
+        if (item.form !== "frmReports" && window.closeReports) window.closeReports();
         if (item.form !== "frmAuditTrail" && window.closeAuditTrail) window.closeAuditTrail();
       }
       if (item.form && typeof window.minimizeDashboard === "function") {
@@ -1040,6 +1042,10 @@ function dispatchMenuItem(item) {
       }
       if (item.form === "frmGSTReports") {
         if (window.openGSTReports) window.openGSTReports();
+        return;
+      }
+      if (item.form === "frmReports") {
+        if (window.openReports) window.openReports();
         return;
       }
       if (item.form === "frmAuditTrail") {

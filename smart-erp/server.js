@@ -89,6 +89,8 @@ const {
   exportPayrollExcel,
   exportOrderBookExcel
 } = require("./excel-engine");
+const reportsEngine = require("./reports-engine");
+const { stockToOrder, stockLevels } = reportsEngine;
 const {
   recordAuditLog,
   getAuditLogs,
@@ -2694,6 +2696,106 @@ async function handleDashboardAnalytics(req, res, url) {
     console.error("handleDashboardAnalytics error:", err);
     return sendJson(res, 500, { error: err.message || "Failed to load analytics." });
   }
+}
+
+// Reports and "needs attention" (reports-engine.js). Owner and Plant Manager may view any role, like the cockpit.
+async function reportsContext(req, url) {
+  const session = await openSession(req);
+  if (!session) return { error: [401, "Sign in first."] };
+  const own = String(session.role_key || session.roleKey || "PLANT_MANAGER").toUpperCase();
+  const asked = String((url && url.searchParams.get("role")) || "").toUpperCase();
+  const isExecutive = own === "OWNER" || own === "PLANT_MANAGER";
+  const role = isExecutive && reportsEngine.ALL_ROLES.includes(asked) ? asked : own;
+  return { session, ownRole: own, ctx: { factoryId: session.factory_id, yearLabel: session.year_label, role, today: todayText() } };
+}
+
+function reportParams(url) {
+  const p = {};
+  for (const k of ["from", "to", "side", "status", "by", "minDays", "minLate"]) {
+    const v = url.searchParams.get(k);
+    if (v != null && v !== "") p[k] = v;
+  }
+  return p;
+}
+
+async function handleReportsAttention(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    const data = await reportsEngine.attention(pool, c.ctx);
+    return sendJson(res, 200, { ok: true, ...data, reports: reportsEngine.reportsForRole(c.ctx.role), canSeeMoney: reportsEngine.canSeeMoney(c.ctx.role), canEditRules: c.ownRole === "OWNER" });
+  } catch (err) {
+    console.error("handleReportsAttention error:", err);
+    return sendJson(res, 500, { error: "Failed to check the rules." });
+  }
+}
+
+async function handleReportsRun(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    const result = await reportsEngine.runReport(pool, c.ctx, String(url.searchParams.get("key") || ""), reportParams(url));
+    return sendJson(res, 200, { ok: true, ...result });
+  } catch (err) {
+    if (err.status) return sendJson(res, err.status, { error: err.message });
+    console.error("handleReportsRun error:", err);
+    return sendJson(res, 500, { error: "Failed to run the report." });
+  }
+}
+
+async function handleReportsExport(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    const result = await reportsEngine.runReport(pool, c.ctx, String(url.searchParams.get("key") || ""), reportParams(url));
+    const head = await pool.query(
+      "SELECT m.print_head, f.name FROM factories f LEFT JOIN misc m ON m.factory_id = f.id AND m.year_label = $2 WHERE f.id = $1 LIMIT 1",
+      [c.ctx.factoryId, c.ctx.yearLabel]
+    );
+    const company = String(head.rows[0]?.print_head || head.rows[0]?.name || "").trim();
+    const buffer = reportsEngine.reportSheet(result, company);
+    const filename = `${result.title.replace(/[^A-Za-z0-9]+/g, "_")}_${c.ctx.today}.xlsx`;
+    await recordAuditLog(pool, {
+      factoryId: c.ctx.factoryId, yearLabel: c.ctx.yearLabel, userCode: c.session.user_code, username: c.session.username,
+      action: "EXPORT_EXCEL", module: "REPORTS", recordId: filename,
+      details: { key: result.key, params: result.params, role: c.ctx.role, rows: result.rows.length },
+      ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "INFO"
+    });
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store"
+    });
+    return res.end(buffer);
+  } catch (err) {
+    if (err.status) return sendJson(res, err.status, { error: err.message });
+    console.error("handleReportsExport error:", err);
+    return sendJson(res, 500, { error: "Failed to export the report." });
+  }
+}
+
+async function handleReportsRules(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  return sendJson(res, 200, { ok: true, rules: await reportsEngine.ruleSettings(pool, session.factory_id) });
+}
+
+async function handleReportsRulesSave(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (String(session.role_key || session.roleKey || "").toUpperCase() !== "OWNER") {
+    return sendJson(res, 403, { error: "Only the Owner can change the rules." });
+  }
+  let body;
+  try { body = await readBody(req); } catch { return sendJson(res, 400, { error: "Invalid request." }); }
+  const rules = await reportsEngine.saveRuleSettings(pool, session.factory_id, body.rules);
+  await recordAuditLog(pool, {
+    factoryId: session.factory_id, yearLabel: session.year_label, userCode: session.user_code, username: session.username,
+    action: "UPDATE", module: "REPORTS", recordId: "rules",
+    details: { rules: rules.map((r) => ({ key: r.key, threshold: r.threshold, enabled: r.enabled })) },
+    ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "INFO"
+  });
+  return sendJson(res, 200, { ok: true, rules });
 }
 
 async function handleMetalRatesGet(req, res) {
@@ -29327,12 +29429,6 @@ function stockText(value) {
   return Number.isFinite(value) ? String(value) : "0";
 }
 
-function stockToOrder(rol, qty) {
-  const level = Number(String(rol == null ? "" : rol).trim());
-  if (!Number.isFinite(level) || level === 0) return "";
-  const gap = stockRound(level - qty, 3);
-  return gap > 0 ? String(gap) : "";
-}
 
 async function stockSums(session, storeId, itemIds) {
   const found = await pool.query(
@@ -29430,24 +29526,9 @@ async function handleStockGet(req, res, url) {
   const exact = url.searchParams.get("exact") === "1" || url.searchParams.get("exact") === "true";
 
   // 9. Aggregation query
-  const stockQ = await pool.query(
-    `SELECT i.item_id, i.item_code, i.item_name, i.category_code, i.rol, i.measure_unit, i.rack_no,
-            COALESCE(SUM(s.bal_qty) FILTER (WHERE s.bal_qty > 0), 0) AS qty,
-            COALESCE(SUM(s.bal_qty * s.rate) FILTER (WHERE s.bal_qty > 0), 0) AS value
-     FROM item i
-     LEFT JOIN store_add_sub s ON s.factory_id = i.factory_id AND s.year_label = i.year_label AND s.item_id = i.item_id
-       AND ($3::int IS NULL OR s.id IN (
-         SELECT id FROM store_add WHERE factory_id = $1 AND year_label = $2 AND store_id = $3
-       ))
-     WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.hide = false OR i.hide IS NULL)
-       AND ($4::int IS NULL OR i.category_code = $4)
-       AND ($5::int IS NULL OR i.item_id = $5)
-     GROUP BY i.item_id, i.item_code, i.item_name, i.category_code, i.rol, i.measure_unit, i.rack_no
-     ORDER BY i.item_code`,
-    [session.factory_id, session.year_label, storeId, catId, itemId]
-  );
+  const stockRowsRaw = await stockLevels(pool, { factoryId: session.factory_id, yearLabel: session.year_label, storeId, catId, itemId });
 
-  let rawRows = stockQ.rows.map((row) => {
+  let rawRows = stockRowsRaw.map((row) => {
     const qty = stockRound(Number(row.qty || 0), 3);
     const value = stockRound(Number(row.value || 0), 2);
     const toOrder = stockToOrder(row.rol, qty);
@@ -31780,6 +31861,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/gst/reconcile-2b") return await handleGSTR2BReconcile(req, res);
     if (req.method === "GET" && url.pathname === "/api/dashboard/summary") return await handleDashboardSummary(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/dashboard/analytics") return await handleDashboardAnalytics(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/reports/attention") return await handleReportsAttention(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/reports/run") return await handleReportsRun(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/reports/export") return await handleReportsExport(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/reports/rules") return await handleReportsRules(req, res);
+    if (req.method === "POST" && url.pathname === "/api/reports/rules") return await handleReportsRulesSave(req, res);
     if (req.method === "GET" && url.pathname === "/api/inventory/valuation") return await handleInventoryValuation(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/inventory/trace") return await handleInventoryTrace(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/export/pdf") return await handleExportPdf(req, res, url);

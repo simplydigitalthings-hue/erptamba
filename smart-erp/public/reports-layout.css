@@ -1,0 +1,59 @@
+/* Reports & Insights window (section#reports-window, public/reports.js). Layout only: colours come from
+ * the dark Foundry tokens the window gets by being in the window-foundry.css id list.
+ * To revert, remove this file's <link> in index.html. */
+
+#reports-window { flex-direction: column; overflow: hidden; }
+
+#reports-window .rpt-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 16px; border-bottom: 1px solid var(--hairline-default);
+  background: var(--bg-header); color: var(--ink-primary);
+}
+#reports-window .rpt-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+#reports-window .rpt-close {
+  min-width: 32px; min-height: 32px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--ink-secondary); font-size: 20px; line-height: 1; cursor: pointer;
+}
+#reports-window .rpt-close:hover { color: var(--ink-primary); border-color: var(--hairline-default); }
+#reports-window .rpt-close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+#reports-window .rpt-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+
+#reports-window .rpt-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+#reports-window .rpt-controls { display: contents; }
+#reports-window .rpt-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-secondary); }
+#reports-window .rpt-field select, #reports-window .rpt-field input { min-height: 30px; min-width: 140px; }
+#reports-window .rpt-field input[type="number"] { min-width: 90px; width: 110px; }
+#reports-window .rpt-actions { display: flex; gap: 8px; margin-left: auto; }
+#reports-window .rpt-actions .btn[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+
+#reports-window .rpt-status { margin: 0; font-size: 13px; color: var(--ink-secondary); }
+
+#reports-window .rpt-chart { margin: 0; padding: 12px; border: 1px solid var(--hairline-subtle); border-radius: 8px; background: var(--bg-card); }
+#reports-window .rpt-chart figcaption { font-size: 12px; color: var(--ink-tertiary); margin-bottom: 6px; }
+#reports-window .rpt-chart-box { position: relative; height: 220px; }
+
+#reports-window .rpt-table-wrap { overflow: auto; border: 1px solid var(--hairline-subtle); border-radius: 8px; max-height: 52vh; }
+#reports-window .rpt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#reports-window .rpt-table th { position: sticky; top: 0; background: var(--bg-header); color: var(--ink-secondary); font-weight: 600; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--hairline-default); white-space: nowrap; }
+#reports-window .rpt-table td { padding: 7px 10px; border-bottom: 1px solid var(--hairline-subtle); color: var(--ink-primary); }
+#reports-window .rpt-table tbody tr:hover td { background: var(--bg-hover); }
+#reports-window .rpt-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#reports-window .rpt-rules { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+#reports-window .rpt-rules input[type="number"] { width: 80px; }
+#reports-window .rpt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Cockpit "Needs attention" block (public/dashboard.js) */
+.dash-attention { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--hairline-default, currentColor); border-radius: 8px; }
+.dash-attention h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.dash-attention ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dash-attention li { display: flex; align-items: center; gap: 12px; }
+.dash-attention .att-label { flex: 1; min-width: 0; }
+.dash-attention .att-count, .dash-attention .att-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-attention .att-open { min-height: 28px; cursor: pointer; }
+.dash-attention .att-open:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.dash-attention .att-none { margin: 0; opacity: 0.8; }
+
+@media (prefers-reduced-motion: reduce) {
+  #reports-window *, .dash-attention * { transition: none !important; animation: none !important; }
+}

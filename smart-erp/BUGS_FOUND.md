@@ -529,3 +529,19 @@ Not done (logged):
 - The server GRN print (`renderGrn`, opened from Browse Records) put the supplier DC qty under Received and the received qty under Accepted. It now prints DC Qty, Received, Accepted and Rejected, matching the screen print.
 - Both prints, the screen one included (my earlier fix), took Accepted from `toStock`. But `toStock` is the temporary stock booked at receipt (`tmpstkqty`, which equals the received qty), not the accepted qty. The real accepted qty is `accpqty`, written by the Store Credit Note inspection. GRN 8 printed 150 accepted with 30 rejected out of 150; it now prints 120. The GRN bundle now also sends `accpQty`; before inspection, Accepted prints "-".
 - Test: `tests/grn-print.test.cjs` (renders the print and checks each cell). Backups: `.hallmark/backup/grn-labels/`.
+
+## Reports & Insights and "Needs attention" (2026-12-17)
+
+- New: `reports-engine.js` (6 rules, 5 reports), routes `/api/reports/*`, the Reports & Insights screen (Utilities menu, `public/reports.js`, `public/reports-layout.css`) and a "Needs attention" block at the top of every cockpit role. Plan: `docs/ideas/reports-dashboard.md`.
+- Each rule runs its report with a filter, so the count in the cockpit always equals the rows the report shows.
+- Bills and open orders are read across all years for the factory; last year's unpaid bill still counts.
+- Money (amounts, value and balance columns) is removed on the server for Store, Production, QA and HR. Thresholds are saved in `report_rule_settings`; only the Owner can change them (audited).
+- The stock screen's query and "To Order" rule moved into `reports-engine.js` (`stockLevels`, `stockToOrder`) so the stock screen and the reorder rule cannot disagree. The stock screen's behaviour is unchanged.
+- Test: `tests/reports-engine.test.cjs` (rule counts on known records, closed lines skipped, money hidden from Store, threshold changes, bucket edges).
+- Not checked live: saving thresholds as the Owner through the screen. The preview login is a Plant Manager; the save path is covered by the test, and a non-Owner save returns 403.
+- Seen, not changed:
+  - The Accounts cockpit "receivables" sums `customer.open_bal` (opening balances), not unpaid bills (server.js ~2283).
+  - Cockpit analytics and the summary look up purchase vendors in the `supplier` table (`supp_id = vendorcode`). Purchases belong to the `vendor` table (as the GRN register and payments use), so supplier names on purchases there can be wrong or missing.
+  - Cockpit analytics count only the logged-in year.
+  - The dark theme id lists in `window-foundry.css` hold the list twice on some lines (19 occurrences in 15 lines). Any append must replace all of them.
+- Backups: `.hallmark/backup/reports-mvp/`.

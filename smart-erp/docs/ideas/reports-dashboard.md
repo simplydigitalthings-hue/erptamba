@@ -37,10 +37,31 @@ dispatch register, pending orders) with chart, table, Excel/PDF; the list in the
 Owner, Accounts and Plant Manager. A test per rule against a known record.
 Out: everything below.
 
+## Phase 2: custom report builder (agreed 2026-12-17)
+After the MVP the user asked for reports people build themselves. Agreed in two grilling rounds:
+- Pick a dataset (fixed list, joins done, plain names), tick columns, add filters, group by one field
+  with an optional split, sum/count/average/min/max, and a bar, line or pie chart. Save with a name.
+- Day-one datasets: sales invoices and lines, delivery challans, outstanding bills, open order lines,
+  stock, GRN lines, work-order returns, sub-contract inspections, breakdowns, maintenance.
+- Built-in ratios: rejection % (inspected lines only), breakdown hours (read from the free-text time
+  fields), and average age of unpaid bills.
+- Everyone saves their own reports. The Owner shares a report with roles. Only the person who made a
+  report, or the Owner, can change or delete it; everyone else uses Save as. Save, share and delete
+  are audited.
+- Money columns are hidden from Store, Production, QA and HR, and the server enforces this.
+- The five MVP reports are kept as Standard reports, re-expressed as builder specs.
+- Relative periods (this month, this financial year, last 30 days) roll forward. Limits are 5,000 rows
+  on screen and 50,000 in Excel.
+- Built in `report-builder.js`, the `saved_reports` table and `/api/report-builder/*`.
+
+Deferred: alerts on custom reports, scheduled email or WhatsApp sends, dashboards of several reports,
+a pivot builder, user formulas, the second batch of datasets (POs, attendance, receipts and
+payments), and true "days to pay". Receipts link to bills only through the free-text
+`fund_trans.track_bill` field, so average age of unpaid bills stands in for it.
+
 ## Not Doing (and Why)
 - Machine output / operator efficiency: production entries have no machine or operator; no new
   data entry asked for
-- Custom report builder: users asked for their known reports, not a tool to make new ones
 - AI "ask a question" over data: wrong numbers would kill trust; rules first
 - WhatsApp/email digests: later, once the list has proved it is read
 - Loss ledger in rupees: needs rejection and downtime costing agreed first; candidate for phase 3

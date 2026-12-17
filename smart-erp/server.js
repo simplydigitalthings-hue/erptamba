@@ -90,6 +90,7 @@ const {
   exportOrderBookExcel
 } = require("./excel-engine");
 const reportsEngine = require("./reports-engine");
+const reportBuilder = require("./report-builder");
 const { stockToOrder, stockLevels } = reportsEngine;
 const {
   recordAuditLog,
@@ -2771,6 +2772,124 @@ async function handleReportsExport(req, res, url) {
     if (err.status) return sendJson(res, err.status, { error: err.message });
     console.error("handleReportsExport error:", err);
     return sendJson(res, 500, { error: "Failed to export the report." });
+  }
+}
+
+// Custom report builder (report-builder.js). Ownership and sharing use the user's own role, never a "view as" role.
+const builderWho = (c) => ({ factoryId: c.ctx.factoryId, username: String(c.session.username || ""), role: c.ownRole });
+
+function builderAudit(req, c, action, recordId, details) {
+  return recordAuditLog(pool, {
+    factoryId: c.ctx.factoryId, yearLabel: c.ctx.yearLabel, userCode: c.session.user_code, username: c.session.username,
+    action, module: "REPORTS", recordId: String(recordId), details,
+    ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "INFO"
+  });
+}
+
+function builderFail(res, err, what) {
+  if (err.status) return sendJson(res, err.status, { error: err.message });
+  console.error(`${what} error:`, err);
+  return sendJson(res, 500, { error: `Failed to ${what.replace(/^handleBuilder/, "").toLowerCase()} the report.` });
+}
+
+// One body shape for run and export: { standard, params } | { savedId } | { spec, name }
+async function builderResult(c, body, limit) {
+  if (body.standard) return reportsEngine.runReport(pool, c.ctx, String(body.standard), body.params || {}, { limit });
+  if (body.savedId) {
+    const saved = await reportBuilder.getSaved(pool, builderWho(c), body.savedId, c.ctx.role);
+    const result = await reportBuilder.run(pool, saved.spec, c.ctx, { limit, strip: true });
+    return { ...result, title: saved.name, saved };
+  }
+  const result = await reportBuilder.run(pool, body.spec, c.ctx, { limit });
+  const name = String(body.name || "").trim().slice(0, 80);
+  return name ? { ...result, title: name } : result;
+}
+
+async function handleBuilderDatasets(req, res, url) {
+  const c = await reportsContext(req, url);
+  if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+  return sendJson(res, 200, {
+    ok: true, role: c.ctx.role, datasets: reportBuilder.datasetsFor(c.ctx.role), canSeeMoney: reportBuilder.canSeeMoney(c.ctx.role),
+    canShare: c.ownRole === "OWNER", canEditRules: c.ownRole === "OWNER", roles: reportBuilder.ALL_ROLES,
+    aggs: reportBuilder.AGGS, buckets: reportBuilder.BUCKETS, periods: reportBuilder.PERIODS, charts: reportBuilder.CHARTS
+  });
+}
+
+async function handleBuilderRun(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    let body;
+    try { body = await readBody(req); } catch { return sendJson(res, 400, { error: "Invalid request." }); }
+    return sendJson(res, 200, { ok: true, ...(await builderResult(c, body || {}, reportBuilder.LIMIT_SCREEN)) });
+  } catch (err) {
+    return builderFail(res, err, "handleBuilderRun");
+  }
+}
+
+async function handleBuilderExport(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    let body;
+    try { body = await readBody(req); } catch { return sendJson(res, 400, { error: "Invalid request." }); }
+    const result = await builderResult(c, body || {}, reportBuilder.LIMIT_EXPORT);
+    const head = await pool.query(
+      "SELECT m.print_head, f.name FROM factories f LEFT JOIN misc m ON m.factory_id = f.id AND m.year_label = $2 WHERE f.id = $1 LIMIT 1",
+      [c.ctx.factoryId, c.ctx.yearLabel]
+    );
+    const company = String(head.rows[0]?.print_head || head.rows[0]?.name || "").trim();
+    const buffer = reportsEngine.reportSheet(result, company);
+    const filename = `${result.title.replace(/[^A-Za-z0-9]+/g, "_")}_${c.ctx.today}.xlsx`;
+    await builderAudit(req, c, "EXPORT_EXCEL", filename, { dataset: result.dataset, standard: body.standard || null, savedId: body.savedId || null, role: c.ctx.role, rows: result.rows.length });
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store"
+    });
+    return res.end(buffer);
+  } catch (err) {
+    return builderFail(res, err, "handleBuilderExport");
+  }
+}
+
+async function handleBuilderSaved(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    const saved = await reportBuilder.listSaved(pool, builderWho(c), c.ctx.role);
+    return sendJson(res, 200, { ok: true, standard: reportsEngine.reportsForRole(c.ctx.role), ...saved });
+  } catch (err) {
+    return builderFail(res, err, "handleBuilderList");
+  }
+}
+
+async function handleBuilderSave(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    let body;
+    try { body = await readBody(req); } catch { return sendJson(res, 400, { error: "Invalid request." }); }
+    const out = await reportBuilder.saveReport(pool, builderWho(c), body || {}, c.ctx);
+    await builderAudit(req, c, out.created ? "CREATE" : "UPDATE", out.row.id, { name: out.row.name, dataset: out.row.spec.dataset, sharedRoles: out.row.sharedRoles });
+    if (out.before && String(out.before.sharedRoles) !== String(out.row.sharedRoles)) {
+      await builderAudit(req, c, "SHARE", out.row.id, { name: out.row.name, from: out.before.sharedRoles, to: out.row.sharedRoles });
+    }
+    return sendJson(res, 200, { ok: true, report: out.row });
+  } catch (err) {
+    return builderFail(res, err, "handleBuilderSave");
+  }
+}
+
+async function handleBuilderDelete(req, res, url) {
+  try {
+    const c = await reportsContext(req, url);
+    if (c.error) return sendJson(res, c.error[0], { error: c.error[1] });
+    const gone = await reportBuilder.deleteReport(pool, builderWho(c), url.searchParams.get("id"));
+    await builderAudit(req, c, "DELETE", gone.id, { name: gone.name, owner: gone.owner, dataset: gone.spec.dataset });
+    return sendJson(res, 200, { ok: true });
+  } catch (err) {
+    return builderFail(res, err, "handleBuilderDelete");
   }
 }
 
@@ -31866,6 +31985,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/reports/export") return await handleReportsExport(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/reports/rules") return await handleReportsRules(req, res);
     if (req.method === "POST" && url.pathname === "/api/reports/rules") return await handleReportsRulesSave(req, res);
+    if (req.method === "GET" && url.pathname === "/api/report-builder/datasets") return await handleBuilderDatasets(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/report-builder/run") return await handleBuilderRun(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/report-builder/export") return await handleBuilderExport(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/report-builder/saved") return await handleBuilderSaved(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/report-builder/saved") return await handleBuilderSave(req, res, url);
+    if (req.method === "DELETE" && url.pathname === "/api/report-builder/saved") return await handleBuilderDelete(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/inventory/valuation") return await handleInventoryValuation(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/inventory/trace") return await handleInventoryTrace(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/export/pdf") return await handleExportPdf(req, res, url);

@@ -43,6 +43,57 @@
 #reports-window .rpt-rules input[type="number"] { width: 80px; }
 #reports-window .rpt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* Builder: report list on the left, builder and result on the right */
+#reports-window .rpt-layout { display: grid; grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); gap: 16px; min-height: 0; }
+#reports-window .rpt-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-right: 12px; border-right: 1px solid var(--hairline-subtle); }
+#reports-window .rpt-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#reports-window .rpt-list-head { margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--ink-tertiary); }
+#reports-window .rpt-list-empty { margin: 0; font-size: 12px; color: var(--ink-tertiary); }
+#reports-window .rpt-item {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 30px; padding: 6px 8px; text-align: left;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink-primary); font: inherit; font-size: 13px; cursor: pointer;
+}
+/* modern-theme.css styles every button with !important inside @layer components; an !important in an
+ * earlier layer (legacy, see the order at the top of styles.css) wins over it. These two are list rows and column headers, not buttons. */
+@layer legacy {
+  #reports-window .rpt-item, #reports-window .rpt-sort {
+    display: flex !important; align-items: flex-start !important; justify-content: flex-start !important; text-align: left !important;
+    background: transparent !important; height: auto !important; box-shadow: none !important;
+  }
+  #reports-window .rpt-item { flex-direction: column !important; border: 1px solid transparent !important; font-weight: 500 !important; padding: 6px 8px !important; color: var(--ink-primary) !important; }
+  #reports-window .rpt-sort { display: inline-flex !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; font-size: inherit !important; color: inherit !important; }
+  #reports-window .rpt-item:hover { background: var(--bg-hover) !important; }
+  #reports-window .rpt-item[aria-current="true"] { border-color: var(--primary) !important; }
+}
+#reports-window .rpt-item[aria-current="true"] { border-color: var(--primary); }
+#reports-window .rpt-item:focus-visible, #reports-window .rpt-sort:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+#reports-window .rpt-item-sub { font-size: 11px; color: var(--ink-tertiary); }
+#reports-window .rpt-rules-btn { margin-top: 12px; }
+#reports-window .rpt-rules-btn[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+
+#reports-window .rpt-work { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#reports-window .rpt-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; }
+#reports-window .rpt-name input { min-width: 260px; }
+#reports-window .rpt-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--ink-tertiary); }
+#reports-window .rpt-share { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; padding: 8px 10px; border: 1px solid var(--hairline-subtle); border-radius: 8px; font-size: 13px; color: var(--ink-primary); }
+#reports-window .rpt-share legend { font-size: 12px; color: var(--ink-secondary); padding: 0 4px; }
+
+#reports-window .rpt-builder { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--hairline-subtle); border-radius: 8px; background: var(--bg-card); }
+#reports-window .rpt-grid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+#reports-window .rpt-set { margin: 0; padding: 8px 10px; border: 1px solid var(--hairline-subtle); border-radius: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+#reports-window .rpt-set legend { font-size: 12px; color: var(--ink-secondary); padding: 0 4px; }
+#reports-window .rpt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--ink-secondary); }
+#reports-window .rpt-row select, #reports-window .rpt-row input { min-height: 30px; }
+#reports-window .rpt-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-primary); }
+#reports-window .rpt-checks label { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+#reports-window .rpt-sort { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+#reports-window .rpt-table tfoot td { font-weight: 600; border-top: 1px solid var(--hairline-default); background: var(--bg-header); position: sticky; bottom: 0; }
+
+@media (max-width: 900px) {
+  #reports-window .rpt-layout { grid-template-columns: minmax(0, 1fr); }
+  #reports-window .rpt-list { border-right: 0; padding-right: 0; border-bottom: 1px solid var(--hairline-subtle); padding-bottom: 10px; }
+}
+
 /* Cockpit "Needs attention" block (public/dashboard.js) */
 .dash-attention { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--hairline-default, currentColor); border-radius: 8px; }
 .dash-attention h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }

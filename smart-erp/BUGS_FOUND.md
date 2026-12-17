@@ -545,3 +545,19 @@ Not done (logged):
   - Cockpit analytics count only the logged-in year.
   - The dark theme id lists in `window-foundry.css` hold the list twice on some lines (19 occurrences in 15 lines). Any append must replace all of them.
 - Backups: `.hallmark/backup/reports-mvp/`.
+
+## Custom report builder (2026-12-17)
+
+- New: `report-builder.js` holds the dataset catalogue and turns a report spec into SQL. Also new: the `saved_reports` table, the routes `/api/report-builder/*`, and the builder in the Reports & Insights screen (Standard / My reports / Shared).
+- Safety: every field, operator, calculation and bucket is checked against the dataset. User values only reach SQL as parameters. Each run is read-only with a 15-second limit.
+- Money: a new spec that asks for money fields is refused (403) for Store, Production, QA and HR. A saved or standard report opened by those roles has its money parts dropped, and the screen says what was hidden.
+- Row limits for some roles: Plant Manager sees only money owed to us in Outstanding; Production sees only customer orders in Open order lines. Both match the MVP.
+- The five standard reports and the six rules now run through the builder, so a rule, its report and a user's copy share one definition. `tests/reports-engine.test.cjs` passes unchanged, and the sandbox rule counts match the MVP (72 / Rs 20,000, 121, 7, 1).
+- Breakdown hours are read from the free text `brkdown.timespent` ("4.25 hrs", "2:30"). When that is blank, they come from `brkto - brkfrom` ("10:30 AM"). Other text gives no hours. This is done in SQL, so hours can be summed by machine or month.
+- Test: `tests/report-builder.test.cjs`. It covers whitelist refusals, parameters only, money refusal and stripping, periods, buckets, the group / split / total sums, rejection % over all rows, breakdown hours, and the owner and sharing rules.
+- Not checked live: sharing and editing as the Owner through the screen. The preview login is a Plant Manager; the test covers this, and a Plant Manager's share attempt returns 403.
+- Seen, not changed:
+  - `print-theme.css:108` `.print-studio-field { display: ... }` overrides the `hidden` attribute. The "Copy" picker in the print preview therefore shows even when print.js hides it, for every document without a copy badge (reports included). A `.print-studio-field[hidden] { display: none; }` rule would fix it.
+  - `fund_trans.track_bill` links receipts to bills as free text, so a true days-to-pay figure is not reliable yet.
+  - `modern-theme.css` puts its button rules in `@layer components` with `!important`. A screen that needs a button to look different has to override it from an earlier layer (`legacy`, as `reports-layout.css` does).
+- Backups: `.hallmark/backup/report-builder/`.

@@ -565,6 +565,20 @@ async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_audit_factory_time ON audit_trail(factory_id, year_label, timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_module_action ON audit_trail(module, action);
 
+    -- Custom reports (report-builder.js): a spec per report; the Owner may share one with roles
+    CREATE TABLE IF NOT EXISTS saved_reports (
+      id serial PRIMARY KEY,
+      factory_id integer NOT NULL REFERENCES factories(id),
+      owner_username text NOT NULL,
+      owner_role text NOT NULL,
+      name text NOT NULL,
+      spec jsonb NOT NULL,
+      shared_roles text[] NOT NULL DEFAULT '{}',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_saved_reports_factory ON saved_reports(factory_id);
+
     -- "Needs attention" rule thresholds (reports-engine.js); a missing row means the rule's default
     CREATE TABLE IF NOT EXISTS report_rule_settings (
       factory_id integer NOT NULL REFERENCES factories(id),

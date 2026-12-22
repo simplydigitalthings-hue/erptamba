@@ -109,7 +109,7 @@
     readLines();
     lines[index].code = item.code;
     lines[index].name = item.name;
-    lines[index].uom = item.uom || (data.measurements && data.measurements[0]) || "NOS";
+    lines[index].uom = item.purchaseUnit || item.uom || item.stockUnit || (data.measurements && data.measurements[0]) || "NOS";
     if (!lines[index].rate && item.rate) lines[index].rate = item.rate;
     lines[index].currentStock = Number(item.currentStock) || 0;
     paint();
@@ -179,13 +179,21 @@
       <th style="width:105px">Due Date</th>
       <th style="width:80px">Current Stk.Qty</th>
       <th style="width:36px"></th>
-    </tr></thead><tbody>${lines.map((line, index) => `<tr>
+    </tr></thead><tbody>${lines.map((line, index) => {
+      const matched = line.code ? itemByCode(line.code) : null;
+      const rowUoms = matched
+        ? [...new Set([matched.purchaseUnit, matched.stockUnit, line.uom].filter(Boolean))]
+        : uoms;
+      const convTip = matched && matched.unitConvert && matched.unitConvert !== 1 && matched.purchaseUnit && matched.stockUnit && matched.purchaseUnit !== matched.stockUnit
+        ? `1 ${matched.purchaseUnit} = ${matched.unitConvert} ${matched.stockUnit}`
+        : "";
+      return `<tr>
       <td style="text-align:center">${index + 1}</td>
       <td><div class="item-pick"><input data-code="${index}" value="${esc(line.code)}" autocomplete="off" placeholder="Pick item..."><button type="button" class="item-open" data-open="${index}" tabindex="-1" title="Choose item">&#9662;</button></div></td>
       <td><input data-name="${index}" value="${esc(line.name)}" readonly tabindex="-1"></td>
       <td>
-        <select data-uom="${index}">
-          ${uoms.map((u) => `<option value="${esc(u)}" ${u === line.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}
+        <select data-uom="${index}"${convTip ? ` title="${esc(convTip)}"` : ""}>
+          ${rowUoms.map((u) => `<option value="${esc(u)}" ${u === line.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}
         </select>
       </td>
       <td><input data-qty="${index}" value="${esc(line.qty)}" style="text-align:right" placeholder="0"></td>
@@ -194,7 +202,8 @@
       <td><input data-due="${index}" type="date" value="${esc(line.dueDate || "")}"></td>
       <td><input data-stk="${index}" class="calc" value="${esc(line.currentStock ?? "")}" readonly tabindex="-1" style="text-align:right"></td>
       <td style="text-align:center"><button type="button" class="erp-row-del" data-del="${index}" title="Remove row" tabindex="-1">&times;</button></td>
-    </tr>`).join("")}</tbody></table>
+    </tr>`;
+    }).join("")}</tbody></table>
     <div class="erp-grid-add-bar">
       <button type="button" id="po-btn-add-line" class="btn erp-btn-add-line">+ Add Item</button>
       <span class="erp-grid-hint">Type an item code and press Enter, or click the arrow to pick. Enter moves along the row; Enter on Due Date goes to the next line. [F5] Item Master. Ctrl+S saves.</span>

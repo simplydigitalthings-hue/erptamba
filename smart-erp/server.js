@@ -10796,10 +10796,26 @@ async function nextPo(session) {
   return { id, no: `${next}${issueSuffix(session.year_label)}` };
 }
 
+function resolveItemUomFactor(itemRow, poUom) {
+  const stockUom = String((itemRow && itemRow.measure_unit) || "").trim();
+  const purchUnit = String((itemRow && itemRow.purchase_unit) || "").trim() || stockUom;
+  const orderUom = String(poUom || "").trim() || purchUnit;
+  const rawConv = Number(itemRow && itemRow.unit_convert);
+  const conv = Number.isFinite(rawConv) && rawConv > 0 ? rawConv : 1;
+  const sameAsStock = !orderUom || !stockUom || orderUom.toLowerCase() === stockUom.toLowerCase();
+  const matchesPurch = Boolean(purchUnit) && orderUom.toLowerCase() === purchUnit.toLowerCase() && purchUnit.toLowerCase() !== stockUom.toLowerCase();
+  const factor = (!sameAsStock && matchesPurch) ? conv : 1;
+  return {
+    purchUom: orderUom || stockUom,
+    stockUom: stockUom || orderUom,
+    factor
+  };
+}
+
 async function poVendorItems(session, vendorCode) {
   if (vendorCode && await relationExists("item_sub")) {
     const res = await pool.query(
-      `SELECT item_id, item_code, item_name, measure_unit, rate, category_code,
+      `SELECT item_id, item_code, item_name, measure_unit, purchase_unit, unit_convert, rate, category_code,
               (SELECT COALESCE(SUM(st.bal_qty), 0) FROM store_add_sub st
                WHERE st.factory_id = item.factory_id AND st.year_label = item.year_label AND st.item_id = item.item_id) AS current_stock
        FROM item
@@ -10813,7 +10829,7 @@ async function poVendorItems(session, vendorCode) {
     if (res.rowCount > 0) return res.rows;
   }
   const fallback = await pool.query(
-    `SELECT item_id, item_code, item_name, measure_unit, rate, category_code,
+    `SELECT item_id, item_code, item_name, measure_unit, purchase_unit, unit_convert, rate, category_code,
             (SELECT COALESCE(SUM(st.bal_qty), 0) FROM store_add_sub st
              WHERE st.factory_id = item.factory_id AND st.year_label = item.year_label AND st.item_id = item.item_id) AS current_stock
      FROM item
@@ -12013,7 +12029,10 @@ async function handlePoVendorItems(req, res, url) {
       id: Number(i.item_id),
       code: i.item_code,
       name: i.item_name,
-      uom: i.measure_unit,
+      uom: String(i.purchase_unit || i.measure_unit || "").trim(),
+      purchaseUnit: String(i.purchase_unit || i.measure_unit || "").trim(),
+      stockUnit: String(i.measure_unit || "").trim(),
+      unitConvert: Number(i.unit_convert) > 0 ? Number(i.unit_convert) : 1,
       rate: Number(i.rate) || 0,
       catCode: Number(i.category_code) || 0,
       currentStock: Number(i.current_stock) || 0
@@ -12315,6 +12334,9 @@ async function grnBundle(session, purchId) {
           rejQty: Number(lr.rejqty) || 0,
           accpQty: Number(lr.accpqty) || 0, // set by the Store Credit Note inspection; 0 before it
           toStock: Number(lr.tmpstkqty) || 0,
+          purchUom: String(lr.purch_uom || "").trim(),
+          stockUom: String(lr.stock_uom || "").trim(),
+          uomFactor: Number(lr.uom_factor) > 0 ? Number(lr.uom_factor) : 1,
           poBalQty
         });
       }
@@ -12424,16 +12446,36 @@ async function handleGrnPos(req, res, url) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
   const vendorCode = Number(url.searchParams.get("vendor") || 0);
-  const q = await pool.query(
-    "SELECT pono, podate, podatet, is_open_po, cost_cntr_id FROM purch_po WHERE factory_id = $1 AND year_label = $2 AND vendor_code = $3 AND potally IS NOT TRUE AND cancl IS NOT TRUE ORDER BY pono",
-    [session.factory_id, session.year_label, vendorCode]
-  );
+  const q = vendorCode > 0
+    ? await pool.query(
+        `SELECT p.pono, p.podate, p.podatet, p.is_open_po, p.cost_cntr_id, p.vendor_code,
+                COALESCE(v.vendor_name, '') AS vendor_name
+         FROM purch_po p
+         LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendor_code
+         WHERE p.factory_id = $1 AND p.year_label = $2 AND p.vendor_code = $3
+           AND p.potally IS NOT TRUE AND p.cancl IS NOT TRUE
+         ORDER BY p.poid DESC`,
+        [session.factory_id, session.year_label, vendorCode]
+      )
+    : await pool.query(
+        `SELECT p.pono, p.podate, p.podatet, p.is_open_po, p.cost_cntr_id, p.vendor_code,
+                COALESCE(v.vendor_name, '') AS vendor_name
+         FROM purch_po p
+         LEFT JOIN vendor v ON v.factory_id = p.factory_id AND v.year_label = p.year_label AND v.vendor_code = p.vendor_code
+         WHERE p.factory_id = $1 AND p.year_label = $2
+           AND p.potally IS NOT TRUE AND p.cancl IS NOT TRUE
+         ORDER BY p.poid DESC
+         LIMIT 200`,
+        [session.factory_id, session.year_label]
+      );
   sendJson(res, 200, {
     pos: q.rows.map((r) => ({
       poNo: r.pono,
       poDate: r.podate || (formatDateInput(r.podatet)),
       isOpenPo: !!r.is_open_po,
-      costCntrId: Number(r.cost_cntr_id) || 0
+      costCntrId: Number(r.cost_cntr_id) || 0,
+      vendorCode: Number(r.vendor_code) || 0,
+      vendorName: String(r.vendor_name || "").trim()
     }))
   });
 }
@@ -12451,7 +12493,8 @@ async function handleGrnPoItems(req, res, url) {
   const isOpenPo = !!poRes.rows[0].is_open_po;
 
   const itemsQ = await pool.query(
-    `SELECT ps.item_id, ps.category_code, ps.qty, ps.rate, ps.qty_to_reci, i.item_code, i.item_name
+    `SELECT ps.item_id, ps.category_code, ps.uom, ps.qty, ps.rate, ps.qty_to_reci,
+            i.item_code, i.item_name, i.measure_unit, i.purchase_unit, i.unit_convert
      FROM purch_po_sub ps
      JOIN item i ON i.factory_id = ps.factory_id AND i.year_label = ps.year_label AND i.item_id = ps.item_id
      WHERE ps.factory_id = $1 AND ps.year_label = $2 AND ps.poid = $3 AND (ps.qty_to_reci > 0 OR $4 = true)
@@ -12460,15 +12503,21 @@ async function handleGrnPoItems(req, res, url) {
   );
 
   sendJson(res, 200, {
-    items: itemsQ.rows.map((r) => ({
-      itemId: Number(r.item_id),
-      catCode: Number(r.category_code) || 0,
-      itemCode: r.item_code,
-      itemName: r.item_name,
-      rate: Number(r.rate) || 0,
-      poQty: Number(r.qty) || 0,
-      balQty: isOpenPo ? 0 : (Number(r.qty_to_reci) || 0)
-    }))
+    items: itemsQ.rows.map((r) => {
+      const conv = resolveItemUomFactor(r, r.uom);
+      return {
+        itemId: Number(r.item_id),
+        catCode: Number(r.category_code) || 0,
+        itemCode: r.item_code,
+        itemName: r.item_name,
+        rate: Number(r.rate) || 0,
+        poQty: Number(r.qty) || 0,
+        balQty: isOpenPo ? 0 : (Number(r.qty_to_reci) || 0),
+        purchUom: conv.purchUom,
+        stockUom: conv.stockUom,
+        uomFactor: conv.factor
+      };
+    })
   });
 }
 
@@ -12477,7 +12526,7 @@ async function handleGrnVendorItems(req, res, url) {
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
   const vendorCode = Number(url.searchParams.get("vendor") || 0);
   const mapped = await pool.query(
-    `SELECT i.item_id, i.item_code, i.item_name, i.category_code
+    `SELECT i.item_id, i.item_code, i.item_name, i.category_code, i.measure_unit, i.purchase_unit, i.unit_convert
      FROM item i
      JOIN item_sub isub ON isub.factory_id = i.factory_id AND isub.year_label = i.year_label AND isub.item_id = i.item_id
      WHERE i.factory_id = $1 AND i.year_label = $2 AND isub.name_id = $3 AND i.hide IS NOT TRUE
@@ -12486,25 +12535,37 @@ async function handleGrnVendorItems(req, res, url) {
   );
   if (mapped.rowCount > 0) {
     return sendJson(res, 200, {
-      items: mapped.rows.map((r) => ({
-        itemId: Number(r.item_id),
-        itemCode: r.item_code,
-        itemName: r.item_name,
-        catCode: Number(r.category_code) || 0
-      }))
+      items: mapped.rows.map((r) => {
+        const conv = resolveItemUomFactor(r, "");
+        return {
+          itemId: Number(r.item_id),
+          itemCode: r.item_code,
+          itemName: r.item_name,
+          catCode: Number(r.category_code) || 0,
+          purchUom: conv.purchUom,
+          stockUom: conv.stockUom,
+          uomFactor: conv.factor
+        };
+      })
     });
   }
   const fallback = await pool.query(
-    "SELECT item_id, item_code, item_name, category_code FROM item WHERE factory_id = $1 AND year_label = $2 AND hide IS NOT TRUE ORDER BY item_code",
+    "SELECT item_id, item_code, item_name, category_code, measure_unit, purchase_unit, unit_convert FROM item WHERE factory_id = $1 AND year_label = $2 AND hide IS NOT TRUE ORDER BY item_code",
     [session.factory_id, session.year_label]
   );
   sendJson(res, 200, {
-    items: fallback.rows.map((r) => ({
-      itemId: Number(r.item_id),
-      itemCode: r.item_code,
-      itemName: r.item_name,
-      catCode: Number(r.category_code) || 0
-    }))
+    items: fallback.rows.map((r) => {
+      const conv = resolveItemUomFactor(r, "");
+      return {
+        itemId: Number(r.item_id),
+        itemCode: r.item_code,
+        itemName: r.item_name,
+        catCode: Number(r.category_code) || 0,
+        purchUom: conv.purchUom,
+        stockUom: conv.stockUom,
+        uomFactor: conv.factor
+      };
+    })
   });
 }
 
@@ -12666,7 +12727,7 @@ async function handleGrnSave(req, res) {
       }
     }
 
-    // Save lines and post stock
+    // Save lines and post stock (converting Purchase UOM -> Stock UOM cleanly)
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
       const slno = i + 1;
@@ -12674,34 +12735,47 @@ async function handleGrnSave(req, res) {
       const dnQty = Number(l.dnQty) || 0;
       const qty = Number(l.qty) || 0;
       const rejQty = Number(l.rejQty) || 0;
-      const toStock = Number(l.toStock) >= 0 ? Number(l.toStock) : Math.max(0, qty - rejQty);
+      const poQtyToDeduct = Math.max(0, qty - rejQty);
       const catCode = Number(l.catCode) || 0;
 
-      await client.query(
-        `INSERT INTO purchase_sub (factory_id, year_label, purchid, slno, categorycode, itemid, tmpstkqty, dnqty, qty, rejqty, rewqty, rejrowrem)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, ' ')`,
-        [session.factory_id, session.year_label, purchId, slno, catCode, itemId, toStock, dnQty, qty, rejQty]
+      const itemQ = await client.query(
+        "SELECT measure_unit, purchase_unit, unit_convert, rate FROM item WHERE factory_id = $1 AND year_label = $2 AND item_id = $3 LIMIT 1",
+        [session.factory_id, session.year_label, itemId]
       );
+      const itemRow = itemQ.rowCount ? itemQ.rows[0] : {};
 
-      // StoreAddSub
-      let rate = 0;
+      let poRate = 0;
+      let poUom = "";
       if (poId) {
         const rateQ = await client.query(
-          "SELECT rate FROM purch_po_sub WHERE factory_id = $1 AND year_label = $2 AND poid = $3 AND item_id = $4 LIMIT 1",
+          "SELECT rate, uom FROM purch_po_sub WHERE factory_id = $1 AND year_label = $2 AND poid = $3 AND item_id = $4 LIMIT 1",
           [session.factory_id, session.year_label, poId, itemId]
         );
-        if (rateQ.rowCount) rate = Number(rateQ.rows[0].rate) || 0;
+        if (rateQ.rowCount) {
+          poRate = Number(rateQ.rows[0].rate) || 0;
+          poUom = String(rateQ.rows[0].uom || "").trim();
+        }
       }
+
+      const conv = resolveItemUomFactor(itemRow, poUom);
+      const stockQty = Number((poQtyToDeduct * conv.factor).toFixed(6));
+      const stockRate = conv.factor > 0 ? Number((poRate / conv.factor).toFixed(6)) : poRate;
+
+      await client.query(
+        `INSERT INTO purchase_sub (factory_id, year_label, purchid, slno, categorycode, itemid, tmpstkqty, dnqty, qty, rejqty, rewqty, rejrowrem, purch_uom, stock_uom, uom_factor)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, ' ', $11, $12, $13)`,
+        [session.factory_id, session.year_label, purchId, slno, catCode, itemId, stockQty, dnQty, qty, rejQty, conv.purchUom, conv.stockUom, conv.factor]
+      );
 
       await client.query(
         `INSERT INTO store_add_sub (factory_id, year_label, id, slno, item_id, qty, bal_qty, rate, trak)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '')`,
-        [session.factory_id, session.year_label, storeAddId, slno, itemId, toStock, toStock, rate]
+        [session.factory_id, session.year_label, storeAddId, slno, itemId, stockQty, stockQty, stockRate]
       );
 
-      // FIFO PO deduction & tracking
-      if (poId && !isOpenPo && toStock > 0) {
-        let remainingToDeduct = toStock;
+      // FIFO PO deduction & tracking (always in Purchase/PO UOM)
+      if (poId && !isOpenPo && poQtyToDeduct > 0) {
+        let remainingToDeduct = poQtyToDeduct;
         const openPoLines = await client.query(
           "SELECT slno, qty_to_reci FROM purch_po_sub WHERE factory_id = $1 AND year_label = $2 AND poid = $3 AND item_id = $4 AND qty_to_reci > 0 ORDER BY slno ASC FOR UPDATE",
           [session.factory_id, session.year_label, poId, itemId]
@@ -12973,7 +13047,10 @@ async function scnpurchBundle(session, scnPurchId) {
           qtyAccp: Number(lr.accpqty) || 0,
           qtyRej: Number(lr.rejqty) || 0,
           remarks: lr.rejrowrem || "",
-          qtyToStock: Number(lr.stkqty) || Number(lr.accpqty) || 0,
+          purchUom: String(lr.purch_uom || "").trim(),
+          stockUom: String(lr.stock_uom || "").trim(),
+          uomFactor: Number(lr.uom_factor) > 0 ? Number(lr.uom_factor) : 1,
+          qtyToStock: Number(lr.stkqty) || Number(((Number(lr.accpqty) || 0) * (Number(lr.uom_factor) > 0 ? Number(lr.uom_factor) : 1)).toFixed(6)),
           currentStk
         });
       }
@@ -13314,23 +13391,41 @@ async function handleScnPurchSave(req, res) {
       [session.factory_id, session.year_label, storeIssId, scnDate, costCntrId, sourceStoreId, prepBy, remAny]
     );
 
+    // Load snapshotted UOM conversion factors from purchase_sub (frozen at GRN time)
+    const psConvQ = await client.query(
+      "SELECT slno, itemid, COALESCE(NULLIF(uom_factor, 0), 1) AS uom_factor FROM purchase_sub WHERE factory_id = $1 AND year_label = $2 AND purchid = $3",
+      [session.factory_id, session.year_label, purchId]
+    );
+    const factorBySlno = new Map();
+    for (const r of psConvQ.rows) factorBySlno.set(Number(r.slno), Number(r.uom_factor) > 0 ? Number(r.uom_factor) : 1);
+
+    let scnPoId = 0;
+    if (grn.pono) {
+      const poQ = await client.query(
+        "SELECT poid FROM purch_po WHERE factory_id = $1 AND year_label = $2 AND pono = $3 LIMIT 1",
+        [session.factory_id, session.year_label, grn.pono]
+      );
+      if (poQ.rowCount) scnPoId = Number(poQ.rows[0].poid) || 0;
+    }
+
     const tmpStoreAddId = Number(grn.tmpstoreaddid) || 0;
     for (const l of lines) {
-      const recd = Number(l.qtyRecd) || 0;
+      const factor = factorBySlno.get(Number(l.slno)) || 1;
+      const recdStock = Number(((Number(l.qtyRecd) || 0) * factor).toFixed(6));
       if (tmpStoreAddId) {
         await client.query(
           "UPDATE store_add_sub SET bal_qty = GREATEST(0, bal_qty - $1) WHERE factory_id = $2 AND year_label = $3 AND id = $4 AND item_id = $5",
-          [recd, session.factory_id, session.year_label, tmpStoreAddId, Number(l.itemId)]
+          [recdStock, session.factory_id, session.year_label, tmpStoreAddId, Number(l.itemId)]
         );
       }
       await client.query(
         `INSERT INTO store_iss_sub (factory_id, year_label, id, slno, item_id, qty, iss_qty, trak)
          VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
-        [session.factory_id, session.year_label, storeIssId, Number(l.slno), Number(l.itemId), recd, String(tmpStoreAddId || "")]
+        [session.factory_id, session.year_label, storeIssId, Number(l.slno), Number(l.itemId), recdStock, String(tmpStoreAddId || "")]
       );
     }
 
-    // 2. Create store add into destination store
+    // 2. Create store add into destination store (in Stock UOM with converted unit cost)
     const addIdQ = await client.query(
       "SELECT COALESCE(MAX(id), 0) + 1 AS next FROM store_add WHERE factory_id = $1 AND year_label = $2",
       [session.factory_id, session.year_label]
@@ -13344,18 +13439,29 @@ async function handleScnPurchSave(req, res) {
     );
 
     for (const l of lines) {
+      const factor = factorBySlno.get(Number(l.slno)) || 1;
       const accp = Number(l.qtyAccp) || 0;
+      const accpStock = Number((accp * factor).toFixed(6));
+      let poRate = 0;
+      if (scnPoId) {
+        const prQ = await client.query(
+          "SELECT rate FROM purch_po_sub WHERE factory_id = $1 AND year_label = $2 AND poid = $3 AND item_id = $4 LIMIT 1",
+          [session.factory_id, session.year_label, scnPoId, Number(l.itemId)]
+        );
+        if (prQ.rowCount) poRate = Number(prQ.rows[0].rate) || 0;
+      }
       const rateQ = await client.query(
         "SELECT rate FROM item WHERE factory_id = $1 AND year_label = $2 AND item_id = $3 LIMIT 1",
         [session.factory_id, session.year_label, Number(l.itemId)]
       );
-      const rate = rateQ.rowCount ? Number(rateQ.rows[0].rate) || 0 : 0;
+      const itemRate = rateQ.rowCount ? Number(rateQ.rows[0].rate) || 0 : 0;
+      const stockRate = poRate > 0 ? Number((poRate / factor).toFixed(6)) : itemRate;
 
       await client.query(
         `INSERT INTO store_add_sub (factory_id, year_label, id, slno, item_id, qty, bal_qty, rate)
          VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
          ON CONFLICT (factory_id, year_label, id, item_id) DO UPDATE SET qty = EXCLUDED.qty, bal_qty = EXCLUDED.bal_qty, rate = EXCLUDED.rate`,
-        [session.factory_id, session.year_label, storeAddId, Number(l.slno), Number(l.itemId), accp, rate]
+        [session.factory_id, session.year_label, storeAddId, Number(l.slno), Number(l.itemId), accpStock, stockRate]
       );
     }
 
@@ -13368,18 +13474,19 @@ async function handleScnPurchSave(req, res) {
       [scnPurchId, scnDate, prepBy, remAny, destStoreId, storeIssId, storeAddId, costCntrId, session.factory_id, session.year_label, purchId]
     );
 
-    // 4. Update purchase_sub line items
+    // 4. Update purchase_sub line items (accpqty in Purchase UOM for Purchase Invoice; stkqty/qtyconv in Stock UOM)
     for (const l of lines) {
+      const factor = factorBySlno.get(Number(l.slno)) || 1;
       const accp = Number(l.qtyAccp) || 0;
       const rej = Number(l.qtyRej) || 0;
       const rem = String(l.remarks || "").trim();
-      const toStock = Number(l.qtyToStock) || accp;
+      const accpStock = Number((accp * factor).toFixed(6));
 
       await client.query(
         `UPDATE purchase_sub
          SET accpqty = $1, rejqty = $2, rejrowrem = $3, stkqty = $4, qtyconv = $4
          WHERE factory_id = $5 AND year_label = $6 AND purchid = $7 AND slno = $8`,
-        [accp, rej, rem, toStock, session.factory_id, session.year_label, purchId, Number(l.slno)]
+        [accp, rej, rem, accpStock, session.factory_id, session.year_label, purchId, Number(l.slno)]
       );
     }
 

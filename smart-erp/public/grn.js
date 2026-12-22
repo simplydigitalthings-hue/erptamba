@@ -132,6 +132,9 @@
     }
     updateUiMode();
     renderGrid();
+    if (window.erpModernShell && typeof window.erpModernShell.syncHeader === "function") {
+      window.erpModernShell.syncHeader("grn");
+    }
   }
 
   function populateForm(note) {
@@ -193,6 +196,28 @@
     state.availableItems = [];
     state.isLocked = false;
     state.lockReason = "";
+    loadOpenPosForVendor(0);
+    if (window.erpModernShell && typeof window.erpModernShell.syncHeader === "function") {
+      window.erpModernShell.syncHeader("grn");
+    }
+  }
+
+  async function loadOpenPosForVendor(vendorCode) {
+    try {
+      const res = await fetch(`/api/grn/pos?vendor=${Number(vendorCode) || 0}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const pos = data.pos || [];
+      state.meta.openPOs = pos;
+      const showVendor = !(Number(vendorCode) > 0);
+      const labeled = pos.map((p) => ({
+        ...p,
+        displayLabel: showVendor && p.vendorName ? `${p.poNo} — ${p.vendorName}` : p.poNo
+      }));
+      renderSelectOptions(cmbPoNo, labeled, "poNo", "displayLabel", "(None)");
+    } catch (err) {
+      console.error("Error loading open POs:", err);
+    }
   }
 
   function updateUiMode() {
@@ -238,18 +263,14 @@
     openPoBanner.style.display = "none";
 
     if (!vendorCode) {
+      await loadOpenPosForVendor(0);
       renderGrid();
       return;
     }
 
     try {
       // Load POs for vendor
-      const res = await fetch(`/api/grn/pos?vendor=${vendorCode}`);
-      if (res.ok) {
-        const data = await res.json();
-        state.meta.openPOs = data.pos || [];
-        renderSelectOptions(cmbPoNo, state.meta.openPOs, "poNo", "poNo", "(None)");
-      }
+      await loadOpenPosForVendor(vendorCode);
 
       // Load vendor items (for when no PO is used)
       const vItemsRes = await fetch(`/api/grn/vendor-items?vendor=${vendorCode}`);
@@ -266,7 +287,7 @@
 
   async function onPoChanged() {
     const poNo = String(cmbPoNo.value || "").trim();
-    const vendorCode = Number(cmbVendor.value) || 0;
+    let vendorCode = Number(cmbVendor.value) || 0;
     dtpPoDate.value = "";
     openPoBanner.style.display = "none";
     state.lines = [];
@@ -279,6 +300,10 @@
 
     const selectedPo = (state.meta.openPOs || []).find((p) => p.poNo === poNo);
     if (selectedPo) {
+      if (selectedPo.vendorCode && vendorCode !== selectedPo.vendorCode) {
+        cmbVendor.value = String(selectedPo.vendorCode);
+        vendorCode = selectedPo.vendorCode;
+      }
       dtpPoDate.value = selectedPo.poDate || "";
       openPoBanner.style.display = selectedPo.isOpenPo ? "block" : "none";
       if (selectedPo.costCntrId) {
@@ -303,7 +328,10 @@
           dnQty: item.balQty || item.poQty || 0,
           qty: item.balQty || item.poQty || 0,
           rejQty: 0,
-          toStock: item.balQty || item.poQty || 0,
+          purchUom: item.purchUom || "",
+          stockUom: item.stockUom || "",
+          uomFactor: Number(item.uomFactor) > 0 ? Number(item.uomFactor) : 1,
+          toStock: Number(((item.balQty || item.poQty || 0) * (Number(item.uomFactor) > 0 ? Number(item.uomFactor) : 1)).toFixed(3)),
           poBalQty: item.balQty || 0
         }));
       }
@@ -349,16 +377,25 @@
             line.itemName = found.itemName;
             line.catCode = found.catCode || 0;
             line.poBalQty = found.balQty || 0;
+            line.purchUom = found.purchUom || "";
+            line.stockUom = found.stockUom || "";
+            line.uomFactor = Number(found.uomFactor) > 0 ? Number(found.uomFactor) : 1;
+            line.toStock = Number((Math.max(0, (line.qty || 0) - (line.rejQty || 0)) * line.uomFactor).toFixed(3));
           } else {
             line.itemId = 0;
             line.itemCode = "";
             line.itemName = "";
             line.catCode = 0;
             line.poBalQty = 0;
+            line.purchUom = "";
+            line.stockUom = "";
+            line.uomFactor = 1;
+            line.toStock = 0;
           }
           // Update this row in place: a full redraw would rebuild the dropdown, drop focus and break
           // type-to-search (each typed letter fires change). Enter or Tab then moves on to Qty D.N.
           row.children[2].textContent = line.itemName || "";
+          row.children[5].textContent = line.uomFactor !== 1 && line.stockUom ? `${Number(line.toStock).toFixed(2)} ${line.stockUom}` : Number(line.toStock).toFixed(2);
           row.children[6].textContent = Number(line.poBalQty || 0).toFixed(2);
           paintRowWarnings(false);
         });
@@ -409,9 +446,10 @@
         input.value = line.qty != null ? line.qty : 0;
         input.addEventListener("input", (e) => {
           line.qty = Number(e.target.value) || 0;
-          line.toStock = Math.max(0, line.qty - (line.rejQty || 0));
+          const factor = Number(line.uomFactor) > 0 ? Number(line.uomFactor) : 1;
+          line.toStock = Number((Math.max(0, line.qty - (line.rejQty || 0)) * factor).toFixed(3));
           const stockTd = row.children[5];
-          if (stockTd) stockTd.textContent = Number(line.toStock).toFixed(2);
+          if (stockTd) stockTd.textContent = factor !== 1 && line.stockUom ? `${Number(line.toStock).toFixed(2)} ${line.stockUom}` : Number(line.toStock).toFixed(2);
         });
         input.addEventListener("change", () => {
           touchedLines.add(line);
@@ -433,11 +471,14 @@
       }
       row.appendChild(tdRecd);
 
-      // Qty. ToStock (Computed: Qty Recd - Qty Rej)
+      // Qty. ToStock (Computed: (Qty Recd - Qty Rej) * uomFactor)
       const tdStock = document.createElement("td");
       tdStock.style.textAlign = "right";
       tdStock.style.fontWeight = "bold";
-      tdStock.textContent = Number(line.toStock || Math.max(0, (line.qty || 0) - (line.rejQty || 0))).toFixed(2);
+      const f = Number(line.uomFactor) > 0 ? Number(line.uomFactor) : 1;
+      const computedStock = line.toStock != null ? Number(line.toStock) : Math.max(0, (line.qty || 0) - (line.rejQty || 0)) * f;
+      tdStock.textContent = f !== 1 && line.stockUom ? `${computedStock.toFixed(2)} ${line.stockUom}` : computedStock.toFixed(2);
+      if (f !== 1 && line.purchUom && line.stockUom) tdStock.title = `1 ${line.purchUom} = ${f} ${line.stockUom}`;
       row.appendChild(tdStock);
 
       // PO Bal.Qty

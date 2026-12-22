@@ -411,6 +411,15 @@
     }
   }
 
+  function syncHeader(sectionId) {
+    const st = stateBySection.get(sectionId);
+    if (!st) return;
+    lockDocNumberFields(st.spec);
+    const titleEl = st.detailChrome.querySelector("[data-doc-title]");
+    if (titleEl) titleEl.textContent = st.spec.docNoRead();
+    if (window.erpRefreshLifecycle) window.erpRefreshLifecycle(sectionId);
+  }
+
   function openNew(sectionId) {
     const st = stateBySection.get(sectionId) || ensureShell(TX_SPECS[sectionId]);
     if (!st) return;
@@ -418,12 +427,8 @@
     setEditState(sectionId, "draft", "");
     const btn = st.spec.newBtn ? document.querySelector(st.spec.newBtn) : null;
     if (btn && !btn.disabled) btn.click();
-    setTimeout(() => {
-      lockDocNumberFields(st.spec);
-      const titleEl = st.detailChrome.querySelector("[data-doc-title]");
-      if (titleEl) titleEl.textContent = st.spec.docNoRead();
-      if (window.erpRefreshLifecycle) window.erpRefreshLifecycle(sectionId);
-    }, 220);
+    setTimeout(() => syncHeader(sectionId), 220);
+    setTimeout(() => syncHeader(sectionId), 700);
   }
 
   function openRecord(sectionId, lookupVal, rowMeta) {
@@ -441,7 +446,9 @@
       } else {
         setEditState(sectionId, "readonly", "");
       }
+      syncHeader(sectionId);
     }, 380);
+    setTimeout(() => syncHeader(sectionId), 800);
   }
 
   async function fetchList(sectionId) {
@@ -596,6 +603,7 @@
     openRecord,
     refreshList: fetchList,
     setEditState,
+    syncHeader,
     openModuleRecord(sectionId, lookupVal) {
       const spec = TX_SPECS[sectionId];
       if (!spec) return;

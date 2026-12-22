@@ -109,7 +109,13 @@ html.erp-compact #grn .grn-panels-grid { grid-template-columns: minmax(0, 1fr) !
   border-radius: 6px !important;
 }
 
-/* Vendor card */
+/* Vendor & PO card */
+#grn .grn-panels-grid > .grn-fieldset > .grn-doc-row {
+  margin-top: 8px !important;
+}
+#grn .grn-panels-grid > .grn-fieldset > .grn-open-banner {
+  margin-top: 6px !important;
+}
 #grn .grn-panels-grid > .grn-fieldset > details.erp-optional-group {
   margin: 10px 0 0 !important;
   padding: 6px 12px !important;

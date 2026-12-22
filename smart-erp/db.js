@@ -1334,6 +1334,9 @@ async function initDatabase() {
     ALTER TABLE purch_po ADD COLUMN IF NOT EXISTS cancl boolean DEFAULT false;
     ALTER TABLE purchase ADD COLUMN IF NOT EXISTS purchid integer;
     ALTER TABLE purchase ADD COLUMN IF NOT EXISTS grndate date;
+    ALTER TABLE purchase_sub ADD COLUMN IF NOT EXISTS purch_uom text DEFAULT '';
+    ALTER TABLE purchase_sub ADD COLUMN IF NOT EXISTS stock_uom text DEFAULT '';
+    ALTER TABLE purchase_sub ADD COLUMN IF NOT EXISTS uom_factor double precision DEFAULT 1;
     ALTER TABLE purchase ADD COLUMN IF NOT EXISTS dcno text;
     ALTER TABLE purchase ADD COLUMN IF NOT EXISTS dcdatet timestamp;
     ALTER TABLE purchase ADD COLUMN IF NOT EXISTS podate text;

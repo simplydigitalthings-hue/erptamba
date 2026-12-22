@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/cockpit-foundry.css?v=20261205_a2">
   <link rel="stylesheet" href="/window-foundry.css?v=20261217_f10"><!-- Live Dashboard theme on the PO, GRN, Enquiry, Material Inspection, Purchase Invoice, Quotation, Customer PO, Delivery Challan, Sales Invoice, Labour and SubCon windows; remove this line to revert -->
   <link rel="stylesheet" href="/po-layout.css?v=20261205_m1"><!-- PO layout option A; remove this line to revert -->
-  <link rel="stylesheet" href="/grn-layout.css?v=20261205_k1"><!-- GRN compact layout; remove this line to revert -->
+  <link rel="stylesheet" href="/grn-layout.css?v=20261222_po2"><!-- GRN compact layout; remove this line to revert -->
   <link rel="stylesheet" href="/enq-layout.css?v=20261205_e2"><!-- Enquiry compact layout; remove this line to revert -->
   <link rel="stylesheet" href="/scnpurch-layout.css?v=20261206_s5"><!-- Material Inspection & Acceptance compact layout; remove this line to revert -->
   <link rel="stylesheet" href="/invpurch-layout.css?v=20261206_i7"><!-- Purchase Invoice compact layout; remove this line to revert -->
@@ -2937,16 +2937,27 @@ License Date   :   01/04/2008</div>
 
             <!-- Two Details Panels -->
             <div class="grn-panels-grid">
-              <!-- Left: Vendor Details -->
+              <!-- Left: Vendor & Purchase Order -->
               <fieldset class="grn-fieldset">
-                <legend>Vendor Details</legend>
-                <div class="grn-form-grid">
+                <legend>Vendor &amp; Purchase Order</legend>
+                <div class="grn-doc-single">
                   <label for="grn-vendor">From Vendor</label>
                   <select id="grn-vendor" class="grn-ctrl"></select>
-
-                  <label for="grn-cost-cntr">* Cost Center</label>
-                  <select id="grn-cost-cntr" class="grn-ctrl"></select>
                 </div>
+
+                <div class="grn-doc-row">
+                  <label for="grn-po-no">Load from P.O.</label>
+                  <select id="grn-po-no" class="grn-ctrl">
+                    <option value="">(None)</option>
+                  </select>
+                  <label for="grn-po-date" class="grn-date-lbl">PO Date</label>
+                  <input type="date" id="grn-po-date" class="grn-ctrl-date" readonly />
+                </div>
+
+                <div id="grn-open-po-banner" class="grn-open-banner" style="display:none;">
+                  This is an Open PO.
+                </div>
+
                 <details class="erp-optional-group">
                   <summary>Logistics &amp; Transport (Optional)</summary>
                   <div class="grn-form-grid erp-optional-body">
@@ -2974,17 +2985,9 @@ License Date   :   01/04/2008</div>
                   <input type="date" id="grn-dc-date" class="grn-ctrl-date" />
                 </div>
 
-                <div class="grn-doc-row">
-                  <label for="grn-po-no">P.O NO</label>
-                  <select id="grn-po-no" class="grn-ctrl">
-                    <option value="">(None)</option>
-                  </select>
-                  <label for="grn-po-date" class="grn-date-lbl">PO Date</label>
-                  <input type="date" id="grn-po-date" class="grn-ctrl-date" readonly />
-                </div>
-
-                <div id="grn-open-po-banner" class="grn-open-banner" style="display:none;">
-                  This is an Open PO.
+                <div class="grn-doc-single">
+                  <label for="grn-cost-cntr">* Cost Center</label>
+                  <select id="grn-cost-cntr" class="grn-ctrl"></select>
                 </div>
 
                 <div class="grn-doc-single">
@@ -9699,10 +9702,10 @@ License Date   :   01/04/2008</div>
   <script src="/scngen.js?v=20261130_print"></script>
   <script src="/ist.js?v=20261130_print"></script>
   <script src="/enq.js?v=20261205_e1"></script>
-  <script src="/po.js?v=20261206_q2"></script>
-  <script src="/grn.js?v=20261216_pt3"></script>
+  <script src="/po.js?v=20261222_uom1"></script>
+  <script src="/grn.js?v=20261222_po2"></script>
   <script src="/insp-check.js?v=20261206_s1"></script>
-  <script src="/scnpurch.js?v=20261206_s2"></script>
+  <script src="/scnpurch.js?v=20261222_uom1"></script>
   <script src="/invpurch.js?v=20261206_mn1"></script>
   <script src="/quote.js?v=20261206_q3"></script>
   <script src="/mfgpo.js?v=20261206_mn1"></script>
@@ -9738,7 +9741,7 @@ License Date   :   01/04/2008</div>
   <script src="/corres.js?v=20261107"></script>
   <script src="/gst-reports.js?v=20261206_g2"></script>
   <script src="/reports.js?v=20261222_fc2"></script>
-  <script src="/modern-list-shell.js?v=20261222_m5"></script>
+  <script src="/modern-list-shell.js?v=20261222_m7"></script>
   <script src="/doc-lifecycle-bar.js?v=20261222_p2"></script>
   <script src="/modern-master-split.js?v=20261222_m5"></script>
   <script src="/tasks-hub.js?v=20261222_p2"></script>

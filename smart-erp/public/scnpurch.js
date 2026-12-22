@@ -203,7 +203,7 @@
               : `<span class="scnpurch-insp-none">Not inspected</span>`
           }
         </td>
-        <td style="text-align: right;" id="scnpurch-tostock-${idx}">${formatNum(line.qtyToStock)}</td>
+        <td style="text-align: right;" id="scnpurch-tostock-${idx}"${line.uomFactor && line.uomFactor !== 1 && line.purchUom && line.stockUom ? ` title="1 ${line.purchUom} = ${line.uomFactor} ${line.stockUom}"` : ""}>${formatNum(line.qtyToStock)}${line.uomFactor && line.uomFactor !== 1 && line.stockUom ? ` ${line.stockUom}` : ""}</td>
         <td style="text-align: right;">${formatNum(line.currentStk)}</td>
       `;
 
@@ -229,12 +229,13 @@
         } else setRowNote(idx, null);
         line.qtyAccp = accp;
         line.qtyRej = Math.max(0, +(line.qtyRecd - accp).toFixed(2));
-        line.qtyToStock = accp;
+        const f = Number(line.uomFactor) > 0 ? Number(line.uomFactor) : 1;
+        line.qtyToStock = +(accp * f).toFixed(3);
 
         const rejInput = itemsBody.querySelector(`.scnpurch-cell-rej[data-idx="${idx}"]`);
         if (rejInput) rejInput.value = line.qtyRej;
         const toStockCell = document.getElementById(`scnpurch-tostock-${idx}`);
-        if (toStockCell) toStockCell.textContent = formatNum(line.qtyToStock);
+        if (toStockCell) toStockCell.textContent = `${formatNum(line.qtyToStock)}${f !== 1 && line.stockUom ? ` ${line.stockUom}` : ""}`;
       });
 
       input.addEventListener("keydown", (e) => {
@@ -264,12 +265,13 @@
         } else setRowNote(idx, null);
         line.qtyRej = rej;
         line.qtyAccp = Math.max(0, +(line.qtyRecd - rej).toFixed(2));
-        line.qtyToStock = line.qtyAccp;
+        const f = Number(line.uomFactor) > 0 ? Number(line.uomFactor) : 1;
+        line.qtyToStock = +(line.qtyAccp * f).toFixed(3);
 
         const accpInput = itemsBody.querySelector(`.scnpurch-cell-accp[data-idx="${idx}"]`);
         if (accpInput) accpInput.value = line.qtyAccp;
         const toStockCell = document.getElementById(`scnpurch-tostock-${idx}`);
-        if (toStockCell) toStockCell.textContent = formatNum(line.qtyToStock);
+        if (toStockCell) toStockCell.textContent = `${formatNum(line.qtyToStock)}${f !== 1 && line.stockUom ? ` ${line.stockUom}` : ""}`;
       });
 
       input.addEventListener("keydown", (e) => {
@@ -884,7 +886,8 @@
     if (line.insp && !sum.failed && sum.passed) {
       line.qtyAccp = line.qtyRecd;
       line.qtyRej = 0;
-      line.qtyToStock = line.qtyRecd;
+      const f = Number(line.uomFactor) > 0 ? Number(line.uomFactor) : 1;
+      line.qtyToStock = +(line.qtyRecd * f).toFixed(3);
       setRowNote(idx, null);
     } else if (sum.failed) {
       setRowNote(idx, `${sum.failed} sample${sum.failed === 1 ? "" : "s"} failed. Enter the accepted and rejected quantity.`);

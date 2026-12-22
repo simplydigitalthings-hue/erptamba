@@ -52,7 +52,7 @@
     const q = state.listFilter.trim().toLowerCase();
     const match = (...parts) => !q || parts.some((p) => String(p || "").toLowerCase().includes(q));
     const item = (kind, id, title, sub) => {
-      const on = (kind === "standard" && state.source.type === "standard" && state.source.id === id) || (kind === "saved" && state.source.type === "saved" && state.source.row.id === id);
+      const on = state.view !== "rules" && ((kind === "standard" && state.source.type === "standard" && state.source.id === id) || (kind === "saved" && state.source.type === "saved" && state.source.row.id === id));
       return `<li><button type="button" class="rpt-item" data-kind="${kind}" data-id="${esc(id)}"${on ? ' aria-current="true"' : ""}><span>${esc(title)}</span>${sub ? `<span class="rpt-item-sub">${esc(sub)}</span>` : ""}</button></li>`;
     };
     const group = (title, items, empty) => `<h3 class="rpt-list-head">${esc(title)}</h3>${items.length ? `<ul>${items.join("")}</ul>` : `<p class="rpt-list-empty">${esc(q ? "No matching reports." : empty)}</p>`}`;
@@ -175,7 +175,7 @@
       ${note ? `<p class="rpt-note">${esc(note)}</p>` : ""}
       ${state.sharing && saved ? `<fieldset class="rpt-share"><legend>Share with</legend>
         ${state.meta.roles.filter((r) => r !== "OWNER").map((r) => `<label><input type="checkbox" value="${r}"${saved.sharedRoles.includes(r) ? " checked" : ""}> ${esc(ROLE_NAMES[r] || r)}</label>`).join("")}
-        <button type="button" class="btn rpt-btn-primary" id="rpt-share-save">Save sharing</button></fieldset>` : ""}`;
+        <button type="button" class="btn rpt-btn-accent" id="rpt-share-save">Save sharing</button></fieldset>` : ""}`;
     top.querySelector("#rpt-name").addEventListener("input", (e) => { state.name = e.target.value; });
     const on = (id, fn) => { const el = top.querySelector(id); if (el) el.addEventListener("click", fn); };
     on("#rpt-toggle-builder", () => { state.builderOpen = !state.builderOpen; renderBuilder(); renderTop(); });
@@ -399,11 +399,13 @@
       { label: "Active filters", value: fltCount ? String(fltCount) : "None", sub: fltCount ? "Applied to results" : "" }
     ];
     const kpisHtml = `<div class="rpt-kpis" id="rpt-kpis" aria-label="Report summary">${kpiCards.map((k) => `<div class="rpt-kpi"><span class="rpt-kpi-label">${esc(k.label)}</span><strong class="rpt-kpi-val">${esc(k.value)}</strong>${k.sub ? `<span class="rpt-kpi-sub">${esc(k.sub)}</span>` : ""}</div>`).join("")}</div>`;
-    const emptyHtml = `<div class="rpt-empty"><p>No records match the current period and filters.</p></div>`;
+    const emptyHtml = `<div class="rpt-empty"><p>No records match the current period and filters.</p>${!state.builderOpen ? '<button type="button" class="btn rpt-btn-accent" id="rpt-empty-customize">Adjust period or filters</button>' : ""}</div>`;
     body.querySelector("#rpt-main").innerHTML = `
       ${kpisHtml}
       ${hasChart ? `<figure class="rpt-chart">${r.chart.label ? `<figcaption>${esc(r.chart.label)}</figcaption>` : ""}<div class="rpt-chart-box"><canvas id="rpt-canvas" aria-label="${esc(r.chart.label || r.title)}" role="img"></canvas></div></figure>` : ""}
       ${r.rows.length ? `<div class="rpt-table-wrap"><table class="rpt-table"><caption class="rpt-sr">${esc(r.title)}</caption><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${foot}</table></div>` : emptyHtml}`;
+    const emptyBtn = body.querySelector("#rpt-empty-customize");
+    if (emptyBtn) emptyBtn.addEventListener("click", () => { state.builderOpen = true; renderBuilder(); renderTop(); renderResult(); });
     body.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
       if (!state.spec || r.columns.length && r.columns[0].key === "group" && state.spec.splitBy) return;
       const key = b.dataset.sort;
@@ -557,6 +559,7 @@
       const data = await api("/api/reports/rules");
       body.querySelector("#rpt-main").innerHTML = `
         <form id="rpt-rules-form" class="rpt-rules">
+          <div class="rpt-rules-head"><h3>Needs attention rules</h3><p>Thresholds apply to every user of this company.</p></div>
           <div class="rpt-table-wrap"><table class="rpt-table">
             <caption class="rpt-sr">Needs attention rules</caption>
             <thead><tr><th scope="col">Rule</th><th scope="col" class="rpt-num">Threshold</th><th scope="col">On</th><th scope="col">Shown to</th></tr></thead>
@@ -570,7 +573,7 @@
           </table></div>
           <button type="submit" class="btn rpt-btn-primary">Save rules</button>
         </form>`;
-      setStatus("Thresholds apply to every user of this company.");
+      setStatus("");
       body.querySelector("#rpt-rules-form").addEventListener("submit", saveRules);
     } catch (err) {
       setStatus(err.message);

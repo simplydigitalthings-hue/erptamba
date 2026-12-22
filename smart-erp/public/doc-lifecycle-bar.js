@@ -265,11 +265,44 @@
         <div class="erp-insp-kv"><span>Date</span><strong>${esc(meta.date())}</strong></div>
         <div class="erp-insp-kv"><span>Value / Store</span><strong>${esc(meta.total())}</strong></div>
       </div>
+      <div class="erp-insp-card" id="erp-insp-tasks-card">
+        <h4>Tasks &amp; Handoffs</h4>
+        <div id="erp-insp-tasks-list" class="erp-insp-note">Checking linked tasks...</div>
+        <button type="button" class="pc-btn-accent" id="erp-insp-assign-task" style="width:100% !important;">+ Assign / Hand Off Task</button>
+      </div>
     `;
     drawer.hidden = false;
     drawer.querySelector("#erp-insp-close").addEventListener("click", () => hideInspector());
     const nextBtn = drawer.querySelector("#erp-insp-next");
     if (nextBtn && !isDraft) nextBtn.addEventListener("click", () => meta.nextAction());
+    const assignBtn = drawer.querySelector("#erp-insp-assign-task");
+    if (assignBtn) {
+      assignBtn.addEventListener("click", () => {
+        if (window.erpTasks) {
+          const docRef = meta.docNo();
+          window.erpTasks.openAssignModal({
+            docType: sectionId,
+            docRef,
+            docLookup: docRef,
+            defaultTitle: `Follow up on ${docRef}`,
+            onSaved: () => renderInspector(sectionId)
+          });
+        }
+      });
+    }
+    if (window.erpTasks) {
+      window.erpTasks.fetchForDoc(sectionId, meta.docNo()).then((tasks) => {
+        const listEl = drawer.querySelector("#erp-insp-tasks-list");
+        if (!listEl) return;
+        if (!tasks.length) {
+          listEl.textContent = "No tasks linked to this document yet.";
+          return;
+        }
+        listEl.innerHTML = tasks.slice(0, 4).map((t) =>
+          `<div class="erp-insp-kv"><span>${esc(t.title)}</span><strong>${esc(t.status)}</strong></div>`
+        ).join("");
+      });
+    }
   }
 
   function hideInspector() {

@@ -153,9 +153,10 @@
       renderAnalyticsCharts(data.analytics);
     }
 
-    // "Needs attention" from the reports rules, above every role's cockpit
-    contentContainer.insertAdjacentHTML("afterbegin", attentionHtml(data.attention));
+    // "Needs attention" from the reports rules + Tasks & Handoffs Hub, above every role's cockpit
+    contentContainer.insertAdjacentHTML("afterbegin", attentionHtml(data.attention) + '<div id="dash-tasks-slot"></div>');
     bindAttention(contentContainer, role);
+    if (window.erpTasks) window.erpTasks.mount(contentContainer.querySelector("#dash-tasks-slot"));
 
     // 3. Render Metal Rates if widget present
     renderMetalRates(data.metalRates);

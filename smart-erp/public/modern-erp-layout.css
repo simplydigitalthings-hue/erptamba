@@ -7,7 +7,7 @@
  * To revert cleanly: remove this <link> and the 3 modern-*.js / doc-lifecycle-bar.js <script> tags in index.html. */
 
 @layer legacy {
-  :is(#enq, #po, #grn, #quote, #dc, #invoice-mfg, #item, #customer, #supplier, #vendor, #erp-smart-inspector) {
+  :is(#enq, #po, #grn, #quote, #dc, #invoice-mfg, #item, #customer, #supplier, #vendor, #erp-smart-inspector, .erp-tasks-panel, #erp-task-modal-backdrop) {
     --pc-canvas: #0d1117;
     --pc-surface: #161b22;
     --pc-inspector: #11161d;
@@ -268,8 +268,10 @@
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22) !important;
   }
   .erp-list-fy {
+    height: auto !important;
     min-height: 34px !important;
-    padding: 0 10px !important;
+    line-height: 1.35 !important;
+    padding: 5px 10px !important;
     border: 1px solid var(--pc-border) !important;
     border-radius: 6px !important;
     background: var(--pc-inspector) !important;
@@ -765,6 +767,142 @@
     flex-shrink: 0 !important;
   }
   .cmd-record-pill[hidden] { display: none !important; }
+
+  /* ---- Phase 2: Cockpit Tasks & Department Handoffs Hub ---- */
+  .erp-tasks-panel {
+    margin: 0 0 16px !important;
+    padding: 14px 16px !important;
+    border: 1px solid #30363d !important;
+    border-radius: 10px !important;
+    background: #161b22 !important;
+    color: #e6edf3 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+  .erp-tasks-head {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+  }
+  .erp-tasks-title { margin: 0 !important; font-size: 15px !important; font-weight: 600 !important; color: #e6edf3 !important; }
+  .erp-tasks-sub { margin: 2px 0 0 !important; font-size: 12px !important; color: #8b949e !important; }
+  .erp-tasks-tabs {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    border-bottom: 1px solid #21262d !important;
+    padding-bottom: 8px !important;
+  }
+  .erp-tasks-tab {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-height: 30px !important;
+    padding: 0 10px !important;
+    border-radius: 6px !important;
+    border: 1px solid #30363d !important;
+    background: #0d1117 !important;
+    color: #b1bac4 !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+  }
+  .erp-tasks-tab.is-active {
+    background: rgba(59, 130, 246, 0.16) !important;
+    border-color: #3b82f6 !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+  }
+  .erp-tasks-badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 18px !important;
+    height: 18px !important;
+    padding: 0 5px !important;
+    border-radius: 999px !important;
+    background: #3b82f6 !important;
+    color: #ffffff !important;
+    font-family: "IBM Plex Mono", "DM Mono", monospace !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+  }
+  .erp-tasks-list { display: flex !important; flex-direction: column !important; gap: 8px !important; }
+  .erp-task-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px 14px !important;
+    padding: 10px 12px !important;
+    border: 1px solid #21262d !important;
+    border-radius: 8px !important;
+    background: #11161d !important;
+  }
+  .erp-task-main { display: flex !important; flex-direction: column !important; gap: 4px !important; flex: 1 1 320px !important; min-width: 0 !important; }
+  .erp-task-top { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; }
+  .erp-task-title { font-size: 13.5px !important; color: #e6edf3 !important; }
+  .erp-task-desc { margin: 0 !important; font-size: 12px !important; color: #b1bac4 !important; }
+  .erp-task-meta { display: flex !important; flex-wrap: wrap !important; gap: 6px 14px !important; font-size: 11px !important; color: #8b949e !important; }
+  .erp-task-meta b { color: #e6edf3 !important; font-weight: 500 !important; }
+  .erp-task-priority {
+    padding: 1px 6px !important; border-radius: 4px !important; font-size: 10px !important; font-weight: 700 !important;
+    border: 1px solid #30363d !important; color: #8b949e !important; background: #0d1117 !important;
+  }
+  .erp-task-priority.is-high { border-color: rgba(245, 158, 11, 0.45) !important; color: #fbbf24 !important; background: rgba(245, 158, 11, 0.14) !important; }
+  .erp-task-status {
+    padding: 2px 8px !important; border-radius: 999px !important; font-size: 10.5px !important; font-weight: 600 !important;
+  }
+  .erp-task-status.is-open { background: rgba(59, 130, 246, 0.16) !important; color: #93c5fd !important; border: 1px solid rgba(59, 130, 246, 0.4) !important; }
+  .erp-task-status.is-submitted { background: rgba(245, 158, 11, 0.16) !important; color: #fbbf24 !important; border: 1px solid rgba(245, 158, 11, 0.42) !important; }
+  .erp-task-status.is-verified { background: rgba(16, 185, 129, 0.16) !important; color: #34d399 !important; border: 1px solid rgba(16, 185, 129, 0.4) !important; }
+  .erp-task-actions { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; align-items: center !important; }
+  .erp-tasks-empty { margin: 0 !important; padding: 14px 4px !important; font-size: 12.5px !important; color: #8b949e !important; }
+  .erp-task-note-chip { color: #fbbf24 !important; }
+
+  /* Task Modals & Proof Preview */
+  #erp-task-modal-backdrop.erp-task-modal-backdrop {
+    position: fixed !important; inset: 0 !important; z-index: 12600 !important;
+    background: rgba(5, 8, 13, 0.72) !important;
+    display: flex !important; align-items: center !important; justify-content: center !important; padding: 16px !important;
+  }
+  #erp-task-modal-backdrop.erp-task-modal-backdrop[hidden] { display: none !important; }
+  .erp-task-modal {
+    width: min(560px, 100%) !important; max-height: 88vh !important; overflow: auto !important;
+    background: #161b22 !important; border: 1px solid #30363d !important; border-radius: 10px !important;
+    padding: 16px !important; color: #e6edf3 !important; display: flex !important; flex-direction: column !important; gap: 12px !important;
+  }
+  .erp-task-modal-head { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; border-bottom: 1px solid #21262d !important; padding-bottom: 10px !important; }
+  .erp-task-modal-head h3 { margin: 0 !important; font-size: 15px !important; font-weight: 600 !important; color: #e6edf3 !important; }
+  .erp-task-form { display: flex !important; flex-direction: column !important; gap: 10px !important; }
+  .erp-task-form label { display: flex !important; flex-direction: column !important; gap: 4px !important; font-size: 12px !important; color: #b1bac4 !important; }
+  .erp-task-form input, .erp-task-form select, .erp-task-form textarea {
+    height: auto !important; min-height: 36px !important; line-height: 1.4 !important;
+    padding: 6px 10px !important; border-radius: 6px !important; border: 1px solid #30363d !important;
+    background: #0d1117 !important; color: #e6edf3 !important; font-size: 13px !important;
+    box-sizing: border-box !important;
+  }
+  .erp-task-grid-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .erp-task-modal-foot { display: flex !important; justify-content: flex-end !important; gap: 8px !important; padding-top: 8px !important; border-top: 1px solid #21262d !important; }
+  .erp-task-linked-note { margin: 0 !important; font-size: 12.5px !important; color: #93c5fd !important; }
+  .erp-task-err { margin: 0 !important; font-size: 12px !important; color: #f87171 !important; }
+  .erp-task-err[hidden] { display: none !important; }
+  .erp-task-file-list { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; }
+  .erp-task-file-chip { padding: 3px 8px !important; border-radius: 5px !important; background: #11161d !important; border: 1px solid #30363d !important; font-size: 11px !important; color: #e6edf3 !important; }
+  .erp-proof-grid { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)) !important; gap: 8px !important; }
+  .erp-proof-thumb {
+    display: flex !important; flex-direction: column !important; gap: 4px !important; padding: 6px !important;
+    border: 1px solid #30363d !important; border-radius: 6px !important; background: #0d1117 !important; color: #93c5fd !important; text-decoration: none !important; font-size: 11px !important;
+  }
+  .erp-proof-thumb img { width: 100% !important; height: 90px !important; object-fit: cover !important; border-radius: 4px !important; }
+  .erp-proof-doc {
+    display: inline-flex !important; align-items: center !important; padding: 8px 10px !important;
+    border: 1px solid #30363d !important; border-radius: 6px !important; background: #0d1117 !important; color: #93c5fd !important; font-size: 12px !important;
+  }
 
   /* ---- Responsive Tablet (768x1024) ---- */
   @media (max-width: 960px) {

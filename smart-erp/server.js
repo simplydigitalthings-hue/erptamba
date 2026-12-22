@@ -11523,6 +11523,289 @@ async function handleGlobalRecordSearch(req, res, url) {
   sendJson(res, 200, { ok: true, results });
 }
 
+const TASK_ROLE_LIST = [
+  { key: "OWNER", label: "Owner" },
+  { key: "PLANT_MANAGER", label: "Plant Manager" },
+  { key: "ACCOUNTS_BILLING", label: "Accounts & Billing" },
+  { key: "STORE_KEEPER", label: "Store & Warehouse" },
+  { key: "PRODUCTION_SUPERVISOR", label: "Production" },
+  { key: "QA_INSPECTOR", label: "Quality (QA)" },
+  { key: "HR_PAYROLL", label: "HR & Payroll" }
+];
+
+function taskMimeFromName(name) {
+  const ext = String(name || "").toLowerCase().split(".").pop();
+  return ({
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    pdf: "application/pdf",
+    csv: "text/csv",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  })[ext] || "application/octet-stream";
+}
+
+async function handleTasksAssignees(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const uq = await pool.query(
+    `SELECT DISTINCT username FROM users
+     WHERE factory_id = $1 AND year_label = $2 AND NULLIF(TRIM(username), '') IS NOT NULL
+     ORDER BY username`,
+    [session.factory_id, session.year_label]
+  );
+  sendJson(res, 200, {
+    ok: true,
+    users: uq.rows.map((r) => String(r.username || "").trim()).filter(Boolean),
+    roles: TASK_ROLE_LIST
+  });
+}
+
+async function handleTasksList(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const me = String(session.username || "").trim();
+  const meLower = me.toLowerCase();
+  const myRole = String(session.role_key || session.roleKey || "PLANT_MANAGER").toUpperCase();
+  const isManager = myRole === "OWNER" || myRole === "PLANT_MANAGER";
+  const scope = String(url.searchParams.get("scope") || "mine").trim().toLowerCase();
+  const docType = String(url.searchParams.get("docType") || "").trim().toLowerCase();
+  const docRef = String(url.searchParams.get("docRef") || "").trim();
+
+  const tq = await pool.query(
+    `SELECT id, title, description, priority, status, assigned_by, assigned_to_user, assigned_to_role,
+            doc_type, doc_ref, doc_lookup, due_date, completion_note, completed_by, completed_at,
+            verified_by, verified_at, verify_note, created_at, updated_at
+     FROM erp_tasks
+     WHERE factory_id = $1
+     ORDER BY CASE status WHEN 'SUBMITTED' THEN 0 WHEN 'OPEN' THEN 1 ELSE 2 END,
+              CASE priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'NORMAL' THEN 2 ELSE 3 END,
+              created_at DESC
+     LIMIT 200`,
+    [session.factory_id]
+  );
+
+  const taskIds = tq.rows.map((r) => r.id);
+  const attMap = new Map();
+  if (taskIds.length) {
+    const aq = await pool.query(
+      `SELECT id, task_id, file_name, mime_type, uploaded_by, created_at
+       FROM erp_task_attachments
+       WHERE factory_id = $1 AND task_id = ANY($2::int[])
+       ORDER BY id ASC`,
+      [session.factory_id, taskIds]
+    );
+    aq.rows.forEach((a) => {
+      if (!attMap.has(a.task_id)) attMap.set(a.task_id, []);
+      attMap.get(a.task_id).push({
+        id: a.id,
+        fileName: a.file_name,
+        mimeType: a.mime_type,
+        uploadedBy: a.uploaded_by,
+        url: `/api/tasks/attachment?id=${encodeURIComponent(a.id)}`
+      });
+    });
+  }
+
+  const allTasks = tq.rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    description: r.description || "",
+    priority: r.priority || "NORMAL",
+    status: r.status || "OPEN",
+    assignedBy: r.assigned_by,
+    assignedToUser: r.assigned_to_user || "",
+    assignedToRole: r.assigned_to_role || "",
+    docType: r.doc_type || "",
+    docRef: r.doc_ref || "",
+    docLookup: r.doc_lookup || "",
+    dueDate: r.due_date ? String(r.due_date).slice(0, 10) : "",
+    completionNote: r.completion_note || "",
+    completedBy: r.completed_by || "",
+    completedAt: r.completed_at || null,
+    verifiedBy: r.verified_by || "",
+    verifiedAt: r.verified_at || null,
+    verifyNote: r.verify_note || "",
+    createdAt: r.created_at,
+    attachments: attMap.get(r.id) || []
+  }));
+
+  const isMine = (t) =>
+    (t.assignedToUser && t.assignedToUser.toLowerCase() === meLower) ||
+    (!t.assignedToUser && t.assignedToRole && t.assignedToRole.toUpperCase() === myRole);
+  const isVerifyForMe = (t) =>
+    t.status === "SUBMITTED" && (isManager || String(t.assignedBy || "").toLowerCase() === meLower);
+  const isAssignedByMe = (t) => String(t.assignedBy || "").toLowerCase() === meLower;
+
+  const counts = {
+    mine: allTasks.filter((t) => t.status === "OPEN" && isMine(t)).length,
+    verify: allTasks.filter(isVerifyForMe).length,
+    assigned: allTasks.filter((t) => t.status !== "VERIFIED" && isAssignedByMe(t)).length,
+    all: allTasks.filter((t) => t.status !== "VERIFIED").length
+  };
+
+  let filtered = allTasks;
+  if (docType && docRef) {
+    filtered = allTasks.filter((t) => t.docType.toLowerCase() === docType && t.docRef === docRef);
+  } else if (scope === "mine") {
+    filtered = allTasks.filter((t) => isMine(t));
+  } else if (scope === "verify") {
+    filtered = allTasks.filter(isVerifyForMe);
+  } else if (scope === "assigned") {
+    filtered = allTasks.filter(isAssignedByMe);
+  } else if (scope === "all" && !isManager) {
+    filtered = allTasks.filter((t) => isMine(t) || isAssignedByMe(t));
+  }
+
+  sendJson(res, 200, {
+    ok: true,
+    currentUser: me,
+    currentRole: myRole,
+    isManager,
+    counts,
+    tasks: filtered
+  });
+}
+
+async function handleTasksCreate(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const body = await readBody(req);
+  const title = String(body.title || "").trim().slice(0, 160);
+  if (!title) return sendJson(res, 400, { error: "Task title is required." });
+  const description = String(body.description || "").trim().slice(0, 1500);
+  const priorityRaw = String(body.priority || "NORMAL").trim().toUpperCase();
+  const priority = ["LOW", "NORMAL", "HIGH", "URGENT"].includes(priorityRaw) ? priorityRaw : "NORMAL";
+  const assignedToUser = String(body.assignedToUser || "").trim().slice(0, 80);
+  const assignedToRole = String(body.assignedToRole || "").trim().toUpperCase().slice(0, 40);
+  if (!assignedToUser && !assignedToRole) {
+    return sendJson(res, 400, { error: "Select a user or department to assign this task to." });
+  }
+  const docType = String(body.docType || "").trim().toLowerCase().slice(0, 30);
+  const docRef = String(body.docRef || "").trim().slice(0, 80);
+  const docLookup = String(body.docLookup || "").trim().slice(0, 80);
+  const dueDateRaw = String(body.dueDate || "").trim();
+  const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(dueDateRaw) ? dueDateRaw : null;
+
+  const ins = await pool.query(
+    `INSERT INTO erp_tasks (
+       factory_id, year_label, title, description, priority, status,
+       assigned_by, assigned_to_user, assigned_to_role, doc_type, doc_ref, doc_lookup, due_date
+     ) VALUES ($1,$2,$3,$4,$5,'OPEN',$6,$7,$8,$9,$10,$11,$12)
+     RETURNING id`,
+    [
+      session.factory_id, session.year_label, title, description, priority,
+      String(session.username || "USER"), assignedToUser, assignedToRole,
+      docType, docRef, docLookup, dueDate
+    ]
+  );
+  sendJson(res, 200, { ok: true, id: ins.rows[0].id });
+}
+
+async function handleTasksComplete(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const body = await readLargeBody(req);
+  const taskId = Number(body.id) || 0;
+  if (taskId <= 0) return sendJson(res, 400, { error: "Valid task id is required." });
+  const completionNote = String(body.completionNote || "").trim().slice(0, 1500);
+  const files = Array.isArray(body.attachments) ? body.attachments.slice(0, 5) : [];
+
+  const cur = await pool.query(
+    "SELECT id, status FROM erp_tasks WHERE id = $1 AND factory_id = $2",
+    [taskId, session.factory_id]
+  );
+  if (!cur.rows.length) return sendJson(res, 404, { error: "Task not found." });
+
+  const validatedFiles = [];
+  for (const f of files) {
+    const fname = String(f && f.name || "").trim().slice(0, 140);
+    const buf = Buffer.from(String(f && f.data || ""), "base64");
+    if (!fname || !buf.length) continue;
+    if (buf.length > 5 * 1024 * 1024) {
+      return sendJson(res, 400, { error: `Attachment "${fname}" exceeds 5 MB limit.` });
+    }
+    if (!isAllowedUploadBuffer(buf, fname)) {
+      return sendJson(res, 400, { error: `Unsupported or unsafe file "${fname}". Only verified PNG, JPG, WEBP, PDF, XLSX, DOCX, or CSV files are allowed.` });
+    }
+    validatedFiles.push({ fname, mime: taskMimeFromName(fname), buf });
+  }
+
+  for (const vf of validatedFiles) {
+    await pool.query(
+      `INSERT INTO erp_task_attachments (task_id, factory_id, file_name, mime_type, file_data, uploaded_by)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [taskId, session.factory_id, vf.fname, vf.mime, vf.buf, String(session.username || "USER")]
+    );
+  }
+
+  await pool.query(
+    `UPDATE erp_tasks
+     SET status = 'SUBMITTED', completion_note = $1, completed_by = $2,
+         completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $3 AND factory_id = $4`,
+    [completionNote, String(session.username || "USER"), taskId, session.factory_id]
+  );
+  sendJson(res, 200, { ok: true, attachedCount: validatedFiles.length });
+}
+
+async function handleTasksVerify(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const body = await readBody(req);
+  const taskId = Number(body.id) || 0;
+  const action = String(body.action || "verify").trim().toLowerCase();
+  const verifyNote = String(body.verifyNote || "").trim().slice(0, 1000);
+  if (taskId <= 0) return sendJson(res, 400, { error: "Valid task id is required." });
+
+  const cur = await pool.query(
+    "SELECT id, assigned_by, status FROM erp_tasks WHERE id = $1 AND factory_id = $2",
+    [taskId, session.factory_id]
+  );
+  if (!cur.rows.length) return sendJson(res, 404, { error: "Task not found." });
+
+  const myRole = String(session.role_key || session.roleKey || "PLANT_MANAGER").toUpperCase();
+  const isManager = myRole === "OWNER" || myRole === "PLANT_MANAGER";
+  const isAssigner = String(cur.rows[0].assigned_by || "").toLowerCase() === String(session.username || "").toLowerCase();
+  if (!isManager && !isAssigner) {
+    return sendJson(res, 403, { error: "Only the assigner, Owner, or Plant Manager can verify or reopen this task." });
+  }
+
+  const nextStatus = action === "reopen" ? "OPEN" : "VERIFIED";
+  await pool.query(
+    `UPDATE erp_tasks
+     SET status = $1, verify_note = $2, verified_by = $3,
+         verified_at = CASE WHEN $1 = 'VERIFIED' THEN CURRENT_TIMESTAMP ELSE NULL END,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $4 AND factory_id = $5`,
+    [nextStatus, verifyNote, String(session.username || "USER"), taskId, session.factory_id]
+  );
+  sendJson(res, 200, { ok: true, status: nextStatus });
+}
+
+async function handleTasksAttachment(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const id = Number(url.searchParams.get("id")) || 0;
+  if (id <= 0) return sendJson(res, 400, { error: "Valid attachment id required." });
+  const q = await pool.query(
+    "SELECT file_name, mime_type, file_data FROM erp_task_attachments WHERE id = $1 AND factory_id = $2",
+    [id, session.factory_id]
+  );
+  if (!q.rows.length) return sendJson(res, 404, { error: "Attachment not found." });
+  const row = q.rows[0];
+  const safeName = String(row.file_name || "attachment").replace(/["\r\n]/g, "_");
+  res.writeHead(200, {
+    "Content-Type": row.mime_type || "application/octet-stream",
+    "Content-Disposition": `inline; filename="${safeName}"`,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, max-age=300"
+  });
+  res.end(row.file_data);
+}
+
 async function poBundle(session, poId, vendorCodeOverride) {
   const prefix = await pool.query(
     "SELECT prefix_po, retrk_rej_purch FROM misc WHERE factory_id = $1 AND year_label = $2",
@@ -32397,6 +32680,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/corres/delete") return await handleCorresDelete(req, res);
     if (req.method === "GET" && url.pathname === "/api/doc-register") return await handleDocRegister(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/global-record-search") return await handleGlobalRecordSearch(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/tasks/assignees") return await handleTasksAssignees(req, res);
+    if (req.method === "GET" && url.pathname === "/api/tasks/attachment") return await handleTasksAttachment(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/tasks") return await handleTasksList(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/tasks/create") return await handleTasksCreate(req, res);
+    if (req.method === "POST" && url.pathname === "/api/tasks/complete") return await handleTasksComplete(req, res);
+    if (req.method === "POST" && url.pathname === "/api/tasks/verify") return await handleTasksVerify(req, res);
     if (req.method === "GET" && url.pathname === "/api/enquiry") return await handleEnqGet(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/enquiry/rate") return await handleEnqRate(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/enquiry/save") return await handleEnqSave(req, res);

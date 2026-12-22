@@ -882,14 +882,27 @@
     return all.filter((it) => it.searchBlob.includes(q)).slice(0, 18);
   }
 
-  function renderPaletteList() {
-    const input = document.getElementById("cmd-palette-input");
-    const box = document.getElementById("cmd-palette-results");
-    if (!box) return;
-    paletteItems = buildCommandItems(input ? input.value : "");
+  let recordSearchTimer = null;
+  let recordSearchSeq = 0;
+
+  function ensureRecordPill(input) {
+    if (!input || !input.parentElement) return null;
+    let pill = input.parentElement.querySelector(".cmd-record-pill");
+    if (!pill) {
+      pill = document.createElement("span");
+      pill.className = "cmd-record-pill";
+      pill.textContent = "RECORD";
+      pill.hidden = true;
+      input.parentElement.insertBefore(pill, input);
+    }
+    return pill;
+  }
+
+  function renderPaletteRows(box, items, emptyMsg) {
+    paletteItems = items;
     if (activePaletteIdx >= paletteItems.length) activePaletteIdx = 0;
     if (!paletteItems.length) {
-      box.innerHTML = `<div class="cmd-palette-empty">No screen matches that.</div>`;
+      box.innerHTML = `<div class="cmd-palette-empty">${esc(emptyMsg)}</div>`;
       return;
     }
     box.innerHTML = "";
@@ -903,7 +916,7 @@
       btn.innerHTML = `
         <span class="cmd-row-main">
           <strong>${esc(item.label)}</strong>
-          <small>${esc(item.meta)}</small>
+          <small>${esc(item.meta || "")}</small>
         </span>
         <span class="cmd-row-kind">${esc(item.kind)}</span>
       `;
@@ -920,9 +933,57 @@
       });
       box.appendChild(btn);
     });
-    // Arrow keys can move past the visible rows; keep the selected one in view
     const sel = box.querySelector(".cmd-palette-row.is-selected");
     if (sel) sel.scrollIntoView({ block: "nearest" });
+  }
+
+  function renderPaletteList() {
+    const input = document.getElementById("cmd-palette-input");
+    const box = document.getElementById("cmd-palette-results");
+    if (!box) return;
+    const raw = input ? String(input.value || "") : "";
+    const recMatch = /^record(?:\s+(.*))?$/i.exec(raw.trimStart());
+    const pill = ensureRecordPill(input);
+    if (pill) pill.hidden = !recMatch;
+
+    if (recMatch) {
+      const term = String(recMatch[1] || "").trim();
+      clearTimeout(recordSearchTimer);
+      if (!term) {
+        renderPaletteRows(box, [], "Type a PO no., Invoice no., Party name, or Item code after 'record '...");
+        return;
+      }
+      const seq = ++recordSearchSeq;
+      box.innerHTML = `<div class="cmd-palette-empty">Searching records for "${esc(term)}"...</div>`;
+      recordSearchTimer = setTimeout(async () => {
+        try {
+          const resp = await fetch(`/api/global-record-search?q=${encodeURIComponent(term)}`);
+          const data = await resp.json().catch(() => ({}));
+          if (seq !== recordSearchSeq) return;
+          const rows = Array.isArray(data.results) ? data.results : [];
+          const mapped = rows.map((r) => ({
+            kind: r.kind,
+            label: r.label,
+            meta: r.meta,
+            run: () => {
+              if (r.category === "document" && window.erpModernShell) {
+                window.erpModernShell.openModuleRecord(r.sectionId, r.lookupValue);
+              } else if (r.category === "master" && typeof window.erpOpenMasterRecord === "function") {
+                window.erpOpenMasterRecord(r.masterId, r.matchText);
+              }
+            }
+          }));
+          renderPaletteRows(box, mapped, `No records matched "${term}".`);
+        } catch (_) {
+          if (seq !== recordSearchSeq) return;
+          renderPaletteRows(box, [], "Could not search records right now.");
+        }
+      }, 220);
+      return;
+    }
+
+    const items = buildCommandItems(raw);
+    renderPaletteRows(box, items, "No screen matches that. Tip: type 'record ' to search POs, Invoices, Parties, or Items.");
   }
 
   function openCmdPalette() {

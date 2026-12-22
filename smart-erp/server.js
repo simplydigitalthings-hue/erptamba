@@ -11468,6 +11468,61 @@ async function handleDocRegister(req, res, url) {
   });
 }
 
+async function handleGlobalRecordSearch(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+  if (!q) return sendJson(res, 200, { ok: true, results: [] });
+  const like = `%${q}%`;
+  const docTypes = [
+    { key: "po", sectionId: "po", kind: "Purchase Order" },
+    { key: "grn", sectionId: "grn", kind: "GRN" },
+    { key: "enq", sectionId: "enq", kind: "Enquiry" },
+    { key: "quote", sectionId: "quote", kind: "Quotation" },
+    { key: "dc", sectionId: "dc", kind: "Delivery Challan" },
+    { key: "invmfg", sectionId: "invoice-mfg", kind: "Sales Invoice" }
+  ];
+  const docPromises = docTypes.map(async (dt) => {
+    const cfg = DOC_REGISTER_QUERIES[dt.key];
+    if (!cfg) return [];
+    const sql = typeof cfg === "string" ? cfg : cfg.sql;
+    try {
+      const r = await pool.query(sql, [session.factory_id, session.year_label, q, like]);
+      return r.rows.slice(0, 4).map((row) => ({
+        category: "document",
+        sectionId: dt.sectionId,
+        kind: dt.kind,
+        label: `${row.doc_no || ("#" + row.id)} — ${row.party_name || "Draft"}`,
+        meta: [docRegDay(row.doc_date), row.ref_no, Number(row.total) ? `Rs. ${Number(row.total).toLocaleString("en-IN")}` : "", row.status].filter(Boolean).join(" · "),
+        lookupValue: String(row.lookup_val || row.doc_no || row.id)
+      }));
+    } catch (_) {
+      return [];
+    }
+  });
+  const masterPromises = [
+    pool.query(
+      "SELECT cust_id, cust_name FROM customer WHERE factory_id = $1 AND year_label = $2 AND LOWER(COALESCE(cust_name,'')) LIKE $3 ORDER BY cust_name LIMIT 4",
+      [session.factory_id, session.year_label, like]
+    ).then((r) => r.rows.map((x) => ({ category: "master", masterId: "customer", kind: "Customer", label: x.cust_name, meta: `Customer #${x.cust_id}`, matchText: x.cust_name }))).catch(() => []),
+    pool.query(
+      "SELECT vendor_code, vendor_name FROM vendor WHERE factory_id = $1 AND year_label = $2 AND LOWER(COALESCE(vendor_name,'')) LIKE $3 ORDER BY vendor_name LIMIT 4",
+      [session.factory_id, session.year_label, like]
+    ).then((r) => r.rows.map((x) => ({ category: "master", masterId: "vendor", kind: "Vendor", label: x.vendor_name, meta: `Vendor #${x.vendor_code}`, matchText: x.vendor_name }))).catch(() => []),
+    pool.query(
+      "SELECT supp_id, supp_name FROM supplier WHERE factory_id = $1 AND year_label = $2 AND LOWER(COALESCE(supp_name,'')) LIKE $3 ORDER BY supp_name LIMIT 4",
+      [session.factory_id, session.year_label, like]
+    ).then((r) => r.rows.map((x) => ({ category: "master", masterId: "supplier", kind: "Supplier", label: x.supp_name, meta: `Supplier #${x.supp_id}`, matchText: x.supp_name }))).catch(() => []),
+    pool.query(
+      "SELECT item_id, item_code, item_name FROM item WHERE factory_id = $1 AND year_label = $2 AND (LOWER(COALESCE(item_code,'')) LIKE $3 OR LOWER(COALESCE(item_name,'')) LIKE $3) ORDER BY item_code LIMIT 5",
+      [session.factory_id, session.year_label, like]
+    ).then((r) => r.rows.map((x) => ({ category: "master", masterId: "item", kind: "Item", label: `${x.item_code || ""} ${x.item_name || ""}`.trim(), meta: `Item #${x.item_id}`, matchText: x.item_code || x.item_name }))).catch(() => [])
+  ];
+  const groups = await Promise.all([...docPromises, ...masterPromises]);
+  const results = groups.flat().slice(0, 24);
+  sendJson(res, 200, { ok: true, results });
+}
+
 async function poBundle(session, poId, vendorCodeOverride) {
   const prefix = await pool.query(
     "SELECT prefix_po, retrk_rej_purch FROM misc WHERE factory_id = $1 AND year_label = $2",
@@ -32341,6 +32396,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/corres/save") return await handleCorresSave(req, res);
     if (req.method === "POST" && url.pathname === "/api/corres/delete") return await handleCorresDelete(req, res);
     if (req.method === "GET" && url.pathname === "/api/doc-register") return await handleDocRegister(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/global-record-search") return await handleGlobalRecordSearch(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/enquiry") return await handleEnqGet(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/enquiry/rate") return await handleEnqRate(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/enquiry/save") return await handleEnqSave(req, res);

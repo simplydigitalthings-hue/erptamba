@@ -14,7 +14,8 @@
 
   const state = {
     role: "", meta: null, lists: { standard: [], mine: [], shared: [] },
-    source: { type: "new" }, spec: null, name: "", dirty: false, result: null, chart: null, view: "report", timer: null, seq: 0, sharing: false
+    source: { type: "new" }, spec: null, name: "", dirty: false, result: null, chart: null, view: "report", timer: null, seq: 0, sharing: false,
+    builderOpen: false, listFilter: ""
   };
 
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -47,29 +48,50 @@
   }
 
   // ---- Left list -------------------------------------------------------------------------------------
-  function listHtml() {
+  function listGroupsHtml() {
+    const q = state.listFilter.trim().toLowerCase();
+    const match = (...parts) => !q || parts.some((p) => String(p || "").toLowerCase().includes(q));
     const item = (kind, id, title, sub) => {
       const on = (kind === "standard" && state.source.type === "standard" && state.source.id === id) || (kind === "saved" && state.source.type === "saved" && state.source.row.id === id);
-      return `<li><button type="button" class="rpt-item" data-kind="${kind}" data-id="${esc(id)}"${on ? ' aria-current="true"' : ""}>${esc(title)}${sub ? `<span class="rpt-item-sub">${esc(sub)}</span>` : ""}</button></li>`;
+      return `<li><button type="button" class="rpt-item" data-kind="${kind}" data-id="${esc(id)}"${on ? ' aria-current="true"' : ""}><span>${esc(title)}</span>${sub ? `<span class="rpt-item-sub">${esc(sub)}</span>` : ""}</button></li>`;
     };
-    const group = (title, items, empty) => `<h3 class="rpt-list-head">${esc(title)}</h3>${items.length ? `<ul>${items.join("")}</ul>` : `<p class="rpt-list-empty">${esc(empty)}</p>`}`;
+    const group = (title, items, empty) => `<h3 class="rpt-list-head">${esc(title)}</h3>${items.length ? `<ul>${items.join("")}</ul>` : `<p class="rpt-list-empty">${esc(q ? "No matching reports." : empty)}</p>`}`;
     const { standard, mine, shared } = state.lists;
+    const stdItems = standard.map((r, i) => ({ r, i })).filter(({ r }) => match(r.title)).map(({ r, i }) => item("standard", String(i), r.title));
+    const mineItems = mine.filter((r) => match(r.name)).map((r) => item("saved", r.id, r.name, r.sharedRoles.length ? `Shared with ${r.sharedRoles.map((x) => ROLE_NAMES[x] || x).join(", ")}` : ""));
+    const sharedItems = shared.filter((r) => match(r.name, r.owner)).map((r) => item("saved", r.id, r.name, `By ${r.owner}`));
     return `
-      <button type="button" class="btn rpt-new" id="rpt-new">New report</button>
-      ${group("Standard", standard.map((r, i) => item("standard", String(i), r.title)), "None for this role.")}
-      ${group("My reports", mine.map((r) => item("saved", r.id, r.name, r.sharedRoles.length ? `Shared with ${r.sharedRoles.map((x) => ROLE_NAMES[x] || x).join(", ")}` : "")), "Reports you save appear here.")}
-      ${group("Shared", shared.map((r) => item("saved", r.id, r.name, `By ${r.owner}`)), "Nothing shared with you yet.")}
-      ${state.meta && state.meta.canEditRules ? `<button type="button" class="btn rpt-rules-btn" id="rpt-rules" aria-pressed="${state.view === "rules"}">Needs attention rules</button>` : ""}`;
+      ${group("Standard", stdItems, "None for this role.")}
+      ${group("My reports", mineItems, "Reports you save appear here.")}
+      ${group("Shared", sharedItems, "Nothing shared with you yet.")}`;
   }
 
-  function renderList() {
-    const nav = body.querySelector("#rpt-list");
-    nav.innerHTML = listHtml();
-    nav.querySelector("#rpt-new").addEventListener("click", newReport);
+  function bindListItems(nav) {
     nav.querySelectorAll(".rpt-item").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.kind === "standard") openStandard(Number(b.dataset.id));
       else openSaved(Number(b.dataset.id));
     }));
+  }
+
+  function renderList() {
+    const nav = body.querySelector("#rpt-list");
+    if (!nav) return;
+    nav.innerHTML = `
+      <button type="button" class="btn rpt-new" id="rpt-new">+ New report</button>
+      <div class="rpt-list-search">
+        <label class="rpt-sr" for="rpt-list-filter">Filter reports</label>
+        <input id="rpt-list-filter" type="search" placeholder="Filter reports..." value="${esc(state.listFilter)}" autocomplete="off">
+      </div>
+      <div id="rpt-list-groups" class="rpt-list-groups">${listGroupsHtml()}</div>
+      ${state.meta && state.meta.canEditRules ? `<button type="button" class="btn rpt-rules-btn" id="rpt-rules" aria-pressed="${state.view === "rules"}">Needs attention rules</button>` : ""}`;
+    nav.querySelector("#rpt-new").addEventListener("click", newReport);
+    const search = nav.querySelector("#rpt-list-filter");
+    search.addEventListener("input", (e) => {
+      state.listFilter = e.target.value;
+      const groups = nav.querySelector("#rpt-list-groups");
+      if (groups) { groups.innerHTML = listGroupsHtml(); bindListItems(nav); }
+    });
+    bindListItems(nav);
     const rules = nav.querySelector("#rpt-rules");
     if (rules) rules.addEventListener("click", () => { state.view = state.view === "rules" ? "report" : "rules"; renderAll(); if (state.view === "rules") showRules(); else run(); });
   }
@@ -80,26 +102,26 @@
   }
 
   // ---- Opening reports --------------------------------------------------------------------------------
-  function open(source, name, spec) {
-    Object.assign(state, { source, name, spec, dirty: false, view: "report", sharing: false });
+  function open(source, name, spec, builderOpen = false) {
+    Object.assign(state, { source, name, spec, dirty: false, view: "report", sharing: false, builderOpen });
     renderAll();
     return run();
   }
 
   function openStandard(i, params) {
     const r = state.lists.standard[i];
-    if (r) open({ type: "standard", id: String(i), key: r.key, params: { ...r.params, ...(params || {}) } }, r.title, null);
+    if (r) open({ type: "standard", id: String(i), key: r.key, params: { ...r.params, ...(params || {}) } }, r.title, null, false);
   }
 
   function openSaved(id) {
     const row = [...state.lists.mine, ...state.lists.shared].find((r) => r.id === id);
-    if (row) open({ type: "saved", row }, row.name, copy(row.spec));
+    if (row) open({ type: "saved", row }, row.name, copy(row.spec), false);
   }
 
   function newReport() {
     const first = state.meta.datasets[0];
     if (!first) return;
-    open({ type: "new" }, "", { dataset: first.key, columns: first.fields.slice(0, 6).map((f) => f.key), filters: [], period: { kind: first.dateField ? "this_month" : "all" }, chart: { type: "none" } });
+    open({ type: "new" }, "", { dataset: first.key, columns: first.fields.slice(0, 6).map((f) => f.key), filters: [], period: { kind: first.dateField ? "this_month" : "all" }, chart: { type: "none" } }, true);
   }
 
   function markChanged() {
@@ -123,31 +145,40 @@
     return state.source.type === "saved" ? state.source.row.canEdit : state.source.type === "new" || state.source.type === "copy";
   }
 
+  function activeFilterCount() {
+    if (!state.spec || !Array.isArray(state.spec.filters)) return 0;
+    return state.spec.filters.filter((f) => f.value !== "" && f.value != null && (f.op !== "between" || (f.value2 !== "" && f.value2 != null))).length;
+  }
+
   function renderTop() {
     const top = body.querySelector("#rpt-top");
     if (!top) return;
     const saved = state.source.type === "saved" ? state.source.row : null;
     const readOnly = state.source.type === "standard" || (saved && !saved.canEdit);
-    const note = state.source.type === "standard" ? "Standard report. Change it and use Save as to keep your own copy."
+    const savePrimary = canSave() && (state.dirty || state.source.type === "new" || state.source.type === "copy");
+    const fltCount = activeFilterCount();
+    const note = state.source.type === "standard" ? "Standard report. Open Customize to adjust filters or columns, then Save as to keep your own copy."
       : saved && !saved.canEdit ? `Made by ${saved.owner}. Use Save as to keep your own copy.`
         : state.source.type === "copy" ? `Based on ${state.source.from}, not saved yet.`
           : saved && state.dirty ? "Changed, not saved yet." : "";
     top.innerHTML = `
-      <label class="rpt-field rpt-name"><span>Report name</span><input id="rpt-name" type="text" maxlength="80" value="${esc(state.name)}"${readOnly ? " readonly" : ""}></label>
+      <label class="rpt-field rpt-name"><span>Report name</span><input id="rpt-name" type="text" maxlength="80" placeholder="Untitled report" value="${esc(state.name)}"${readOnly ? " readonly" : ""}></label>
       <div class="rpt-actions">
-        ${canSave() ? '<button type="button" class="btn" id="rpt-save">Save</button>' : ""}
+        <button type="button" class="btn rpt-toggle-builder" id="rpt-toggle-builder" aria-pressed="${state.builderOpen}">${state.builderOpen ? "Hide builder" : "Customize"}${fltCount ? `<span class="rpt-badge" aria-label="${fltCount} active filters">${fltCount}</span>` : ""}</button>
+        ${canSave() ? `<button type="button" class="btn${savePrimary ? " rpt-btn-primary" : ""}" id="rpt-save">Save</button>` : ""}
         <button type="button" class="btn" id="rpt-saveas">Save as</button>
         ${saved && state.meta.canShare ? `<button type="button" class="btn" id="rpt-share" aria-pressed="${state.sharing}">Share</button>` : ""}
-        ${saved && saved.canEdit ? '<button type="button" class="btn" id="rpt-delete">Delete</button>' : ""}
-        <button type="button" class="btn" id="rpt-excel">Excel</button>
+        ${saved && saved.canEdit ? '<button type="button" class="btn rpt-btn-danger" id="rpt-delete">Delete</button>' : ""}
+        <button type="button" class="btn${!savePrimary ? " rpt-btn-primary" : ""}" id="rpt-excel">Excel</button>
         <button type="button" class="btn" id="rpt-pdf">PDF</button>
       </div>
       ${note ? `<p class="rpt-note">${esc(note)}</p>` : ""}
       ${state.sharing && saved ? `<fieldset class="rpt-share"><legend>Share with</legend>
         ${state.meta.roles.filter((r) => r !== "OWNER").map((r) => `<label><input type="checkbox" value="${r}"${saved.sharedRoles.includes(r) ? " checked" : ""}> ${esc(ROLE_NAMES[r] || r)}</label>`).join("")}
-        <button type="button" class="btn" id="rpt-share-save">Save sharing</button></fieldset>` : ""}`;
+        <button type="button" class="btn rpt-btn-primary" id="rpt-share-save">Save sharing</button></fieldset>` : ""}`;
     top.querySelector("#rpt-name").addEventListener("input", (e) => { state.name = e.target.value; });
     const on = (id, fn) => { const el = top.querySelector(id); if (el) el.addEventListener("click", fn); };
+    on("#rpt-toggle-builder", () => { state.builderOpen = !state.builderOpen; renderBuilder(); renderTop(); });
     on("#rpt-save", () => save(false));
     on("#rpt-saveas", () => save(true));
     on("#rpt-share", () => { state.sharing = !state.sharing; renderTop(); });
@@ -170,7 +201,8 @@
     const form = body.querySelector("#rpt-builder");
     const d = ds();
     if (!form) return;
-    if (!d || !state.spec) { form.innerHTML = ""; return; }
+    if (!d || !state.spec) { form.innerHTML = ""; form.hidden = true; return; }
+    form.hidden = !state.builderOpen;
     const s = state.spec;
     const dateFields = d.fields.filter((f) => f.type === "date");
     const groupable = d.fields.filter((f) => f.type === "text" || f.type === "date");
@@ -327,7 +359,7 @@
       const data = await post("/api/report-builder/run", req);
       if (seq !== state.seq) return;
       state.result = data;
-      if (!req.spec) { state.spec = copy(data.spec); renderBuilder(); }
+      if (!req.spec) { state.spec = copy(data.spec); renderBuilder(); renderTop(); }
       renderResult();
     } catch (err) {
       if (seq !== state.seq) return;
@@ -356,9 +388,22 @@
     const hasTotal = r.total && Object.values(r.total).some((v) => v != null);
     const foot = hasTotal ? `<tfoot><tr>${r.columns.map((c, i) => `<td class="${isNum(c.type) ? "rpt-num" : ""}">${i === 0 ? "Total" : cell(c, r.total[c.key])}</td>`).join("")}</tr></tfoot>` : "";
     const hasChart = r.chart && r.chart.labels && r.chart.labels.length > 0 && r.rows.length > 0;
+    const primaryTotalCol = hasTotal
+      ? (r.columns.find((c) => c.type === "money" && r.total[c.key] != null) || r.columns.find((c) => isNum(c.type) && r.total[c.key] != null))
+      : null;
+    const fltCount = activeFilterCount();
+    const kpiCards = [
+      { label: grouped ? "Groups" : "Records", value: r.count.toLocaleString("en-IN"), sub: r.truncated ? `First ${r.limit.toLocaleString("en-IN")} shown` : "" },
+      ...(primaryTotalCol ? [{ label: `Total ${primaryTotalCol.label}`, value: cell(primaryTotalCol, r.total[primaryTotalCol.key]), sub: "" }] : []),
+      { label: "Period", value: r.period ? `${day(r.period.from)} - ${day(r.period.to)}` : "All dates", sub: "" },
+      { label: "Active filters", value: fltCount ? String(fltCount) : "None", sub: fltCount ? "Applied to results" : "" }
+    ];
+    const kpisHtml = `<div class="rpt-kpis" id="rpt-kpis" aria-label="Report summary">${kpiCards.map((k) => `<div class="rpt-kpi"><span class="rpt-kpi-label">${esc(k.label)}</span><strong class="rpt-kpi-val">${esc(k.value)}</strong>${k.sub ? `<span class="rpt-kpi-sub">${esc(k.sub)}</span>` : ""}</div>`).join("")}</div>`;
+    const emptyHtml = `<div class="rpt-empty"><p>No records match the current period and filters.</p></div>`;
     body.querySelector("#rpt-main").innerHTML = `
+      ${kpisHtml}
       ${hasChart ? `<figure class="rpt-chart">${r.chart.label ? `<figcaption>${esc(r.chart.label)}</figcaption>` : ""}<div class="rpt-chart-box"><canvas id="rpt-canvas" aria-label="${esc(r.chart.label || r.title)}" role="img"></canvas></div></figure>` : ""}
-      ${r.rows.length ? `<div class="rpt-table-wrap"><table class="rpt-table"><caption class="rpt-sr">${esc(r.title)}</caption><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${foot}</table></div>` : ""}`;
+      ${r.rows.length ? `<div class="rpt-table-wrap"><table class="rpt-table"><caption class="rpt-sr">${esc(r.title)}</caption><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${foot}</table></div>` : emptyHtml}`;
     body.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
       if (!state.spec || r.columns.length && r.columns[0].key === "group" && state.spec.splitBy) return;
       const key = b.dataset.sort;
@@ -399,10 +444,10 @@
       },
       options: {
         responsive: true, maintainAspectRatio: false, animation: reduce ? false : { duration: 250 },
-        plugins: { legend: { display: pie || many, labels: { color: ink } } },
+        plugins: { legend: { display: pie || many, labels: { color: ink, font: { family: "'DM Sans', sans-serif", size: 12 } } } },
         scales: pie ? {} : {
-          x: { stacked: many && chart.type === "bar", ticks: { color: ink }, grid: { display: false } },
-          y: { stacked: many && chart.type === "bar", beginAtZero: true, ticks: { color: ink, callback: (v) => Number(v).toLocaleString("en-IN") }, grid: { color: grid } }
+          x: { stacked: many && chart.type === "bar", ticks: { color: ink, font: { family: "'DM Sans', sans-serif", size: 11 } }, grid: { display: false } },
+          y: { stacked: many && chart.type === "bar", beginAtZero: true, ticks: { color: ink, font: { family: "'DM Mono', ui-monospace, monospace", size: 11 }, callback: (v) => Number(v).toLocaleString("en-IN") }, grid: { color: grid } }
         }
       }
     });
@@ -523,7 +568,7 @@
                 <td>${esc(r.roles.map((x) => ROLE_NAMES[x] || x).join(", "))}</td>
               </tr>`).join("")}</tbody>
           </table></div>
-          <button type="submit" class="btn">Save rules</button>
+          <button type="submit" class="btn rpt-btn-primary">Save rules</button>
         </form>`;
       setStatus("Thresholds apply to every user of this company.");
       body.querySelector("#rpt-rules-form").addEventListener("submit", saveRules);

@@ -11,6 +11,7 @@ const {
   isSameState,
   generateGSTR1Summary,
   buildGstr1Json,
+  gstr1HsnProblems,
   generateGSTR3BSummary,
   generateEWayBillJson,
   generateEInvoiceJson,
@@ -160,6 +161,29 @@ function sendJson(res, status, body) {
     "Cache-Control": "no-store"
   });
   res.end(JSON.stringify(body));
+}
+
+// An outward movement asked for more than was there. Thrown inside the save transaction so it rolls back;
+// before this the extra was dropped silently and the books lost it.
+function shortfallError(what, asked, missing) {
+  const fmt = (n) => Number(Number(n).toFixed(3));
+  const err = new Error(`${what}: only ${fmt(asked - missing)} available, ${fmt(asked)} asked. Nothing was saved.`);
+  err.status = 409;
+  return err;
+}
+
+// Sales invoice GST worked out on the server from the taxable value and the rates. The stored CGST / SGST /
+// IGST amounts come from here, never from the screen (an invoice once had tax in its total and 0 in its split).
+function invoiceGstSplit({ taxable, cgstRate = 0, sgstRate = 0, igstRate = 0, other = 0, roundOff = 0 }) {
+  const amt = (rate) => Math.round(taxable * rate) / 100;
+  const cgstAmt = amt(cgstRate), sgstAmt = amt(sgstRate), igstAmt = amt(igstRate);
+  const totalGst = Math.round((cgstAmt + sgstAmt + igstAmt) * 100) / 100;
+  return { cgstAmt, sgstAmt, igstAmt, totalGst, total: Math.round((taxable + totalGst + other + roundOff) * 100) / 100 };
+}
+
+function invoiceTotalProblem(serverTotal, screenTotal) {
+  if (Math.abs(serverTotal - screenTotal) <= 1) return "";
+  return `Invoice total does not add up: worked out Rs ${serverTotal.toFixed(2)} from the lines, GST and charges, but the screen sent Rs ${Number(screenTotal).toFixed(2)}. Nothing was saved.`;
 }
 
 function readBody(req) {
@@ -1125,6 +1149,10 @@ async function handleGSTR1(req, res, url) {
   const toMatch = String(to || "").match(/^(\d{4})-(\d{2})/);
   const now = new Date();
   const fp = toMatch ? toMatch[2] + toMatch[1] : String(now.getMonth() + 1).padStart(2, "0") + now.getFullYear();
+  const hsnProblems = gstr1HsnProblems(report);
+  if (hsnProblems.length) {
+    return sendJson(res, 200, { ok: true, ...report, portalJsonError: `The HSN summary cannot be built: ${hsnProblems.slice(0, 5).join("; ")}${hsnProblems.length > 5 ? ` and ${hsnProblems.length - 5} more` : ""}.` });
+  }
   const portalJson = buildGstr1Json(report, { gstin: facQ.rows[0].gstin.trim().toUpperCase(), fp });
   return sendJson(res, 200, { ok: true, ...report, portalJson });
 }
@@ -1868,7 +1896,7 @@ async function handleGstGenerateJson(req, res) {
     const dcIds = invRes.rows.map(r => r.dcinvid);
     docDate = inv.invdate_text || docDate;
     invTax = { supplyType: inv.supply_type || "N", intra: Number(inv.cgst_amt || 0) > 0 || Number(inv.cgst_rate || 0) > 0,
-      rate: (Number(inv.cgst_rate || 0) + Number(inv.sgst_rate || 0)) || Number(inv.igst_rate || 0),
+      rate: Number(inv.cgst_rate || 0) + Number(inv.sgst_rate || 0) + Number(inv.igst_rate || 0),
       fx: Number(inv.todayval) > 0 ? Number(inv.todayval) : 1,
       exportDetails: { shipBillNo: inv.ship_bill_no || "", shipBillDate: inv.ship_bill_date_text || "", portCode: inv.port_code || "", currency: inv.curr_name || "" } };
     defaultVehicle = inv.vehicleno || "";
@@ -1904,7 +1932,7 @@ async function handleGstGenerateJson(req, res) {
       rate: Number(r.rate || 0),
       discountAmt: Number((Number(r.amount || 0) * (Number(r.discount || 0) / 100)).toFixed(2)),
       taxableAmt: Number(r.amount || 0),
-      gstRate: erpSupplyTax.needsLut(invTax.supplyType) ? 0 : (invTax.rate || Number(r.gst_rate || 18)),
+      gstRate: erpSupplyTax.needsLut(invTax.supplyType) ? 0 : invTax.rate, // the invoice's saved rate; 0 stays 0
       isService: false
     }));
 
@@ -1938,7 +1966,7 @@ async function handleGstGenerateJson(req, res) {
     const dcIds = invRes.rows.map(r => r.dcid || r.id);
     docDate = inv.invdate_text || docDate;
     invTax = { supplyType: inv.supply_type || "N", intra: Number(inv.cgst_amt || 0) > 0 || Number(inv.cgst_rate || 0) > 0,
-      rate: (Number(inv.cgst_rate || 0) + Number(inv.sgst_rate || 0)) || Number(inv.igst_rate || 0), exportDetails: {} };
+      rate: Number(inv.cgst_rate || 0) + Number(inv.sgst_rate || 0) + Number(inv.igst_rate || 0), exportDetails: {} };
     defaultVehicle = inv.vehicleno || "";
     defaultTransport = inv.transport || "";
     subSupplyType = "4"; // Job Work as per official NIC E-Way Bill master (1=Supply, 2=Import, 3=Export, 4=Job Work)
@@ -1972,7 +2000,7 @@ async function handleGstGenerateJson(req, res) {
       rate: Number(r.rate || 0),
       discountAmt: Number((Number(r.amount || 0) * (Number(r.discount || 0) / 100)).toFixed(2)),
       taxableAmt: Number(r.amount || 0),
-      gstRate: erpSupplyTax.needsLut(invTax.supplyType) ? 0 : (invTax.rate || 18),
+      gstRate: erpSupplyTax.needsLut(invTax.supplyType) ? 0 : invTax.rate,
       isService: true
     }));
 
@@ -2032,19 +2060,22 @@ async function handleGstGenerateJson(req, res) {
       rate: Number(r.rate || 0),
       discountAmt: 0,
       taxableAmt: Number(r.amount || 0),
-      gstRate: 18,
+      gstRate: r.gst_rate != null ? Number(r.gst_rate) : 18,
       isService: false
     }));
 
+    // Item rates, split by the customer's state (was a fixed 9 + 9, even for another state).
     const basicVal = items.reduce((sum, it) => sum + it.taxableAmt, 0);
+    const dcGst = Math.round(items.reduce((sum, it) => sum + it.taxableAmt * it.gstRate, 0)) / 100;
+    const dcIntra = Number(supplier.stateCode || 29) === Number(buyer.stateCode || 29);
     totals = {
       taxableAmt: basicVal,
-      cgstAmt: Number((basicVal * 0.09).toFixed(2)),
-      sgstAmt: Number((basicVal * 0.09).toFixed(2)),
-      igstAmt: 0,
+      cgstAmt: dcIntra ? Math.round(dcGst * 50) / 100 : 0,
+      sgstAmt: dcIntra ? Math.round((dcGst - Math.round(dcGst * 50) / 100) * 100) / 100 : 0,
+      igstAmt: dcIntra ? 0 : dcGst,
       roundOff: 0,
       otherCharges: 0,
-      totalVal: Number((basicVal * 1.18).toFixed(2))
+      totalVal: Number((basicVal + dcGst).toFixed(2))
     };
   }
 
@@ -7330,6 +7361,7 @@ async function handleIwoSave(req, res) {
         remaining -= taken;
         if (!(remaining > 0)) break;
       }
+      if (remaining > 1e-6) throw shortfallError(`SlNo. ${line.slno}: not enough stock in the store`, line.qtyOut, remaining);
       await client.query(
         `INSERT INTO store_iss_sub (factory_id, year_label, id, slno, item_id, iss_qty, trak)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -8544,6 +8576,7 @@ async function takeReturnFromWorkOrders(client, session, itemId, qty, refNo) {
     parts.push(String(row.dc_id), String(taken));
     remaining -= taken;
   }
+  if (remaining > 1e-6) throw shortfallError("Return is more than the open work order balance", qty, remaining);
   return parts.join(",");
 }
 
@@ -8634,6 +8667,7 @@ async function issueFromStore(client, session, issueId, storeId, itemId, qty, sl
     );
     remaining -= taken;
   }
+  if (remaining > 1e-6) throw shortfallError(`SlNo. ${slno}: not enough stock in the store`, qty, remaining);
   await client.query(
     `INSERT INTO store_iss_sub (factory_id, year_label, id, slno, item_id, iss_qty, trak)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -8662,6 +8696,7 @@ async function issueFromItem(client, session, issueId, itemId, qty, slno) {
     );
     remaining -= taken;
   }
+  if (remaining > 1e-6) throw shortfallError(`SlNo. ${slno}: not enough stock in the store`, qty, remaining);
   await client.query(
     `INSERT INTO store_iss_sub (factory_id, year_label, id, slno, item_id, iss_qty, trak)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -8689,6 +8724,7 @@ async function issueFromReturnReceipt(client, session, issueId, receiptId, itemI
     );
     remaining -= taken;
   }
+  if (remaining > 1e-6) throw shortfallError(`SlNo. ${slno}: not enough stock in the store`, qty, remaining);
   await client.query(
     `INSERT INTO store_iss_sub (factory_id, year_label, id, slno, item_id, iss_qty, trak)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -13632,6 +13668,20 @@ async function handleScnPurchDelete(req, res) {
   }
 }
 
+// Purchase line GST: the rates sent are kept as sent (0 included); amounts are always worked out here.
+// Only a line with no split rates at all falls back to the old CGST + SGST halves of its GST rate.
+function purchaseLineSplit(taxable, l) {
+  const rate = (v) => (v == null || v === "" ? null : Number(v) || 0);
+  let cg = rate(l.cgstRate), sg = rate(l.sgstRate), ig = rate(l.igstRate);
+  if (cg == null && sg == null && ig == null) {
+    const whole = rate(l.gstRate) ?? rate(l.taxes) ?? 0;
+    cg = whole / 2; sg = whole / 2; ig = 0;
+  }
+  cg = cg || 0; sg = sg || 0; ig = ig || 0;
+  const amt = (r) => Math.round(taxable * r) / 100;
+  return { gstRate: cg + sg + ig, cgstRate: cg, cgstAmt: amt(cg), sgstRate: sg, sgstAmt: amt(sg), igstRate: ig, igstAmt: amt(ig) };
+}
+
 async function invpurchBundle(session, invNo, vendorCode) {
   // 1. Uninvoiced vendors (for New mode)
   const uninvoicedVendorsQ = await pool.query(
@@ -13732,8 +13782,9 @@ async function invpurchBundle(session, invNo, vendorCode) {
         selectedPurchIds
       };
 
+      // Item master columns are aliased: a bare i.gst_rate / i.hsn_code overwrote the line's saved ones.
       const linesQ = await pool.query(
-        `SELECT ps.*, p.dcno, p.pono, i.item_code, i.item_name, i.measure_unit, i.hsn_code, i.gst_rate
+        `SELECT ps.*, p.dcno, p.pono, i.item_code, i.item_name, i.measure_unit, i.hsn_code AS item_hsn_code, i.gst_rate AS item_gst_rate
          FROM purchase_sub ps
          JOIN purchase p ON p.factory_id = ps.factory_id AND p.year_label = ps.year_label AND p.purchid = ps.purchid
          LEFT JOIN item i ON i.factory_id = ps.factory_id AND i.year_label = ps.year_label AND i.item_id = ps.itemid
@@ -13753,8 +13804,8 @@ async function invpurchBundle(session, invNo, vendorCode) {
         itemCode: r.item_code || "",
         itemName: r.item_name || "",
         uom: r.measure_unit || "",
-        hsnCode: r.hsn_code || "8482",
-        gstRate: Number(r.gst_rate) || Number(r.taxes) || 18,
+        hsnCode: r.hsn_code || r.item_hsn_code || "8482",
+        gstRate: r.gst_rate != null ? Number(r.gst_rate) : (r.item_gst_rate != null ? Number(r.item_gst_rate) : 18),
         accpQty: Number(r.accpqty) || 0,
         rate: Number(r.rate) || 0,
         discount: Number(r.discount) || 0,
@@ -14015,7 +14066,7 @@ async function handleInvPurchDcs(req, res, url) {
       itemName: r.item_name || "",
       uom: r.measure_unit || "",
       hsnCode: r.hsn_code || "8482",
-      gstRate: Number(r.gst_rate) || 18,
+      gstRate: r.gst_rate != null ? Number(r.gst_rate) : 18,
       accpQty: Number(r.accpqty) || 0,
       rate,
       discount,
@@ -14191,13 +14242,15 @@ async function handleInvPurchSave(req, res) {
       if (!pid || !sl) continue;
 
       const lineTaxable = Number(l.taxableAmt || l.amount || 0);
-      const lineGstRate = Number(l.gstRate || l.taxes || 0);
-      const lineCgstRate = Number(l.cgstRate || (lineGstRate / 2) || 0);
-      const lineCgstAmt = Number(l.cgstAmt || (lineTaxable * lineCgstRate / 100) || 0);
-      const lineSgstRate = Number(l.sgstRate || (lineGstRate / 2) || 0);
-      const lineSgstAmt = Number(l.sgstAmt || (lineTaxable * lineSgstRate / 100) || 0);
-      const lineIgstRate = Number(l.igstRate || 0);
-      const lineIgstAmt = Number(l.igstAmt || 0);
+      // A sent 0 is a real rate (an IGST line has CGST 0); the old || chain turned it into half the GST rate.
+      const split = purchaseLineSplit(lineTaxable, l);
+      const lineGstRate = split.gstRate;
+      const lineCgstRate = split.cgstRate;
+      const lineCgstAmt = split.cgstAmt;
+      const lineSgstRate = split.sgstRate;
+      const lineSgstAmt = split.sgstAmt;
+      const lineIgstRate = split.igstRate;
+      const lineIgstAmt = split.igstAmt;
       const hsnCode = String(l.hsnCode || "8482").trim();
 
       await client.query(
@@ -16504,6 +16557,7 @@ async function handleLabourDcOutSave(req, res) {
         );
         remainingToDeduct -= deduct;
       }
+      if (remainingToDeduct > 1e-6) throw shortfallError(`Row ${slNo}: more than the customer's job-work balance`, qty, remainingToDeduct);
 
       await client.query(
         `INSERT INTO dcoutgoingsubinv (
@@ -16625,8 +16679,8 @@ async function handleLabourDcOutSave(req, res) {
     sendJson(res, 200, bundle);
   } catch (err) {
     await client.query("ROLLBACK");
-    console.error("handleLabourDcOutSave error:", err);
-    sendJson(res, 500, { error: err.message || "Failed to save DC Outwards." });
+    if (!err.status) console.error("handleLabourDcOutSave error:", err);
+    sendJson(res, err.status || 500, { error: err.message || "Failed to save DC Outwards." });
   } finally {
     client.release();
   }
@@ -17275,6 +17329,7 @@ async function handleDcSave(req, res) {
           [session.factory_id, session.year_label, b.id, deduct, rl.itemId]
         );
       }
+      if (remainDeduct > 1e-6) throw shortfallError(`In Row: ${rl.sl}, not enough stock in the store`, rl.qty, remainDeduct);
     }
 
     if (poId) {
@@ -17321,8 +17376,8 @@ async function handleDcSave(req, res) {
     sendJson(res, 200, bundle);
   } catch (err) {
     await client.query("ROLLBACK");
-    console.error("handleDcSave error:", err);
-    sendJson(res, 500, { error: err.message || "Failed to save Delivery Challan." });
+    if (!err.status) console.error("handleDcSave error:", err);
+    sendJson(res, err.status || 500, { error: err.message || "Failed to save Delivery Challan." });
   } finally {
     client.release();
   }
@@ -17756,7 +17811,7 @@ async function handleInvoiceMfgSave(req, res) {
   if (sortedDcIds.length === 0) return sendJson(res, 200, { error: "Select atleast a DC..... " });
   const primaryDcId = sortedDcIds[0];
 
-  const totVal = Number(body.totVal || 0);
+  let totVal = Number(body.totVal || 0);
   if (!Number.isFinite(totVal) || !(totVal > 0)) return sendJson(res, 200, { error: "Enter a Valid  Invoice Value ....." });
   // P&F is either a % or a Rs amount; with both, the Rs figure would be dropped without anyone seeing it
   if (Number(body.packForwd || 0) > 0 && Number(body.packForwardInRs || 0) > 0) return sendJson(res, 200, { error: "Fill P&F % or P&F Rs, not both.", field: "pfRs" });
@@ -17827,14 +17882,14 @@ async function handleInvoiceMfgSave(req, res) {
     // GST Fields
     const taxRegime = String(body.taxRegime || "GST").toUpperCase();
     const posState = String(body.posState || "29").trim();
-    const taxableAmt = Number(body.taxableAmt || 0);
+    let taxableAmt = Number(body.taxableAmt || 0);
     const cgstRate = Number(body.cgstRate || 0);
-    const cgstAmt = Number(body.cgstAmt || 0);
+    let cgstAmt = Number(body.cgstAmt || 0);
     const sgstRate = Number(body.sgstRate || 0);
-    const sgstAmt = Number(body.sgstAmt || 0);
+    let sgstAmt = Number(body.sgstAmt || 0);
     const igstRate = Number(body.igstRate || 0);
-    const igstAmt = Number(body.igstAmt || 0);
-    const totalGst = Number(body.totalGst || 0);
+    let igstAmt = Number(body.igstAmt || 0);
+    let totalGst = Number(body.totalGst || 0);
     const roundOff = Number(body.roundOff || 0);
     const supplyType = erpSupplyTax.typeOf(body.supplyType);
     const ratesProblem = erpSupplyTax.ratesProblem(supplyType, body);
@@ -17966,20 +18021,16 @@ async function handleInvoiceMfgSave(req, res) {
         ? Math.round(goodsTotal * (packForwd / 100) * 100) / 100
         : packForwardInRs;
       const expectedTaxable = Math.round((goodsTotal + pfAmt) * 100) / 100;
-      let expectedGst = 0;
       if (taxRegime === "GST") {
-        if (igstRate > 0) {
-          expectedGst = Math.round(expectedTaxable * (igstRate / 100) * 100) / 100;
-        } else if (cgstRate > 0 || sgstRate > 0) {
-          expectedGst = Math.round(expectedTaxable * ((cgstRate + sgstRate) / 100) * 100) / 100;
+        const tax = invoiceGstSplit({ taxable: expectedTaxable, cgstRate, sgstRate, igstRate, other: anyOtherChrg, roundOff });
+        const problem = invoiceTotalProblem(tax.total, totVal);
+        if (problem) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: problem });
         }
-      }
-      const expectedTotal = Math.round((expectedTaxable + expectedGst + anyOtherChrg + roundOff) * 100) / 100;
-      if (taxRegime === "GST" && Math.abs(expectedTotal - totVal) > 10.0) {
-        await client.query("ROLLBACK");
-        return sendJson(res, 400, {
-          error: `Invoice total verification failed: calculated value (₹${expectedTotal.toFixed(2)}) deviates significantly from submitted value (₹${totVal}).`
-        });
+        ({ cgstAmt, sgstAmt, igstAmt, totalGst } = tax);
+        taxableAmt = expectedTaxable;
+        totVal = tax.total;
       }
     }
 
@@ -18640,7 +18691,7 @@ async function handleLabourInvoiceSave(req, res) {
   if (sortedDcIds.length === 0) return sendJson(res, 200, { error: "Select atleast a DC..... " });
   const primaryDcId = sortedDcIds[0];
 
-  const totVal = Number(body.totVal || 0);
+  let totVal = Number(body.totVal || 0);
   if (!Number.isFinite(totVal) || !(totVal > 0)) return sendJson(res, 200, { error: "Enter a Valid  Invoice Value ....." });
   // P&F is either a % or a Rs amount; with both, the Rs figure would be dropped without anyone seeing it
   if (Number(body.packForwd || 0) > 0 && Number(body.packForwardInRs || 0) > 0) return sendJson(res, 200, { error: "Fill P&F % or P&F Rs, not both.", field: "pfRs" });
@@ -18731,9 +18782,9 @@ async function handleLabourInvoiceSave(req, res) {
       : packForwardInRs;
     const fallbackTaxable = roundedBasicSum > 0
       ? Math.round((roundedBasicSum + pfAmt) * 100) / 100
-      : (taxRegime === "GST" ? Math.round(((totVal - anyOtherChrg) / 1.18) * 100) / 100 : 0);
+      : 0; // no made-up 18% back-calculation: with no line values the server check below refuses the save
     const hasExplicitTaxable = body.taxableAmt !== undefined && body.taxableAmt !== null && body.taxableAmt !== "";
-    const taxableAmt = taxRegime === "GST"
+    let taxableAmt = taxRegime === "GST"
       ? (hasExplicitTaxable ? Number(body.taxableAmt || 0) : fallbackTaxable)
       : Number(body.taxableAmt || 0);
     let cgstAmt = Number(body.cgstAmt || 0);
@@ -18742,7 +18793,7 @@ async function handleLabourInvoiceSave(req, res) {
     if (taxRegime === "GST" && !hasExplicitTaxable && cgstAmt === 0 && sgstAmt === 0 && igstAmt === 0 && taxableAmt > 0) {
       ({ cgstAmt, sgstAmt, igstAmt } = erpSupplyTax.gstSplit(taxableAmt, supplyType, posState, factoryState));
     }
-    const totalGst = (body.totalGst !== undefined && body.totalGst !== null && body.totalGst !== "")
+    let totalGst = (body.totalGst !== undefined && body.totalGst !== null && body.totalGst !== "")
       ? Number(body.totalGst || 0)
       : Math.round((cgstAmt + sgstAmt + igstAmt) * 100) / 100;
     const cgstRate = (body.cgstRate !== undefined && body.cgstRate !== null && body.cgstRate !== "")
@@ -18761,6 +18812,20 @@ async function handleLabourInvoiceSave(req, res) {
     if (ratesProblem) {
       await client.query("ROLLBACK");
       return sendJson(res, 400, { error: ratesProblem });
+    }
+    if (taxRegime === "GST") {
+      const serverTaxable = roundedBasicSum > 0 ? Math.round((roundedBasicSum + pfAmt) * 100) / 100 : taxableAmt;
+      const tax = invoiceGstSplit({ taxable: serverTaxable, cgstRate, sgstRate, igstRate, other: anyOtherChrg, roundOff });
+      const problem = Math.abs(roundOff) > 1
+        ? `Round off of Rs ${roundOff.toFixed(2)} is more than Rs 1: the invoice total does not add up. Nothing was saved.`
+        : invoiceTotalProblem(tax.total, totVal);
+      if (problem) {
+        await client.query("ROLLBACK");
+        return sendJson(res, 400, { error: problem });
+      }
+      ({ cgstAmt, sgstAmt, igstAmt, totalGst } = tax);
+      taxableAmt = serverTaxable;
+      totVal = tax.total;
     }
     const lut = await lutCheck(client, session, supplyType, invDate);
     if (lut.error) {
@@ -33046,6 +33111,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "HEAD") return res.end();
     fs.createReadStream(filePath).pipe(res);
   } catch (err) {
+    if (err.status >= 400 && err.status < 500) return sendJson(res, err.status, { ok: false, error: err.message, message: err.message });
     console.error(err);
     sendJson(res, 500, { error: "The server could not complete that request." });
   }

@@ -395,11 +395,11 @@
 
     if (dom.supplyNature) {
       if (isIntra) {
-        const cRate = Number(note.cgstRate || 9);
-        const sRate = Number(note.sgstRate || 9);
+        const cRate = Number(note.cgstRate ?? 9);
+        const sRate = Number(note.sgstRate ?? 9);
         dom.supplyNature.textContent = `Intra-State Supply (State ${posState}: CGST ${cRate}% + SGST ${sRate}%)`;
       } else {
-        const iRate = Number(note.igstRate || 18);
+        const iRate = Number(note.igstRate ?? 18);
         dom.supplyNature.textContent = `Inter-State Supply (State ${posState}: IGST ${iRate}%)`;
       }
     }

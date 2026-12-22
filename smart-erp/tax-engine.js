@@ -83,6 +83,35 @@ function isSameState(supplierState, buyerState) {
  * GSTR-1 Outward Supplies (Sales) Summary Generator
  * Includes both Manufacturing (dcinv) and Labour Work (dcoutgoinginv) invoices
  */
+// Item lines of each GSTR-1 invoice (all DCs billed under its number), for the HSN summary (table 12).
+async function attachGstr1Lines(pool, factoryId, yearLabel, rows) {
+  const key = (type, no) => type + "|" + String(no || "").trim().toLowerCase();
+  const byKey = new Map(rows.map((r) => [key(r.inv_type, r.invno), r]));
+  for (const r of rows) r.lines = [];
+  const nos = (type) => rows.filter((r) => r.inv_type === type).map((r) => String(r.invno).trim().toLowerCase());
+  const mfg = nos("MFG"), lab = nos("LABOUR");
+  const q = (sql, list) => (list.length ? pool.query(sql, [factoryId, yearLabel, list]) : Promise.resolve({ rows: [] }));
+  const [m, l] = await Promise.all([
+    q(`SELECT d.invno, i.hsn_code AS hsn, i.measure_unit AS uom, i.item_name AS descr, COALESCE(s.qty, 0) AS qty,
+              COALESCE(NULLIF(s.amount, 0), COALESCE(s.qty, 0) * COALESCE(s.rate, 0)) AS amount
+       FROM dcinvsub s
+       JOIN dcinv d ON d.factory_id = s.factory_id AND d.year_label = s.year_label AND d.dcinvid = s.dcinvid
+       LEFT JOIN item i ON i.factory_id = s.factory_id AND i.year_label = s.year_label AND i.item_id = s.itemid
+       WHERE s.factory_id = $1 AND s.year_label = $2 AND LOWER(TRIM(d.invno)) = ANY($3::text[])
+         AND COALESCE(s.dcrowrem, '') <> 'NV'
+       ORDER BY d.dcinvid, s.slno`, mfg),
+    q(`SELECT d.invno, NULL::text AS hsn, i.measure_unit AS uom, i.item_name AS descr, COALESCE(s.qty, 0) AS qty,
+              COALESCE(NULLIF(s.amount, 0), COALESCE(s.qty, 0) * COALESCE(s.rate, 0)) AS amount
+       FROM dcoutgoingsubinv s
+       JOIN dcoutgoinginv d ON d.factory_id = s.factory_id AND d.year_label = s.year_label AND d.dcid = s.dcid
+       LEFT JOIN item i ON i.factory_id = s.factory_id AND i.year_label = s.year_label AND i.item_id = s.itemid
+       WHERE s.factory_id = $1 AND s.year_label = $2 AND LOWER(TRIM(d.invno)) = ANY($3::text[])
+       ORDER BY d.dcid, s.slno`, lab)
+  ]);
+  for (const x of m.rows) { const r = byKey.get(key("MFG", x.invno)); if (r) r.lines.push(x); }
+  for (const x of l.rows) { const r = byKey.get(key("LABOUR", x.invno)); if (r) r.lines.push(x); }
+}
+
 async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDate }) {
   let dateFilter = "";
   const params = [factoryId, yearLabel];
@@ -104,7 +133,7 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
       inv.taxable_amt, inv.cgst_amt, inv.sgst_amt, inv.igst_amt, inv.total_gst,
       inv.round_off, inv.total_inv_val, inv.inv_type,
       COALESCE(inv.supply_type, 'N') AS supply_type, inv.pos_state, inv.cgst_rate, inv.sgst_rate, inv.igst_rate, inv.todayval,
-      inv.ship_bill_no, to_char(inv.ship_bill_date, 'DD-MM-YYYY') AS sbdt, inv.port_code
+      inv.ship_bill_no, to_char(inv.ship_bill_date, 'DD-MM-YYYY') AS sbdt, inv.port_code, inv.sac_code
     FROM (
       SELECT
         dcinvid, invno, invdate, custid, factory_id, year_label,
@@ -118,7 +147,7 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
         COALESCE(total_gst, 0) AS total_gst,
         COALESCE(round_off, 0) AS round_off,
         COALESCE(totval, 0) AS total_inv_val,
-        'MFG' AS inv_type
+        'MFG' AS inv_type, NULL::text AS sac_code
       FROM dcinv
       UNION ALL
       SELECT
@@ -133,7 +162,7 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
         COALESCE(total_gst, 0) AS total_gst,
         COALESCE(round_off, 0) AS round_off,
         COALESCE(totval, 0) AS total_inv_val,
-        'LABOUR' AS inv_type
+        'LABOUR' AS inv_type, sac_code
       FROM dcoutgoinginv
     ) inv
     LEFT JOIN customer c ON c.factory_id = inv.factory_id AND c.year_label = inv.year_label AND c.cust_id = inv.custid
@@ -145,6 +174,7 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
 
   const res = await pool.query(query, params);
   const rows = res.rows;
+  await attachGstr1Lines(pool, factoryId, yearLabel, rows);
 
   let totalTaxable = 0;
   let totalCGST = 0;
@@ -181,9 +211,95 @@ async function generateGSTR1Summary(pool, { factoryId, yearLabel, fromDate, toDa
  * b2b: Normal with GSTIN (R), SEZ with IGST paid (SEWP), SEZ under LUT (SEWOP), grouped by ctin.
  * b2cl: Normal, no GSTIN, inter-state, value above Rs 1,00,000. b2cs: other Normal without GSTIN, summed by pos + rate.
  * exp: Export with IGST paid (WPAY), Export under LUT (WOPAY). Rates come from the saved invoice.
- * shortcut: no hsn / doc_issue tables and one item per invoice at its single GST rate; add them when filing needs them.
+ * hsn (table 12): item lines, each invoice's taxable value and tax spread over its lines by amount. From the
+ * 05-2025 period it is split into hsn_b2b (b2b supplies) and hsn_b2c (the rest, exports included); before that,
+ * one hsn.data list. doc_issue (table 13): invoice series with first / last number and count. One item per
+ * invoice in b2b / b2cl / exp is right here: an invoice carries one GST rate.
  */
 const B2CL_LIMIT = 100000;
+function gstr1SplitsHsn(fp) {
+  const m = String(fp || "").match(/^(\d{2})(\d{4})$/);
+  return !m || Number(m[2]) * 100 + Number(m[1]) >= 202505;
+}
+
+const gstr1LineHsn = (inv, line) => String((inv.inv_type === "LABOUR" ? inv.sac_code || "9988" : line.hsn) || "").trim();
+
+// Invoices the HSN summary cannot be built for: no item lines, or a line whose item has no HSN.
+function gstr1HsnProblems(report) {
+  const bad = [];
+  for (const inv of report.invoices || []) {
+    if (!inv.lines || !inv.lines.length) bad.push(`${inv.invno} has no item lines`);
+    else if (inv.lines.some((l) => !gstr1LineHsn(inv, l))) bad.push(`${inv.invno} has an item with no HSN code`);
+  }
+  return bad;
+}
+
+function gstr1Hsn(invoices, supplierState, split) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const groups = { b2b: new Map(), b2c: new Map() };
+  for (const inv of invoices) {
+    const lines = inv.lines || [];
+    if (!lines.length) continue;
+    const type = String(inv.supply_type || "N");
+    const exportType = type === "LUT" || type === "IGST";
+    const b2bSide = !exportType && (String(inv.customer_gstin || "").trim() || type === "SEZLUT" || type === "SEZIGST");
+    const fx = Number(inv.todayval) > 0 ? Number(inv.todayval) : 1;
+    const whole = { txval: r2(inv.taxable_amt * fx), iamt: r2(inv.igst_amt * fx), camt: r2(inv.cgst_amt * fx), samt: r2(inv.sgst_amt * fx) };
+    const rt = r2(Number(inv.cgst_rate) + Number(inv.sgst_rate) + Number(inv.igst_rate));
+    const sumAmt = lines.reduce((s, l) => s + Math.max(0, Number(l.amount) || 0), 0);
+    const left = { ...whole };
+    lines.forEach((l, i) => {
+      const share = sumAmt > 0 ? Math.max(0, Number(l.amount) || 0) / sumAmt : 1 / lines.length;
+      const last = i === lines.length - 1;
+      const part = {};
+      for (const k of Object.keys(whole)) { part[k] = last ? r2(left[k]) : r2(whole[k] * share); left[k] = r2(left[k] - part[k]); }
+      const code = gstr1LineHsn(inv, l);
+      const service = code.startsWith("99");
+      const uqc = service ? "NA" : mapToGstUom(l.uom);
+      const key = code + "|" + uqc + "|" + rt;
+      const map = groups[b2bSide ? "b2b" : "b2c"];
+      const g = map.get(key) || { hsn_sc: code, desc: String(l.descr || "").replace(/[^A-Za-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 30),
+        uqc, qty: 0, rt, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
+      if (!service) g.qty = Math.round((g.qty + (Number(l.qty) || 0)) * 1000) / 1000;
+      for (const k of Object.keys(whole)) g[k] = r2(g[k] + part[k]);
+      map.set(key, g);
+    });
+  }
+  const list = (map) => [...map.values()].map((g, i) => ({ num: i + 1, ...g }));
+  if (!split) {
+    const all = new Map();
+    for (const side of ["b2b", "b2c"]) for (const [k, g] of groups[side]) {
+      const a = all.get(k);
+      if (!a) { all.set(k, { ...g }); continue; }
+      a.qty = Math.round((a.qty + g.qty) * 1000) / 1000;
+      for (const f of ["txval", "iamt", "camt", "samt"]) a[f] = r2(a[f] + g[f]);
+    }
+    return all.size ? { data: list(all) } : null;
+  }
+  const out = {};
+  if (groups.b2b.size) out.hsn_b2b = list(groups.b2b); // the portal rejects empty lists
+  if (groups.b2c.size) out.hsn_b2c = list(groups.b2c);
+  return Object.keys(out).length ? out : null;
+}
+
+// Table 13: one row per invoice-number series (the text before the trailing digits).
+function gstr1DocIssue(invoices) {
+  const series = new Map();
+  for (const inv of invoices) {
+    const no = String(inv.invno || "").trim();
+    const m = no.match(/^(.*?)(\d+)$/);
+    const prefix = m ? m[1] : no, n = m ? Number(m[2]) : 0;
+    const s = series.get(prefix) || { min: null, max: null, count: 0 };
+    if (!s.min || n < s.min.n) s.min = { n, no };
+    if (!s.max || n > s.max.n) s.max = { n, no };
+    s.count += 1;
+    series.set(prefix, s);
+  }
+  if (!series.size) return null;
+  const docs = [...series.values()].map((s, i) => ({ num: i + 1, from: s.min.no, to: s.max.no, totnum: s.count, cancel: 0, net_issue: s.count }));
+  return { doc_det: [{ doc_num: 1, doc_typ: "Invoices for outward supply", docs }] };
+}
+
 function buildGstr1Json(report, { gstin, fp }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const supplierState = String(gstin || "").slice(0, 2);
@@ -224,6 +340,10 @@ function buildGstr1Json(report, { gstin, fp }) {
       }
     }
   }
+  const hsn = gstr1Hsn(report.invoices || [], supplierState, gstr1SplitsHsn(fp));
+  if (hsn) out.hsn = hsn;
+  const docs = gstr1DocIssue(report.invoices || []);
+  if (docs) out.doc_issue = docs;
   out.b2b = [...b2b].map(([ctin, inv]) => ({ ctin, inv }));
   out.b2cl = [...b2cl].map(([pos, inv]) => ({ pos, inv }));
   out.b2cs = [...b2cs.values()];
@@ -443,9 +563,9 @@ function generateEWayBillJson({
       quantity: Number(it.qty || 0),
       qtyUnit: mapToGstUom(it.uom),
       taxableAmount: Number((it.taxableAmt || 0).toFixed(2)),
-      cgstRate: isIntra ? Number(((it.gstRate || 18) / 2).toFixed(2)) : 0,
-      sgstRate: isIntra ? Number(((it.gstRate || 18) / 2).toFixed(2)) : 0,
-      igstRate: !isIntra ? Number((it.gstRate || 18).toFixed(2)) : 0,
+      cgstRate: isIntra ? Number((Number(it.gstRate ?? 18) / 2).toFixed(2)) : 0,
+      sgstRate: isIntra ? Number((Number(it.gstRate ?? 18) / 2).toFixed(2)) : 0,
+      igstRate: !isIntra ? Number(Number(it.gstRate ?? 18).toFixed(2)) : 0,
       cessRate: 0,
       cessNonAdvol: 0
     }))
@@ -874,6 +994,7 @@ module.exports = {
   isSameState,
   generateGSTR1Summary,
   buildGstr1Json,
+  gstr1HsnProblems,
   generateGSTR3BSummary,
   reconcileGSTR2B,
   formatGstDate,

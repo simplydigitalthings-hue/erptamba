@@ -14,9 +14,9 @@
   flex-shrink: 0 !important;
   min-height: 48px !important;
   padding: 8px 16px !important;
-  background: #101312 !important;
-  border-bottom: 1px solid #29302d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-frame) !important;
+  border-bottom: 1px solid var(--pc-border) !important;
+  color: var(--pc-ink) !important;
   font-size: 14px !important;
 }
 #invpurch .invpurch-title-right { gap: 8px !important; }
@@ -48,8 +48,8 @@ html.erp-compact #invpurch .invpurch-header-grid { grid-template-columns: minmax
   min-width: 0 !important;
   margin: 0 !important;
   padding: 12px !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 /* Card titles: copper micro-label (legend floated so the fieldset border has no notch).
@@ -66,7 +66,7 @@ html.erp-compact #invpurch .invpurch-header-grid { grid-template-columns: minmax
   font: 700 10px/1.2 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #c8843a !important;
+  color: var(--pc-cobalt) !important;
 }
 #invpurch .invpurch-fieldset > legend + * { clear: both !important; }
 #invpurch .invpurch-right-grid::before { content: "Invoice details"; float: none !important; grid-column: 1 / -1 !important; margin: 0 !important; }
@@ -76,7 +76,7 @@ html.erp-compact #invpurch .invpurch-header-grid { grid-template-columns: minmax
   padding: 0 !important;
   font-size: 11px !important;
   font-weight: 400 !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   text-align: left !important;
   white-space: nowrap !important;
 }
@@ -93,28 +93,28 @@ html.erp-compact #invpurch .invpurch-header-grid { grid-template-columns: minmax
 #invpurch .invpurch-dc-list {
   height: 96px !important;
   padding: 4px !important;
-  background: #0f1312 !important;
-  border: 1px solid #6a7772 !important;
+  background: var(--pc-field) !important;
+  border: 1px solid var(--pc-control) !important;
   border-radius: 6px !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   font-size: 12px !important;
 }
-#invpurch .invpurch-dc-list:focus { border-color: #c8843a !important; box-shadow: 0 0 0 3px rgba(200, 132, 58, 0.25) !important; outline: none !important; }
-#invpurch .invpurch-dc-list > div { color: #84918c !important; } /* "No DCs available" */
+#invpurch .invpurch-dc-list:focus { border-color: var(--pc-cobalt) !important; box-shadow: 0 0 0 3px var(--pc-cobalt-tint-strong) !important; outline: none !important; }
+#invpurch .invpurch-dc-list > div { color: var(--pc-muted) !important; } /* "No DCs available" */
 #invpurch .invpurch-dc-item {
   padding: 4px 6px !important;
   border-radius: 4px !important;
-  color: #e4e8e6 !important;
+  color: var(--pc-ink) !important;
   font: 12px var(--font-mono) !important;
 }
 #invpurch .invpurch-dc-item b { font-weight: 600 !important; }
-#invpurch .invpurch-dc-item:hover { background: #1b221f !important; }
-#invpurch .invpurch-dc-item.selected { background: rgba(200, 132, 58, 0.18) !important; color: #e4e8e6 !important; }
+#invpurch .invpurch-dc-item:hover { background: var(--pc-hover) !important; }
+#invpurch .invpurch-dc-item.selected { background: var(--pc-cobalt-tint) !important; color: var(--pc-ink) !important; }
 #invpurch .invpurch-dc-item input[type="checkbox"] { width: 16px !important; height: 16px !important; flex-shrink: 0 !important; }
 #invpurch .invpurch-left-footer { gap: 8px 12px !important; flex-wrap: wrap !important; margin: 0 !important; }
-#invpurch .invpurch-post-process { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#invpurch .invpurch-post-process { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 #invpurch .invpurch-crnote-btn { height: 30px !important; padding: 0 12px !important; color: inherit !important; font-weight: 500 !important; }
-#invpurch .invpurch-optional-legend { font-size: 11px !important; color: #84918c !important; }
+#invpurch .invpurch-optional-legend { font-size: 11px !important; color: var(--pc-muted) !important; }
 
 /* Invoice details: label above control, two side-by-side stacks. Children in markup order:
  * 1-2 Invoice No + date, 3-4 Payment Terms, 5-6 P&F, 7-8 Insurance, 9-10 Other Charges,
@@ -142,7 +142,7 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
 #invpurch #invpurch-no { font-family: var(--font-mono) !important; }
 #invpurch .invpurch-pct-row { flex-wrap: nowrap !important; gap: 8px !important; }
 #invpurch .invpurch-header-grid .invpurch-pct-row input:not([type="checkbox"]) { flex: 1 1 auto !important; width: auto !important; min-width: 0 !important; text-align: right !important; font-family: var(--font-mono) !important; }
-#invpurch .invpurch-unit-suffix { flex: 0 0 20px !important; font-size: 11px !important; font-weight: 400 !important; color: #84918c !important; }
+#invpurch .invpurch-unit-suffix { flex: 0 0 20px !important; font-size: 11px !important; font-weight: 400 !important; color: var(--pc-muted) !important; }
 #invpurch .invpurch-total-row { grid-template-columns: minmax(0, 1fr) 120px !important; gap: 8px !important; }
 
 /* Tax regime: a quiet status pill instead of the inline light-blue box */
@@ -154,7 +154,7 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
   background: rgba(111, 154, 168, 0.14) !important;
   border: 1px solid rgba(111, 154, 168, 0.35) !important;
   border-radius: 9999px !important;
-  color: #b8c2be !important;
+  color: var(--pc-ink-2) !important;
   font: 500 11px/1.4 var(--font-sans) !important;
 }
 
@@ -162,21 +162,21 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
 #invpurch #invpurch-gst-summary {
   margin: 8px 0 2px !important;
   padding: 8px 12px !important;
-  background: #0f1312 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-field) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   font: 12px/1.6 var(--font-sans) !important;
 }
-#invpurch #invpurch-gst-summary div { color: #8e9b96 !important; gap: 12px !important; flex-wrap: wrap !important; }
-#invpurch #invpurch-gst-summary strong { color: #e4e8e6 !important; font: 600 12px var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
-#invpurch #invpurch-lbl-supply { color: #b8c2be !important; font-weight: 500 !important; }
+#invpurch #invpurch-gst-summary div { color: var(--pc-muted) !important; gap: 12px !important; flex-wrap: wrap !important; }
+#invpurch #invpurch-gst-summary strong { color: var(--pc-ink) !important; font: 600 12px var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
+#invpurch #invpurch-lbl-supply { color: var(--pc-ink-2) !important; font-weight: 500 !important; }
 
 /* Total Invoice Value: the figure the clerk checks against the paper invoice */
 #invpurch #invpurch-total-val {
-  background: #1b221f !important;
-  border-color: #29302d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-hover) !important;
+  border-color: var(--pc-border) !important;
+  color: var(--pc-ink) !important;
   text-align: right !important;
   font: 600 14px var(--font-mono) !important;
   font-variant-numeric: tabular-nums !important;
@@ -198,15 +198,15 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
   font: 700 10px/1.2 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #c8843a !important;
+  color: var(--pc-cobalt) !important;
 }
 #invpurch .invpurch-grid-wrapper {
   flex: 1 1 0 !important;
   min-height: 0 !important;
   max-height: none !important;
   overflow: auto !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
 #invpurch .invpurch-table { min-width: 1060px !important; /* fixed columns sum to 900px; Particulars gets the rest (fits 1440 without a side scroll) */ table-layout: fixed !important; background: transparent !important; }
@@ -215,9 +215,9 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
   top: 0 !important;
   z-index: 1 !important;
   padding: 6px 8px !important;
-  background: #101312 !important;
-  color: #84918c !important;
-  border-color: #29302d !important;
+  background: var(--pc-frame) !important;
+  color: var(--pc-muted) !important;
+  border-color: var(--pc-border) !important;
   box-shadow: none !important;
   font: 600 10px/1.25 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
@@ -239,26 +239,26 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
 #invpurch .invpurch-table th:nth-child(n+5) { text-align: right !important; }
 #invpurch .invpurch-table td {
   padding: 3px 6px !important;
-  background: #161b19 !important;
-  color: #e4e8e6 !important;
-  border-color: #1f2523 !important;
+  background: var(--pc-surface) !important;
+  color: var(--pc-ink) !important;
+  border-color: var(--pc-border-subtle) !important;
   font: 12px var(--font-sans) !important;
   vertical-align: middle !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }
 #invpurch .invpurch-table td:not(:nth-child(3)) { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
-#invpurch .invpurch-table tbody tr:hover td { background: #1b221f !important; }
+#invpurch .invpurch-table tbody tr:hover td { background: var(--pc-hover) !important; }
 #invpurch .invpurch-table td input {
   height: 28px !important;
   font: 12px var(--font-mono) !important;
-  border: 1px solid #6a7772 !important;
+  border: 1px solid var(--pc-control) !important;
   border-radius: 6px !important;
-  background: #0f1312 !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-field) !important;
+  color: var(--pc-ink) !important;
 }
 #invpurch .invpurch-table td input:disabled { border-color: transparent !important; background: transparent !important; }
-#invpurch .invpurch-table td input:focus { border-color: #c8843a !important; background: #0f1312 !important; }
+#invpurch .invpurch-table td input:focus { border-color: var(--pc-cobalt) !important; background: var(--pc-field) !important; }
 #invpurch #invpurch-unit-guide {
   flex-shrink: 0 !important;
   margin: 8px 0 0 !important;
@@ -266,9 +266,9 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
   background: none !important;
   border: 0 !important;
   font: 400 11px var(--font-sans) !important;
-  color: #84918c !important;
+  color: var(--pc-muted) !important;
 }
-#invpurch #invpurch-unit-guide .invpurch-guide-blue { color: #84918c !important; font-weight: 400 !important; }
+#invpurch #invpurch-unit-guide .invpurch-guide-blue { color: var(--pc-muted) !important; font-weight: 400 !important; }
 
 /* Footer: Search Inv. No. on the left (moved in by dockChrome), buttons on the right */
 #invpurch .invpurch-toolbar {
@@ -277,12 +277,12 @@ html.erp-compact #invpurch .invpurch-right-grid > * { grid-column: 1 / -1 !impor
   gap: 8px 12px !important;
   margin: 0 !important;
   padding: 8px 0 0 !important;
-  border-top: 1px solid #29302d !important;
+  border-top: 1px solid var(--pc-border) !important;
 }
 #invpurch .invpurch-btn-group { gap: 6px !important; }
 #invpurch .invpurch-toolbar .btn { height: 34px !important; padding: 0 11px !important; } /* 11 buttons + search fit one line at 1440 */
 #invpurch .invpurch-search-box { display: flex !important; align-items: center !important; gap: 8px !important; margin: 0 auto 0 0 !important; }
-#invpurch .invpurch-search-box label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#invpurch .invpurch-search-box label { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 #invpurch #invpurch-search-no { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
 html.erp-medium #invpurch .invpurch-btn-group .btn[id$="-first"], html.erp-medium #invpurch .invpurch-btn-group .btn[id$="-last"] { display: none !important; } /* Prev / Next stay; keeps the footer on one line */
 
@@ -299,7 +299,7 @@ html body #invpurch .invpurch-dc-list[aria-invalid="true"] { border-color: #e07a
   margin-left: 8px !important;
   padding: 0 5px !important;
   border-radius: 9999px !important;
-  background: #121614 !important;
+  background: var(--pc-canvas) !important;
   color: #e07a77 !important;
   font: 600 11px/18px var(--font-mono) !important;
   text-align: center !important;

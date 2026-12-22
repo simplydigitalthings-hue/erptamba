@@ -3,6 +3,28 @@
  * powered by GET /api/doc-register, clean Detail view transitions, and Safe Edit Protection so saved/linked
  * records cannot be accidentally overwritten. */
 (function () {
+  function findByClick(inpSel, btnSel) {
+    return (val) => {
+      const inp = document.querySelector(inpSel);
+      const btn = document.querySelector(btnSel);
+      if (!inp || !btn) return;
+      inp.value = val;
+      btn.disabled = false;
+      btn.click();
+    };
+  }
+
+  function findByEnter(inpSel) {
+    return (val) => {
+      const inp = document.querySelector(inpSel);
+      if (!inp) return;
+      inp.value = val;
+      inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+  }
+
+  const INSPECTOR_SECTIONS = new Set(["enq", "po", "grn", "scnpurch", "invpurch", "quote", "mfgpo", "dc", "invoice-mfg"]);
+
   const TX_SPECS = {
     enq: {
       sectionId: "enq",
@@ -16,12 +38,7 @@
       modifyBtn: "#enq-modify",
       docNumFields: ["#enq-prefix", "#enq-no"],
       titleSel: ".enq-title",
-      findAction: (val) => {
-        const inp = document.querySelector("#enq-find");
-        if (!inp) return;
-        inp.value = val;
-        inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      },
+      findAction: findByEnter("#enq-find"),
       docNoRead: () => ((valOf("#enq-prefix") + valOf("#enq-no")).trim() || "New Enquiry")
     },
     po: {
@@ -36,12 +53,7 @@
       modifyBtn: "#po-modify",
       docNumFields: ["#po-prefix", "#po-no"],
       titleSel: ".po-title",
-      findAction: (val) => {
-        const inp = document.querySelector("#po-find");
-        if (!inp) return;
-        inp.value = val;
-        inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      },
+      findAction: findByEnter("#po-find"),
       docNoRead: () => ((valOf("#po-prefix") + valOf("#po-no")).trim() || "New PO")
     },
     grn: {
@@ -56,15 +68,38 @@
       modifyBtn: "#grn-btn-modify",
       docNumFields: ["#grn-purch-id"],
       titleSel: ".grn-titlebar",
-      findAction: (val) => {
-        const inp = document.querySelector("#grn-search-id");
-        const btn = document.querySelector("#grn-btn-search");
-        if (!inp || !btn) return;
-        inp.value = val;
-        btn.disabled = false;
-        btn.click();
-      },
+      findAction: findByClick("#grn-search-id", "#grn-btn-search"),
       docNoRead: () => (valOf("#grn-purch-id") ? `GRN #${valOf("#grn-purch-id")}` : "New GRN")
+    },
+    scnpurch: {
+      sectionId: "scnpurch",
+      docType: "scnpurch",
+      domain: "Purchasing",
+      title: "Material Inspection & Acceptance (SCN)",
+      singular: "Inspection / SCN",
+      openFns: ["openScnPurch"],
+      carryFns: ["openScnPurchFromGrn"],
+      newBtn: "#scnpurch-btn-new",
+      modifyBtn: "#scnpurch-btn-modify",
+      docNumFields: ["#scnpurch-id"],
+      titleSel: ".scnpurch-titlebar",
+      findAction: findByClick("#scnpurch-search-id", "#scnpurch-btn-search"),
+      docNoRead: () => (valOf("#scnpurch-id") ? `SCN #${valOf("#scnpurch-id")}` : "New SCN")
+    },
+    invpurch: {
+      sectionId: "invpurch",
+      docType: "invpurch",
+      domain: "Purchasing",
+      title: "Purchase Bills (Invoice Inwards)",
+      singular: "Purchase Bill",
+      openFns: ["openInvPurch"],
+      carryFns: [],
+      newBtn: "#invpurch-btn-new",
+      modifyBtn: "#invpurch-btn-modify",
+      docNumFields: [],
+      titleSel: ".invpurch-titlebar",
+      findAction: findByClick("#invpurch-search-no", "#invpurch-btn-search"),
+      docNoRead: () => (valOf("#invpurch-no") || "New Purchase Bill")
     },
     quote: {
       sectionId: "quote",
@@ -78,15 +113,23 @@
       modifyBtn: "#quote-btn-modify",
       docNumFields: ["#quote-prefix", "#quote-no"],
       titleSel: ".quote-titlebar",
-      findAction: (val) => {
-        const inp = document.querySelector("#quote-search-input");
-        const btn = document.querySelector("#quote-btn-find");
-        if (!inp || !btn) return;
-        inp.value = val;
-        btn.disabled = false;
-        btn.click();
-      },
+      findAction: findByClick("#quote-search-input", "#quote-btn-find"),
       docNoRead: () => ((valOf("#quote-prefix") + valOf("#quote-no")).trim() || "New Quote")
+    },
+    mfgpo: {
+      sectionId: "mfgpo",
+      docType: "mfgpo",
+      domain: "Sales",
+      title: "Customer Purchase Orders",
+      singular: "Customer PO",
+      openFns: ["openMfgPO", "openMfgPo"],
+      carryFns: ["openMfgPoFromQuote"],
+      newBtn: "#mfgpo-btn-new",
+      modifyBtn: "#mfgpo-btn-modify",
+      docNumFields: [],
+      titleSel: ".mfgpo-titlebar",
+      findAction: findByClick("#mfgpo-search-no", "#mfgpo-btn-find"),
+      docNoRead: () => (valOf("#mfgpo-no") || "New Customer PO")
     },
     dc: {
       sectionId: "dc",
@@ -100,14 +143,7 @@
       modifyBtn: "#dc-btn-modify",
       docNumFields: ["#dc-no"],
       titleSel: ".dc-titlebar",
-      findAction: (val) => {
-        const inp = document.querySelector("#dc-search-input");
-        const btn = document.querySelector("#dc-btn-find");
-        if (!inp || !btn) return;
-        inp.value = val;
-        btn.disabled = false;
-        btn.click();
-      },
+      findAction: findByClick("#dc-search-input", "#dc-btn-find"),
       docNoRead: () => (valOf("#dc-no") || "New DC")
     },
     "invoice-mfg": {
@@ -122,15 +158,213 @@
       modifyBtn: null,
       docNumFields: ["#invmfg-no"],
       titleSel: ".invmfg-titlebar",
-      findAction: (val) => {
-        const inp = document.querySelector("#invmfg-search-no");
-        const btn = document.querySelector("#invmfg-btn-find");
-        if (!inp || !btn) return;
-        inp.value = val;
-        btn.disabled = false;
-        btn.click();
-      },
+      findAction: findByClick("#invmfg-search-no", "#invmfg-btn-find"),
       docNoRead: () => (valOf("#invmfg-no") || "New Invoice")
+    },
+    "labour-po": {
+      sectionId: "labour-po",
+      docType: "labour-po",
+      domain: "Labour",
+      title: "Labour Work Orders",
+      singular: "Labour PO",
+      openFns: ["openLabourPO"],
+      carryFns: [],
+      newBtn: "#labpo-btn-new",
+      modifyBtn: "#labpo-btn-modify",
+      docNumFields: [],
+      titleSel: ".mfgpo-titlebar",
+      findAction: findByClick("#labpo-search-no", "#labpo-btn-find"),
+      docNoRead: () => (valOf("#labpo-no") || "New Labour PO")
+    },
+    "labour-dc-in": {
+      sectionId: "labour-dc-in",
+      docType: "labour-dc-in",
+      domain: "Labour",
+      title: "Labour DC Inwards",
+      singular: "Labour DC In",
+      openFns: ["openLabourDCIn"],
+      carryFns: [],
+      newBtn: "#dcin-btn-new",
+      modifyBtn: "#dcin-btn-modify",
+      docNumFields: [],
+      titleSel: ".mfgpo-titlebar",
+      findAction: findByClick("#dcin-search-no", "#dcin-btn-find"),
+      docNoRead: () => (valOf("#dcin-dcno") || "New Labour DC In")
+    },
+    "labour-dc-out": {
+      sectionId: "labour-dc-out",
+      docType: "labour-dc-out",
+      domain: "Labour",
+      title: "Labour DC Outwards",
+      singular: "Labour DC Out",
+      openFns: ["openLabourDCOut"],
+      carryFns: [],
+      newBtn: "#dcout-btn-new",
+      modifyBtn: "#dcout-btn-modify",
+      docNumFields: ["#dcout-dcno"],
+      titleSel: ".mfgpo-titlebar",
+      findAction: findByClick("#dcout-search-no", "#dcout-btn-find"),
+      docNoRead: () => (valOf("#dcout-dcno") || "New Labour DC Out")
+    },
+    "labour-invoice": {
+      sectionId: "labour-invoice",
+      docType: "labour-invoice",
+      domain: "Labour",
+      title: "Labour Invoices",
+      singular: "Labour Invoice",
+      openFns: ["openLabourInvoice"],
+      carryFns: [],
+      newBtn: "#invlab-btn-new",
+      modifyBtn: null,
+      docNumFields: ["#invlab-no"],
+      titleSel: ".invmfg-titlebar",
+      findAction: findByClick("#invlab-search-no", "#invlab-btn-find"),
+      docNoRead: () => (valOf("#invlab-no") || "New Labour Invoice")
+    },
+    "subcon-po": {
+      sectionId: "subcon-po",
+      docType: "subcon-po",
+      domain: "Subcontract",
+      title: "Subcontract Purchase Orders",
+      singular: "Subcon PO",
+      openFns: ["openSubconPO"],
+      carryFns: [],
+      newBtn: "#subconpo-btn-new",
+      modifyBtn: "#subconpo-btn-modify",
+      docNumFields: ["#subconpo-prefix", "#subconpo-no"],
+      titleSel: ".mfgpo-titlebar",
+      findAction: findByClick("#subconpo-search-no", "#subconpo-btn-find"),
+      docNoRead: () => ((valOf("#subconpo-prefix") + valOf("#subconpo-no")).trim() || "New Subcon PO")
+    },
+    "subcon-dc-out": {
+      sectionId: "subcon-dc-out",
+      docType: "subcon-dc-out",
+      domain: "Subcontract",
+      title: "Subcontract DC Outwards",
+      singular: "Subcon DC Out",
+      openFns: ["openSubconDcOut"],
+      carryFns: [],
+      newBtn: "#subcondcout-btn-new",
+      modifyBtn: "#subcondcout-btn-modify",
+      docNumFields: ["#subcondcout-dcno"],
+      titleSel: ".mfgpo-titlebar",
+      findAction: findByEnter("#subcondcout-search-dcno"),
+      docNoRead: () => (valOf("#subcondcout-dcno") || "New Subcon DC Out")
+    },
+    "subcon-dc-in": {
+      sectionId: "subcon-dc-in",
+      docType: "subcon-dc-in",
+      domain: "Subcontract",
+      title: "Subcontract DC Inwards",
+      singular: "Subcon DC In",
+      openFns: ["openSubconDcIn"],
+      carryFns: [],
+      newBtn: "#subcondcin-btn-new",
+      modifyBtn: "#subcondcin-btn-modify",
+      docNumFields: [],
+      titleSel: ".mfgpo-titlebar",
+      findAction: (val) => {
+        const inp = document.querySelector("#subcondcin-go-id, #subcondcin-search-grn");
+        const btn = document.querySelector("#subcondcin-btn-go");
+        if (inp && btn) { inp.value = val; btn.click(); return; }
+        if (typeof window.openSubconDcIn === "function") {
+          window._erpCarryForwardActive = true;
+          window.openSubconDcIn(Number(val) || val);
+        }
+      },
+      docNoRead: () => (valOf("#subcondcin-dcid") ? `SC-IN #${valOf("#subcondcin-dcid")}` : "New Subcon DC In")
+    },
+    "subcon-scn": {
+      sectionId: "subcon-scn",
+      docType: "subcon-scn",
+      domain: "Subcontract",
+      title: "Subcontract Inspection & SCN",
+      singular: "Subcon SCN",
+      openFns: ["openSubconScn"],
+      carryFns: [],
+      newBtn: "#subcon-scn-btn-new",
+      modifyBtn: "#subcon-scn-btn-modify",
+      docNumFields: ["#subcon-scn-id"],
+      titleSel: ".scnpurch-titlebar",
+      findAction: findByClick("#subcon-scn-search-id", "#subcon-scn-btn-search"),
+      docNoRead: () => (valOf("#subcon-scn-id") ? `SC-SCN #${valOf("#subcon-scn-id")}` : "New Subcon SCN")
+    },
+    "subcon-invoice": {
+      sectionId: "subcon-invoice",
+      docType: "subcon-invoice",
+      domain: "Subcontract",
+      title: "Subcontract Invoices",
+      singular: "Subcon Invoice",
+      openFns: ["openSubconInvoice"],
+      carryFns: [],
+      newBtn: "#subcon-inv-btn-new",
+      modifyBtn: null,
+      docNumFields: [],
+      titleSel: ".invmfg-titlebar",
+      findAction: findByClick("#subcon-inv-search-no", "#subcon-inv-btn-search"),
+      docNoRead: () => (valOf("#subcon-inv-no") || "New Subcon Invoice")
+    },
+    iwo: {
+      sectionId: "iwo",
+      docType: "iwo",
+      domain: "Production",
+      title: "Work Orders & Material Issue",
+      singular: "Work Order",
+      openFns: ["openIwo"],
+      carryFns: [],
+      newBtn: "#iwo-new",
+      modifyBtn: "#iwo-modify",
+      docNumFields: ["#iwo-no"],
+      titleSel: ".window-titlebar, .issue-title",
+      findAction: (val) => {
+        window.dispatchEvent(new CustomEvent("erp:browse-select", { detail: { sectionId: "iwo", lookupValue: val } }));
+      },
+      docNoRead: () => (valOf("#iwo-no") ? `IWO #${valOf("#iwo-no")}` : "New Work Order")
+    },
+    issue: {
+      sectionId: "issue",
+      docType: "issue",
+      domain: "Inventory",
+      title: "Stock Issues",
+      singular: "Stock Issue",
+      openFns: ["openIssue"],
+      carryFns: [],
+      newBtn: "#issue-new",
+      modifyBtn: "#issue-modify",
+      docNumFields: ["#issue-no"],
+      titleSel: ".window-titlebar, .issue-title",
+      findAction: findByEnter("#issue-find"),
+      docNoRead: () => (valOf("#issue-no") ? `Issue #${valOf("#issue-no")}` : "New Stock Issue")
+    },
+    scngen: {
+      sectionId: "scngen",
+      docType: "scngen",
+      domain: "Inventory",
+      title: "General Store Credit Notes",
+      singular: "General SCN",
+      openFns: ["openScnGen"],
+      carryFns: [],
+      newBtn: "#scngen-new",
+      modifyBtn: "#scngen-modify",
+      docNumFields: ["#scngen-no"],
+      titleSel: ".window-titlebar, .issue-title",
+      findAction: findByEnter("#scngen-find"),
+      docNoRead: () => (valOf("#scngen-no") ? `SCN #${valOf("#scngen-no")}` : "New General SCN")
+    },
+    ist: {
+      sectionId: "ist",
+      docType: "ist",
+      domain: "Inventory",
+      title: "Inter-Store Transfers",
+      singular: "Transfer",
+      openFns: ["openIst"],
+      carryFns: [],
+      newBtn: "#ist-new",
+      modifyBtn: "#ist-modify",
+      docNumFields: ["#ist-no"],
+      titleSel: ".window-titlebar, .issue-title",
+      findAction: findByEnter("#ist-find"),
+      docNoRead: () => (valOf("#ist-no") ? `IST #${valOf("#ist-no")}` : "New Transfer")
     }
   };
 
@@ -162,7 +396,9 @@
     if (!section) return null;
     if (stateBySection.has(spec.sectionId)) return stateBySection.get(spec.sectionId);
 
+    section.dataset.erpModernTx = "1";
     const anchor = section.querySelector(`:scope > ${spec.titleSel}`) || section.firstElementChild;
+    const hasInspector = INSPECTOR_SECTIONS.has(spec.sectionId);
 
     // 1. Single-row sleek Detail top chrome (Back + Doc Title + Guard + Inline Lifecycle + Inspector)
     const detailChrome = document.createElement("div");
@@ -177,7 +413,7 @@
         <div class="erp-detail-center erp-lifecycle-slot" data-lifecycle-slot="${esc(spec.sectionId)}"></div>
         <div class="erp-detail-right">
           <button type="button" class="pc-btn-accent erp-edit-unlock-btn" data-unlock="${esc(spec.sectionId)}" hidden>Edit</button>
-          <button type="button" class="pc-btn-secondary erp-inspector-toggle-btn" data-insp-toggle="${esc(spec.sectionId)}" aria-pressed="false">Inspector</button>
+          ${hasInspector ? `<button type="button" class="pc-btn-secondary erp-inspector-toggle-btn" data-insp-toggle="${esc(spec.sectionId)}" aria-pressed="false">Inspector</button>` : ""}
         </div>
       </div>
       <div class="erp-readonly-shield-note" data-shield-note="${esc(spec.sectionId)}">
@@ -315,9 +551,12 @@
       });
     });
 
-    detailChrome.querySelector(".erp-inspector-toggle-btn").addEventListener("click", () => {
-      if (window.erpToggleInspector) window.erpToggleInspector(spec.sectionId);
-    });
+    const inspBtn = detailChrome.querySelector(".erp-inspector-toggle-btn");
+    if (inspBtn) {
+      inspBtn.addEventListener("click", () => {
+        if (window.erpToggleInspector) window.erpToggleInspector(spec.sectionId);
+      });
+    }
 
     return st;
   }
@@ -399,10 +638,30 @@
     const st = ensureShell(spec);
     if (!st) return;
     st.section.dataset.erpMode = mode;
+
+    // Enforce strict List vs Detail visibility with inline !important so no legacy
+    // #id .class stylesheet (e.g. family-po-layout.css) can ever bleed through.
+    const children = Array.from(st.section.children);
     if (mode === "list") {
+      children.forEach((child) => {
+        if (child === st.listView) {
+          child.style.removeProperty("display");
+        } else {
+          child.dataset.erpListHidden = "1";
+          child.style.setProperty("display", "none", "important");
+        }
+      });
       applyFormEditLock(st, false);
       if (window.erpHideInspector) window.erpHideInspector();
     } else {
+      children.forEach((child) => {
+        if (child === st.listView) {
+          child.style.setProperty("display", "none", "important");
+        } else if (child.dataset.erpListHidden === "1") {
+          child.style.removeProperty("display");
+          delete child.dataset.erpListHidden;
+        }
+      });
       setTimeout(() => {
         const titleEl = st.detailChrome.querySelector("[data-doc-title]");
         if (titleEl) titleEl.textContent = st.spec.docNoRead();

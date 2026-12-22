@@ -7,26 +7,26 @@
  */
 @layer legacy {
 :is(#company, #users, #staff, #shift, #headings, #machine, #customer, #supplier, #vendor, #category, #item, #bom, #stores, #process, #expense, #income, #banks, #currency, #curr-today, #cost, #prod-setup, #pt-details, #print-info, #prodn, #iwo, #iwo-return, #scn, #assm, #mat, #plan, #capa, #schd, #esti, #stock, #traceability-window, #traveler-hub, #spectro-hub, #gauge-hub, #recipe-hub, #issue, #tool, #scngen, #ist, #cashflow-hub, #payments, #receipts, #bank-trans, #adv-adjust, #attendance, #staff-loan, #salary, #maintain-sch, #maintain-pro, #breakdown, #calibrate, #convert, #rights, #audit-window, #packing-hub, #corres, #gst-reports, #company-more-panel, #company-eou-panel, #status, #popup, #user-guide-window, #item-more-modal, #item-assign-modal, #gauge-issue-modal, #gauge-calib-modal, #notification-modal, #metal-rate-modal, #gst-portal-modal, #barcode-modal, #invmfg-exp-modal, #invmfg-eou-modal, #invmfg-debit-modal, #ask, #info, #cf-bill-matcher-drawer, #license-modal, #export-center-modal, #reports-window) {
-& p:not([class*="err"]):not([class*="warn"]) { color: #8e9b96 !important; }
-& select[size] option:checked, & select[multiple] option:checked { background: rgba(200, 132, 58, 0.28) !important; color: #e4e8e6 !important; }
+& p:not([class*="err"]):not([class*="warn"]) { color: var(--pc-muted) !important; }
+& select[size] option:checked, & select[multiple] option:checked { background: rgba(200, 132, 58, 0.28) !important; color: var(--pc-ink) !important; }
 & [style*="color: #000;"], & [style*="color:#000;"], & [style*="color: black"],
-& [style*="color: #000080"], & [style*="color:#000080"], & [style*="color: #003366"], & [style*="color: navy"] { color: #b8c2be !important; }
-& span[style*="color: #666"], & div[style*="color: #666"], & span[style*="color: #555"], & span[style*="color: #777"], & span[style*="color: #888"], & div[style*="color: #888"] { color: #8e9b96 !important; }
-& [style*="color: #800000"], & [style*="color: maroon"] { color: #c8843a !important; }
+& [style*="color: #000080"], & [style*="color:#000080"], & [style*="color: #003366"], & [style*="color: navy"] { color: var(--pc-ink-2) !important; }
+& span[style*="color: #666"], & div[style*="color: #666"], & span[style*="color: #555"], & span[style*="color: #777"], & span[style*="color: #888"], & div[style*="color: #888"] { color: var(--pc-muted) !important; }
+& [style*="color: #800000"], & [style*="color: maroon"] { color: var(--pc-cobalt) !important; }
 & [style*="color: #cc0000"], & [style*="color:#cc0000"] { color: #e07a77 !important; }
 & div[style*="background: #f"], & div[style*="background:#f"], & div[style*="background: #e"], & div[style*="background:#e"], & div[style*="background: white"],
 & fieldset[style*="background: #f"], & fieldset[style*="background: #e"], & td[style*="background: #f"], & td[style*="background: #e"], & span[style*="background: #f"], & span[style*="background: #e"] {
-  background: #161b19 !important; border-color: #29302d !important;
+  background: var(--pc-surface) !important; border-color: var(--pc-border) !important;
 }
 & tr[style*="background"], & thead[style*="background"] { background: transparent !important; }
-& th[style*="background"] { background: #101312 !important; color: #8e9b96 !important; }
-& input[readonly][style*="background"], & input[style*="background: #f"], & input[style*="background: #e"] { background: #121614 !important; color: #e4e8e6 !important; }
-& table td, & table th { border-color: #1f2523 !important; }
+& th[style*="background"] { background: var(--pc-frame) !important; color: var(--pc-muted) !important; }
+& input[readonly][style*="background"], & input[style*="background: #f"], & input[style*="background: #e"] { background: var(--pc-canvas) !important; color: var(--pc-ink) !important; }
+& table td, & table th { border-color: var(--pc-border-subtle) !important; }
 /* Grids and heads that styles.css paints light (pale blue / cream / white) under the theme's light text: unreadable */
-& .erp-table-scroll, & #esti-grid, & .assm-head { background: #161b19 !important; border-color: #29302d !important; color: #e4e8e6 !important; }
+& .erp-table-scroll, & #esti-grid, & .assm-head { background: var(--pc-surface) !important; border-color: var(--pc-border) !important; color: var(--pc-ink) !important; }
 & .erp-table-scroll table, & #esti-grid table { background: transparent !important; }
-& .erp-table-scroll td, & #esti-grid td { background: transparent !important; color: #e4e8e6 !important; }
-& .erp-table-scroll th, & #esti-grid th { background: #101312 !important; color: #8e9b96 !important; }
+& .erp-table-scroll td, & #esti-grid td { background: transparent !important; color: var(--pc-ink) !important; }
+& .erp-table-scroll th, & #esti-grid th { background: var(--pc-frame) !important; color: var(--pc-muted) !important; }
 
 /* Inline legacy light-theme colours (slate / Bootstrap palette in the hub windows) mapped to the theme */
 & [style^="color: #0f172a;"],
@@ -84,7 +84,7 @@
 & [style*=";color: #333;"],
 & [style$=";color: #333"],
 & [style*="; color:#333;"],
-& [style$="; color:#333"] { color: #e4e8e6 !important; }
+& [style$="; color:#333"] { color: var(--pc-ink) !important; }
 & [style^="color: #475569;"],
 & [style$="color: #475569"],
 & [style*="; color: #475569;"],
@@ -132,7 +132,7 @@
 & [style*=";color: #777;"],
 & [style$=";color: #777"],
 & [style*="; color:#777;"],
-& [style$="; color:#777"] { color: #8e9b96 !important; }
+& [style$="; color:#777"] { color: var(--pc-muted) !important; }
 & [style^="color: #166534;"],
 & [style$="color: #166534"],
 & [style*="; color: #166534;"],
@@ -508,7 +508,7 @@
 & [style*=";background-color: #f0f0f0;"],
 & [style$=";background-color: #f0f0f0"],
 & [style*="; background-color:#f0f0f0;"],
-& [style$="; background-color:#f0f0f0"] { background: #161b19 !important; border-color: #29302d !important; color: #e4e8e6 !important; }
+& [style$="; background-color:#f0f0f0"] { background: var(--pc-surface) !important; border-color: var(--pc-border) !important; color: var(--pc-ink) !important; }
 & [style^="background: #d4edda;"],
 & [style$="background: #d4edda"],
 & [style*="; background: #d4edda;"],
@@ -572,7 +572,7 @@
 & [style*=";background-color: #ecfdf5;"],
 & [style$=";background-color: #ecfdf5"],
 & [style*="; background-color:#ecfdf5;"],
-& [style$="; background-color:#ecfdf5"] { background: rgba(52, 211, 153, 0.14) !important; border-color: #29302d !important; }
+& [style$="; background-color:#ecfdf5"] { background: rgba(52, 211, 153, 0.14) !important; border-color: var(--pc-border) !important; }
 & [style^="background: #d1ecf1;"],
 & [style$="background: #d1ecf1"],
 & [style*="; background: #d1ecf1;"],
@@ -588,7 +588,7 @@
 & [style*=";background-color: #d1ecf1;"],
 & [style$=";background-color: #d1ecf1"],
 & [style*="; background-color:#d1ecf1;"],
-& [style$="; background-color:#d1ecf1"] { background: rgba(111, 154, 168, 0.14) !important; border-color: #29302d !important; }
+& [style$="; background-color:#d1ecf1"] { background: rgba(111, 154, 168, 0.14) !important; border-color: var(--pc-border) !important; }
 & [style^="background: #fff3cd;"],
 & [style$="background: #fff3cd"],
 & [style*="; background: #fff3cd;"],
@@ -636,7 +636,7 @@
 & [style*=";background-color: #fef3c7;"],
 & [style$=";background-color: #fef3c7"],
 & [style*="; background-color:#fef3c7;"],
-& [style$="; background-color:#fef3c7"] { background: rgba(245, 158, 66, 0.14) !important; border-color: #29302d !important; }
+& [style$="; background-color:#fef3c7"] { background: rgba(245, 158, 66, 0.14) !important; border-color: var(--pc-border) !important; }
 & [style^="background: #f8d7da;"],
 & [style$="background: #f8d7da"],
 & [style*="; background: #f8d7da;"],
@@ -668,16 +668,16 @@
 & [style*=";background-color: #fee2e2;"],
 & [style$=";background-color: #fee2e2"],
 & [style*="; background-color:#fee2e2;"],
-& [style$="; background-color:#fee2e2"] { background: rgba(224, 122, 119, 0.14) !important; border-color: #29302d !important; }
+& [style$="; background-color:#fee2e2"] { background: rgba(224, 122, 119, 0.14) !important; border-color: var(--pc-border) !important; }
 & [style*="color: rgb(0, 102, 0)"], & [style*="color: rgb(21, 87, 36)"] { color: #34d399 !important; } /* status lines set from JS */
 
 /* HR / maintenance surfaces that styles.css paints light while the theme text is light (unreadable) */
-& :is(.sal-staff-item.active, .loan-staff-item.active, .sal-gross-banner, .sal-totded-row, .sal-netpay-card, .sal-card-header, .att-note-banner) { background: #1b221f !important; border-color: #29302d !important; color: #e4e8e6 !important; }
-& :is(.sal-staff-item-name, .loan-staff-item-name, .sal-netpay-meta, .sal-card-header span, .att-note-banner span) { color: #e4e8e6 !important; }
-& :is(#sal-lbl-dept, .sal-staff-item span, .sal-staff-footer-meta, .sal-staff-footer-meta span) { color: #8e9b96 !important; }
-& :is(.sal-mode-pill, .loan-balance-pill) { background: rgba(200, 132, 58, 0.15) !important; color: #e8a964 !important; }
-& div.erp-panel-grid[style*="background: rgb(255"] { background: #161b19 !important; border-color: #29302d !important; }
-& [style*="color: rgb(0, 51, 153)"], & [style*="color: #003399"] { color: #b8c2be !important; }
+& :is(.sal-staff-item.active, .loan-staff-item.active, .sal-gross-banner, .sal-totded-row, .sal-netpay-card, .sal-card-header, .att-note-banner) { background: var(--pc-hover) !important; border-color: var(--pc-border) !important; color: var(--pc-ink) !important; }
+& :is(.sal-staff-item-name, .loan-staff-item-name, .sal-netpay-meta, .sal-card-header span, .att-note-banner span) { color: var(--pc-ink) !important; }
+& :is(#sal-lbl-dept, .sal-staff-item span, .sal-staff-footer-meta, .sal-staff-footer-meta span) { color: var(--pc-muted) !important; }
+& :is(.sal-mode-pill, .loan-balance-pill) { background: var(--pc-cobalt-tint) !important; color: var(--pc-cobalt-ink) !important; }
+& div.erp-panel-grid[style*="background: rgb(255"] { background: var(--pc-surface) !important; border-color: var(--pc-border) !important; }
+& [style*="color: rgb(0, 51, 153)"], & [style*="color: #003399"] { color: var(--pc-ink-2) !important; }
 & #audit-chain-status-text { color: #e07a77 !important; }
 
 /* Inline Save errors (window-kit.js turns these windows' Save validation pop-ups into notes) */
@@ -689,28 +689,28 @@
 /* Dark sweep (2026-12-06): tokens the older shared rules read, and legacy grids with literal light colours */
 @layer legacy {
 :is(#po, #grn, #enq, #scnpurch, #invpurch, #quote, #mfgpo, #dc, #invoice-mfg, #labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in, #labour-invoice, #subcon-scn, #subcon-invoice, #inspection-random, #inspection-inde, #inspection-sc, #inspection-in, #company, #users, #staff, #shift, #headings, #machine, #customer, #supplier, #vendor, #category, #item, #bom, #stores, #process, #expense, #income, #banks, #currency, #curr-today, #cost, #prod-setup, #pt-details, #print-info, #prodn, #iwo, #iwo-return, #scn, #assm, #mat, #plan, #capa, #schd, #esti, #stock, #traceability-window, #traveler-hub, #spectro-hub, #gauge-hub, #recipe-hub, #issue, #tool, #scngen, #ist, #cashflow-hub, #payments, #receipts, #bank-trans, #adv-adjust, #attendance, #staff-loan, #salary, #maintain-sch, #maintain-pro, #breakdown, #calibrate, #convert, #rights, #audit-window, #packing-hub, #corres, #gst-reports, #company-more-panel, #company-eou-panel, #status, #popup, #user-guide-window, #item-more-modal, #item-assign-modal, #gauge-issue-modal, #gauge-calib-modal, #notification-modal, #metal-rate-modal, #gst-portal-modal, #barcode-modal, #invmfg-exp-modal, #invmfg-eou-modal, #invmfg-debit-modal, #ask, #info, #cf-bill-matcher-drawer, #license-modal, #export-center-modal, #reports-window) {
-  --bg-modal: #1b221f !important;
+  --bg-modal: var(--pc-hover) !important;
   --shadow-modal: none !important;
-  --bg-sidebar: #101312 !important;
-  --bg-sidebar-hover: #1b221f !important;
-  --bg-sidebar-active: #1b221f !important;
+  --bg-sidebar: var(--pc-frame) !important;
+  --bg-sidebar-hover: var(--pc-hover) !important;
+  --bg-sidebar-active: var(--pc-hover) !important;
   --oxide-crimson: #e8907a !important;
   --oxide-crimson-bg: rgba(232, 144, 122, 0.12) !important;
   --oxide-crimson-bd: rgba(232, 144, 122, 0.4) !important;
 }
-#user-guide-window .guide-nav-item.active { box-shadow: none !important; border-color: #29302d !important; border-left-color: #c8843a !important; color: #e4e8e6 !important; }
+#user-guide-window .guide-nav-item.active { box-shadow: none !important; border-color: var(--pc-border) !important; border-left-color: var(--pc-cobalt) !important; color: var(--pc-ink) !important; }
 :is(#prodn-pick, #prodn-pending, #plan-grid, #capa-grid, #schd-grid, #stock-grid, #tool-stock-grid, #tool-open-grid, #corres-list) {
-  background: #0f1312 !important;
-  border-color: #29302d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-field) !important;
+  border-color: var(--pc-border) !important;
+  color: var(--pc-ink) !important;
 }
-:is(#stock-grid, #tool-stock-grid, #tool-open-grid, #plan-grid, #capa-grid, #schd-grid) :is(table, td) { background: transparent !important; border-color: #29302d !important; color: #e4e8e6 !important; }
-:is(#stock-grid, #tool-stock-grid, #tool-open-grid, #plan-grid, #capa-grid, #schd-grid) th { background: #101312 !important; border-color: #29302d !important; color: #b8c2be !important; }
-#corres-list button { background: transparent !important; color: #e4e8e6 !important; }
-#corres-list button:hover { background: #1b221f !important; }
-#corres-list button.on { background: rgba(200, 132, 58, 0.18) !important; color: #e4e8e6 !important; box-shadow: inset 2px 0 0 #c8843a !important; }
-:is(#inspection-sc, #inspection-in) .invmfg-content > .erp-panel-grid { background: #101312 !important; border-color: #29302d !important; }
-#esti :is(legend, .esti-right p, .esti-grand span) { color: #e8a964 !important; }
-#user-guide-window .user-guide-header { background: #101312 !important; background-image: none !important; border-bottom: 1px solid #29302d !important; color: #e4e8e6 !important; }
-:is(#quote .quote-optional-legend, #mfgpo .mfgpo-optional-legend) { color: #8e9b96 !important; }
+:is(#stock-grid, #tool-stock-grid, #tool-open-grid, #plan-grid, #capa-grid, #schd-grid) :is(table, td) { background: transparent !important; border-color: var(--pc-border) !important; color: var(--pc-ink) !important; }
+:is(#stock-grid, #tool-stock-grid, #tool-open-grid, #plan-grid, #capa-grid, #schd-grid) th { background: var(--pc-frame) !important; border-color: var(--pc-border) !important; color: var(--pc-ink-2) !important; }
+#corres-list button { background: transparent !important; color: var(--pc-ink) !important; }
+#corres-list button:hover { background: var(--pc-hover) !important; }
+#corres-list button.on { background: var(--pc-cobalt-tint) !important; color: var(--pc-ink) !important; box-shadow: inset 2px 0 0 var(--pc-cobalt) !important; }
+:is(#inspection-sc, #inspection-in) .invmfg-content > .erp-panel-grid { background: var(--pc-frame) !important; border-color: var(--pc-border) !important; }
+#esti :is(legend, .esti-right p, .esti-grand span) { color: var(--pc-cobalt-ink) !important; }
+#user-guide-window .user-guide-header { background: var(--pc-frame) !important; background-image: none !important; border-bottom: 1px solid var(--pc-border) !important; color: var(--pc-ink) !important; }
+:is(#quote .quote-optional-legend, #mfgpo .mfgpo-optional-legend) { color: var(--pc-muted) !important; }
 }

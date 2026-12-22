@@ -9,42 +9,42 @@
 @layer legacy {
 
 #dashboard-cockpit {
-  color-scheme: dark !important;
-  --steel-canvas: #121614 !important;
-  --ledger-paper: #232b27 !important;
-  --ledger-card: #232b27 !important;
-  --ledger-strip: #1b221f !important;
-  --bg-app: #121614 !important;
-  --bg-surface: #1b221f !important;
-  --bg-surface-elevated: #232b27 !important;
-  --bg-card: #232b27 !important;
-  --bg-panel: #232b27 !important;
-  --bg-toolbar: #1b221f !important;
-  --bg-input: #1b221f !important;
+  color-scheme: inherit;
+  --steel-canvas: var(--pc-canvas) !important;
+  --ledger-paper: var(--pc-hover) !important;
+  --ledger-card: var(--pc-hover) !important;
+  --ledger-strip: var(--pc-hover) !important;
+  --bg-app: var(--pc-canvas) !important;
+  --bg-surface: var(--pc-hover) !important;
+  --bg-surface-elevated: var(--pc-hover) !important;
+  --bg-card: var(--pc-hover) !important;
+  --bg-panel: var(--pc-hover) !important;
+  --bg-toolbar: var(--pc-hover) !important;
+  --bg-input: var(--pc-hover) !important;
   --bg-stripe: rgba(255, 255, 255, 0.02) !important;
-  --bg-hover: rgba(200, 132, 58, 0.08) !important;
+  --bg-hover: var(--pc-cobalt-tint) !important;
 
-  --text-main: #e4e8e6 !important;
-  --text-color: #e4e8e6 !important;
-  --text-muted: #8e9b96 !important;
-  --text-secondary: #8e9b96 !important;
-  --ink-secondary: #8e9b96 !important;
+  --text-main: var(--pc-ink) !important;
+  --text-color: var(--pc-ink) !important;
+  --text-muted: var(--pc-muted) !important;
+  --text-secondary: var(--pc-muted) !important;
+  --ink-secondary: var(--pc-muted) !important;
 
   --hairline-subtle: rgba(52, 66, 61, 0.6) !important;
-  --hairline-default: #34423d !important;
-  --border-color: #34423d !important;
+  --hairline-default: var(--pc-border) !important;
+  --border-color: var(--pc-border) !important;
   --border-light: rgba(52, 66, 61, 0.6) !important;
 
-  --primary: #c8843a !important;
-  --primary-hover: #b07130 !important;
-  --primary-subtle: rgba(200, 132, 58, 0.15) !important;
-  --primary-border: rgba(200, 132, 58, 0.4) !important;
-  --foundry-teal-ink: #121614 !important;
-  --text-inverse: #121614 !important;
+  --primary: var(--pc-cobalt) !important;
+  --primary-hover: var(--pc-cobalt-hover) !important;
+  --primary-subtle: var(--pc-cobalt-tint) !important;
+  --primary-border: var(--pc-cobalt-border) !important;
+  --foundry-teal-ink: var(--pc-canvas) !important;
+  --text-inverse: var(--pc-canvas) !important;
 
-  --success: #c8843a !important;
-  --success-text: #d9a066 !important;
-  --success-subtle: rgba(200, 132, 58, 0.15) !important;
+  --success: var(--pc-cobalt) !important;
+  --success-text: var(--pc-cobalt-ink) !important;
+  --success-subtle: var(--pc-cobalt-tint) !important;
   --warning: #d6a24e !important;
   --warning-text: #d6a24e !important;
   --warning-subtle: rgba(214, 162, 78, 0.14) !important;
@@ -54,10 +54,10 @@
   --info: #6f9aa8 !important;
   --info-text: #8fb6c3 !important;
   --info-subtle: rgba(111, 154, 168, 0.14) !important;
-  --steel: #8e9b96 !important;
+  --steel: var(--pc-muted) !important;
   --steel-subtle: rgba(142, 155, 150, 0.12) !important;
-  --brass: #c8843a !important;
-  --brass-subtle: rgba(200, 132, 58, 0.15) !important;
+  --brass: var(--pc-cobalt) !important;
+  --brass-subtle: var(--pc-cobalt-tint) !important;
 }
 
 /* Toolbar: role select + flat segmented date control */
@@ -199,9 +199,9 @@
   flex: 0 0 30px !important;
   height: 30px !important;
   padding: 0 14px !important;
-  background: #121614 !important;
-  border-bottom: 1px solid #34423d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-canvas) !important;
+  border-bottom: 1px solid var(--pc-border) !important;
+  color: var(--pc-ink) !important;
   font-size: 11px !important;
   white-space: nowrap !important;
   overflow: hidden !important;
@@ -214,13 +214,13 @@
   font: 700 9px var(--font-sans) !important;
   letter-spacing: 0.1em !important;
   text-transform: uppercase !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
 }
 .metal-ticker-badge {
   padding: 2px 6px !important;
   border-radius: 3px !important;
-  background: rgba(200, 132, 58, 0.15) !important;
-  color: #c8843a !important;
+  background: var(--pc-cobalt-tint) !important;
+  color: var(--pc-cobalt) !important;
 }
 /* Scrolling marquee: track holds two identical groups and slides -50% per loop */
 .metal-ticker-label, .metal-ticker-actions { flex: none !important; }
@@ -254,29 +254,29 @@
   .metal-ticker-group[aria-hidden="true"] { display: none !important; }
 }
 .metal-ticker-item { display: inline-flex !important; align-items: baseline !important; gap: 6px !important; }
-.metal-ticker-sym { font-weight: 700 !important; color: #8e9b96 !important; }
-.metal-ticker-rate { font-weight: 700 !important; color: #e4e8e6 !important; }
+.metal-ticker-sym { font-weight: 700 !important; color: var(--pc-muted) !important; }
+.metal-ticker-rate { font-weight: 700 !important; color: var(--pc-ink) !important; }
 .metal-ticker-trend { font-size: 10px !important; background: transparent !important; padding: 0 !important; }
-.metal-ticker-trend.metal-trend-up { color: #c8843a !important; }
+.metal-ticker-trend.metal-trend-up { color: var(--pc-cobalt) !important; }
 .metal-ticker-trend.metal-trend-down { color: #e07a77 !important; }
-.metal-ticker-trend.metal-trend-flat { color: #8e9b96 !important; }
-.metal-ticker-sep { width: 1px !important; height: 12px !important; background: #34423d !important; }
+.metal-ticker-trend.metal-trend-flat { color: var(--pc-muted) !important; }
+.metal-ticker-sep { width: 1px !important; height: 12px !important; background: var(--pc-border) !important; }
 .metal-ticker-actions { display: inline-flex !important; align-items: center !important; gap: 8px !important; margin-left: auto !important; }
-.metal-ticker-time { font-size: 10px !important; color: #8e9b96 !important; }
+.metal-ticker-time { font-size: 10px !important; color: var(--pc-muted) !important; }
 .metal-ticker-btn {
   height: 20px !important;
   min-height: 20px !important;
   padding: 0 8px !important;
-  border: 1px solid #34423d !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 3px !important;
-  background: #1b221f !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-hover) !important;
+  color: var(--pc-ink) !important;
   font: 600 10px var(--font-sans) !important;
   box-shadow: none !important;
   cursor: pointer !important;
 }
-.metal-ticker-btn:hover { border-color: #c8843a !important; color: #c8843a !important; }
-.metal-ticker-btn:focus-visible { outline: 2px solid #c8843a !important; outline-offset: 1px !important; }
+.metal-ticker-btn:hover { border-color: var(--pc-cobalt) !important; color: var(--pc-cobalt) !important; }
+.metal-ticker-btn:focus-visible { outline: 2px solid var(--pc-cobalt) !important; outline-offset: 1px !important; }
 
 /* Quick launchpad as a tile grid */
 #dashboard-cockpit .dash-launchpad { display: block !important; border-radius: 6px !important; padding: 14px 16px !important; }
@@ -301,11 +301,11 @@
  * buildAnalyticsCockpitHtml. Multi-colour series; copper stays the action colour.
  * ------------------------------------------------------------------------- */
 #dashboard-cockpit .dash-analytics {
-  --an-card: #161b19; --an-line: #29302d; --an-line-soft: #1f2523;
-  --an-muted: #8e9b96; --an-faint: #84918c;
+  --an-card: var(--pc-surface); --an-line: var(--pc-border); --an-line-soft: var(--pc-border-subtle);
+  --an-muted: var(--pc-muted); --an-faint: var(--pc-muted);
   display: flex !important; flex-direction: column !important; gap: 14px !important; margin-bottom: 14px !important;
 }
-#dashboard-cockpit .dash-an-header h2 { margin: 0 !important; font: 600 22px/1.2 var(--font-sans) !important; letter-spacing: -0.01em !important; color: #e4e8e6 !important; }
+#dashboard-cockpit .dash-an-header h2 { margin: 0 !important; font: 600 22px/1.2 var(--font-sans) !important; letter-spacing: -0.01em !important; color: var(--pc-ink) !important; }
 #dashboard-cockpit .dash-an-header p { margin: 4px 0 0 !important; font-size: 12px !important; color: var(--an-muted) !important; }
 #dashboard-cockpit .dash-an-card { background: var(--an-card) !important; border: 1px solid var(--an-line) !important; border-radius: 12px !important; padding: 16px 18px !important; min-width: 0 !important; }
 #dashboard-cockpit .dash-an-empty { padding: 28px 12px !important; text-align: center !important; font-size: 12px !important; color: var(--an-muted) !important; }
@@ -315,7 +315,7 @@
 #dashboard-cockpit .dash-an-kpis { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 14px !important; }
 #dashboard-cockpit .dash-an-kpi { padding-bottom: 0 !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; }
 #dashboard-cockpit .dash-an-kpi-label { display: flex !important; align-items: center !important; gap: 8px !important; font-size: 12px !important; color: var(--an-muted) !important; }
-#dashboard-cockpit .dash-an-kpi-value { margin-top: 8px !important; font: 500 24px/1.15 var(--font-mono) !important; letter-spacing: -0.02em !important; color: #e4e8e6 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+#dashboard-cockpit .dash-an-kpi-value { margin-top: 8px !important; font: 500 24px/1.15 var(--font-mono) !important; letter-spacing: -0.02em !important; color: var(--pc-ink) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 #dashboard-cockpit .dash-an-kpi-delta { margin-top: 4px !important; font-size: 11px !important; font-weight: 600 !important; }
 #dashboard-cockpit .dash-an-kpi-delta span { font-weight: 400 !important; color: var(--an-faint) !important; }
 #dashboard-cockpit .dash-an-kpi-delta.is-up { color: #34d399 !important; }
@@ -326,17 +326,17 @@
 
 /* Main chart */
 #dashboard-cockpit .dash-an-head { display: flex !important; align-items: flex-start !important; justify-content: space-between !important; gap: 12px !important; flex-wrap: wrap !important; }
-#dashboard-cockpit .dash-an-title { display: flex !important; align-items: center !important; gap: 8px !important; font-size: 13px !important; font-weight: 600 !important; color: #e4e8e6 !important; }
+#dashboard-cockpit .dash-an-title { display: flex !important; align-items: center !important; gap: 8px !important; font-size: 13px !important; font-weight: 600 !important; color: var(--pc-ink) !important; }
 #dashboard-cockpit .dash-an-sub { margin-top: 2px !important; font-size: 11px !important; color: var(--an-muted) !important; }
-#dashboard-cockpit .dash-an-tabs { display: inline-flex !important; gap: 2px !important; padding: 2px !important; border: 1px solid var(--an-line) !important; border-radius: 8px !important; background: #0f1312 !important; }
+#dashboard-cockpit .dash-an-tabs { display: inline-flex !important; gap: 2px !important; padding: 2px !important; border: 1px solid var(--an-line) !important; border-radius: 8px !important; background: var(--pc-field) !important; }
 #dashboard-cockpit .dash-an-tabs button {
   height: auto !important; padding: 4px 12px !important; border: 0 !important; border-radius: 6px !important; box-shadow: none !important;
   background: transparent !important; color: var(--an-muted) !important; font: 600 11px var(--font-sans) !important; cursor: pointer !important;
 }
-#dashboard-cockpit .dash-an-tabs button[aria-pressed="true"] { background: var(--an-line) !important; color: #e4e8e6 !important; }
+#dashboard-cockpit .dash-an-tabs button[aria-pressed="true"] { background: var(--an-line) !important; color: var(--pc-ink) !important; }
 #dashboard-cockpit .dash-an-totals { display: flex !important; flex-wrap: wrap !important; gap: 8px 28px !important; margin: 12px 0 14px !important; }
 #dashboard-cockpit .dash-an-totals span { display: block !important; font-size: 10px !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; color: var(--an-faint) !important; }
-#dashboard-cockpit .dash-an-totals b { font: 500 15px var(--font-mono) !important; color: #e4e8e6 !important; }
+#dashboard-cockpit .dash-an-totals b { font: 500 15px var(--font-mono) !important; color: var(--pc-ink) !important; }
 #dashboard-cockpit .dash-an-plot { position: relative !important; }
 #dashboard-cockpit .dash-an-canvas { position: relative !important; height: 260px !important; }
 #dashboard-cockpit .dash-an-events { position: relative !important; height: 30px !important; margin-top: 4px !important; }
@@ -345,31 +345,31 @@
 #dashboard-cockpit .dash-an-chip {
   display: inline-flex !important; align-items: center !important; gap: 8px !important; height: auto !important;
   padding: 4px 12px 4px 10px !important; border: 1px solid var(--an-line) !important; border-radius: 999px !important; box-shadow: none !important;
-  background: #0f1312 !important; color: #e4e8e6 !important; font: 500 11px var(--font-sans) !important; cursor: pointer !important;
+  background: var(--pc-field) !important; color: var(--pc-ink) !important; font: 500 11px var(--font-sans) !important; cursor: pointer !important;
 }
 #dashboard-cockpit .dash-an-chip[aria-pressed="false"] { color: var(--an-faint) !important; text-decoration: line-through !important; }
 #dashboard-cockpit .dash-an-chip[aria-pressed="false"] .dash-an-dot { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--c) !important; }
 #dashboard-cockpit .dash-an-tabs button:focus-visible,
 #dashboard-cockpit .dash-an-chip:focus-visible,
-#dashboard-cockpit .dash-an-search input:focus-visible { outline: 2px solid #c8843a !important; outline-offset: 1px !important; }
+#dashboard-cockpit .dash-an-search input:focus-visible { outline: 2px solid var(--pc-cobalt) !important; outline-offset: 1px !important; }
 
 /* List + activity */
 #dashboard-cockpit .dash-an-bottom { display: grid !important; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) !important; gap: 14px !important; }
 #dashboard-cockpit .dash-an-count { padding: 1px 8px !important; border-radius: 999px !important; background: var(--an-line) !important; font: 500 10px var(--font-mono) !important; color: var(--an-muted) !important; }
 #dashboard-cockpit .dash-an-search input {
   width: 240px !important; height: 30px !important; padding: 0 10px !important; border: 1px solid var(--an-line) !important; border-radius: 8px !important;
-  background: #0f1312 !important; color: #e4e8e6 !important; font: 12px var(--font-sans) !important; box-shadow: none !important;
+  background: var(--pc-field) !important; color: var(--pc-ink) !important; font: 12px var(--font-sans) !important; box-shadow: none !important;
 }
 #dashboard-cockpit .dash-an-search input::placeholder { color: var(--an-faint) !important; }
 #dashboard-cockpit .dash-an-rows { margin-top: 10px !important; max-height: 430px !important; overflow-y: auto !important; }
 #dashboard-cockpit .dash-an-row { display: grid !important; grid-template-columns: minmax(0, 1fr) 120px 110px 100px !important; align-items: center !important; gap: 0 14px !important; padding: 10px 0 !important; border-bottom: 1px solid var(--an-line-soft) !important; }
 #dashboard-cockpit .dash-an-row[hidden] { display: none !important; }
-#dashboard-cockpit .dash-an-no { font: 500 12px var(--font-mono) !important; color: #e4e8e6 !important; }
+#dashboard-cockpit .dash-an-no { font: 500 12px var(--font-mono) !important; color: var(--pc-ink) !important; }
 #dashboard-cockpit .dash-an-no small { margin-left: 6px !important; font: 400 10px var(--font-sans) !important; color: var(--an-faint) !important; }
 #dashboard-cockpit .dash-an-party { margin-top: 1px !important; font-size: 11px !important; color: var(--an-muted) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 #dashboard-cockpit .dash-an-share { height: 4px !important; margin-top: 6px !important; border-radius: 999px !important; background: var(--an-line-soft) !important; overflow: hidden !important; }
 #dashboard-cockpit .dash-an-share span { display: block !important; height: 100% !important; border-radius: 999px !important; }
-#dashboard-cockpit .dash-an-amt { text-align: right !important; font: 500 12px var(--font-mono) !important; color: #e4e8e6 !important; }
+#dashboard-cockpit .dash-an-amt { text-align: right !important; font: 500 12px var(--font-mono) !important; color: var(--pc-ink) !important; }
 #dashboard-cockpit .dash-an-amt small { display: block !important; font-size: 10px !important; color: var(--an-faint) !important; }
 #dashboard-cockpit .dash-an-pill {
   display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 2px 8px !important; border-radius: 999px !important;
@@ -387,7 +387,7 @@
 #dashboard-cockpit .dash-an-legend span { width: 9px !important; height: 9px !important; border-radius: 2px !important; transform: rotate(45deg) !important; }
 #dashboard-cockpit .dash-an-stats { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 12px 16px !important; margin-top: 14px !important; padding-top: 14px !important; border-top: 1px solid var(--an-line) !important; }
 #dashboard-cockpit .dash-an-stats span { display: block !important; font-size: 10px !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; color: var(--an-faint) !important; }
-#dashboard-cockpit .dash-an-stats b { display: block !important; font: 500 14px var(--font-mono) !important; color: #e4e8e6 !important; }
+#dashboard-cockpit .dash-an-stats b { display: block !important; font: 500 14px var(--font-mono) !important; color: var(--pc-ink) !important; }
 #dashboard-cockpit .dash-an-stats small { display: block !important; font-size: 10px !important; color: var(--an-muted) !important; }
 #dashboard-cockpit .dash-analytics .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; white-space: nowrap !important; }
 

@@ -10,18 +10,18 @@
 @layer legacy {
 
 :root {
-  --lg-canvas: #121614;
-  --lg-paper: #161b19;
-  --lg-field: #0f1312;
-  --lg-ink: #e4e8e6;
-  --lg-ink-2: #b8c2be;
-  --lg-muted: #8e9b96;
-  --lg-rule: #29302d;
-  --lg-control: #6a7772;
-  --lg-copper: #c8843a;
-  --lg-copper-hover: #b07130;
-  --lg-copper-ink: #e8a964;
-  --lg-on-copper: #121614;
+  --lg-canvas: var(--pc-canvas);
+  --lg-paper: var(--pc-surface);
+  --lg-field: var(--pc-field);
+  --lg-ink: var(--pc-ink);
+  --lg-ink-2: var(--pc-ink-2);
+  --lg-muted: var(--pc-muted);
+  --lg-rule: var(--pc-border);
+  --lg-control: var(--pc-control);
+  --lg-copper: var(--pc-cobalt);
+  --lg-copper-hover: var(--pc-cobalt-hover);
+  --lg-copper-ink: var(--pc-cobalt-ink);
+  --lg-on-copper: var(--pc-canvas);
   --lg-error: #e8907a;
 }
 
@@ -30,7 +30,7 @@ body .premium-login-shell {
   --login-muted: var(--lg-muted) !important;
   --login-teal: var(--lg-copper) !important;
   --login-paper: var(--lg-paper) !important;
-  color-scheme: dark;
+  color-scheme: inherit;
   background: var(--lg-canvas) !important;
   color: var(--lg-ink) !important;
 }

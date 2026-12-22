@@ -2,6 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const zlib = require("zlib");
 const { pool, encrypDecryp, yearLabel, initDatabase, DEFAULT_EULA_TEXT } = require("./db");
 const {
   STATE_CODES,
@@ -32978,23 +32979,71 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(403);
       return res.end();
     }
-    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    if (!fs.existsSync(filePath)) {
       res.writeHead(404);
       return res.end("Not found");
     }
+    const st = fs.statSync(filePath);
+    if (!st.isFile()) {
+      res.writeHead(404);
+      return res.end("Not found");
+    }
+    const ext = path.extname(filePath).toLowerCase();
     const types = {
       ".html": "text/html; charset=utf-8",
       ".css": "text/css; charset=utf-8",
       ".js": "text/javascript; charset=utf-8",
+      ".svg": "image/svg+xml",
       ".jpg": "image/jpeg",
       ".jpeg": "image/jpeg",
       ".png": "image/png",
       ".bmp": "image/bmp"
     };
+    const contentType = types[ext] || "application/octet-stream";
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const compressible = ext === ".html" || ext === ".css" || ext === ".js" || ext === ".svg";
+    const acceptsGzip = compressible && /\bgzip\b/i.test(String(req.headers["accept-encoding"] || ""));
+
+    // Instant 304 Not Modified when file on disk is unchanged (zero stale-cache risk)
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, {
+        ETag: etag,
+        "Cache-Control": "no-cache",
+        ...(compressible ? { Vary: "Accept-Encoding" } : {})
+      });
+      return res.end();
+    }
+
+    // Bounded in-memory gzip cache keyed by path + mtimeMs + size (files < 2MB, max 200 entries)
+    if (acceptsGzip && st.size <= 2 * 1024 * 1024) {
+      if (!global.__staticGzipCache) global.__staticGzipCache = new Map();
+      const cache = global.__staticGzipCache;
+      let entry = cache.get(filePath);
+      if (!entry || entry.etag !== etag) {
+        if (cache.size >= 200) cache.clear();
+        const raw = fs.readFileSync(filePath);
+        entry = { etag, gz: zlib.gzipSync(raw, { level: 6 }) };
+        cache.set(filePath, entry);
+      }
+      res.writeHead(200, {
+        "Content-Type": contentType,
+        "Content-Encoding": "gzip",
+        "Content-Length": entry.gz.length,
+        Vary: "Accept-Encoding",
+        ETag: etag,
+        "Cache-Control": "no-cache"
+      });
+      return req.method === "HEAD" ? res.end() : res.end(entry.gz);
+    }
+
     res.writeHead(200, {
-      "Content-Type": types[path.extname(filePath)] || "application/octet-stream",
-      "Cache-Control": "no-store"
+      "Content-Type": contentType,
+      "Content-Length": st.size,
+      ETag: etag,
+      "Cache-Control": "no-cache",
+      ...(compressible ? { Vary: "Accept-Encoding" } : {})
     });
+    if (req.method === "HEAD") return res.end();
     fs.createReadStream(filePath).pipe(res);
   } catch (err) {
     console.error(err);

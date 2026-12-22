@@ -13,9 +13,9 @@
   flex-shrink: 0 !important;
   min-height: 48px !important;
   padding: 8px 16px !important;
-  background: #101312 !important;
-  border-bottom: 1px solid #29302d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-frame) !important;
+  border-bottom: 1px solid var(--pc-border) !important;
+  color: var(--pc-ink) !important;
   font-size: 14px !important;
 }
 #quote .quote-title-right { gap: 8px !important; }
@@ -48,8 +48,8 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
   margin: 0 !important;
   padding: 12px !important;
   gap: 8px !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 /* Card titles: copper micro-label (legend floated so the fieldset border has no notch).
@@ -66,7 +66,7 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
   font: 700 10px/1.2 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #c8843a !important;
+  color: var(--pc-cobalt) !important;
 }
 #quote .quote-fieldset > legend + * { clear: both !important; }
 #quote .quote-right-panel::before { content: "Quotation details"; float: none !important; }
@@ -84,7 +84,7 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
   padding: 0 !important;
   font-size: 11px !important;
   font-weight: 400 !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   text-align: left !important;
   white-space: nowrap !important;
 }
@@ -95,13 +95,13 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
   border-radius: 6px !important;
 }
 #quote .quote-f5-hint { margin: 0 !important; text-align: left !important; }
-#quote .quote-f5-lbl { font-size: 11px !important; font-weight: 400 !important; color: #84918c !important; }
+#quote .quote-f5-lbl { font-size: 11px !important; font-weight: 400 !important; color: var(--pc-muted) !important; }
 
 /* Quotation No. (prefix + number) and Date; Enquiry No. and Enq. Date: one row each, inline date labels */
 #quote .quote-no-group, #quote .quote-ref-enq-group { align-items: center !important; gap: 8px !important; }
 #quote .quote-no-group > label.quote-inline-date-lbl,
 #quote .quote-ref-enq-group > label.quote-inline-date-lbl { flex: 0 0 auto !important; }
-#quote #quote-prefix { flex: 0 0 72px !important; width: 72px !important; background: #1b221f !important; color: #b8c2be !important; font-family: var(--font-mono) !important; }
+#quote #quote-prefix { flex: 0 0 72px !important; width: 72px !important; background: var(--pc-hover) !important; color: var(--pc-ink-2) !important; font-family: var(--font-mono) !important; }
 #quote #quote-no, #quote #quote-ref-enq-no { min-width: 0 !important; font-family: var(--font-mono) !important; }
 #quote .quote-date-input, #quote .quote-ref-date-input { flex: 0 0 150px !important; width: 150px !important; }
 
@@ -112,31 +112,31 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
   align-self: flex-start !important;
   margin: 0 !important;
   padding: 3px !important;
-  background: #0f1312 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-field) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
 #quote .quote-radio-lbl {
   gap: 6px !important;
   padding: 4px 12px !important;
   border-radius: 6px !important;
-  color: #b8c2be !important;
+  color: var(--pc-ink-2) !important;
   font: 500 12px var(--font-sans) !important;
 }
-#quote .quote-radio-lbl:has(input:checked) { background: #1b221f !important; color: #e4e8e6 !important; }
+#quote .quote-radio-lbl:has(input:checked) { background: var(--pc-hover) !important; color: var(--pc-ink) !important; }
 
 /* Total Quote Value: the figure the customer will see */
 #quote .quote-tot-group { gap: 8px !important; }
 #quote #quote-tot-val {
   max-width: 220px !important;
-  background: #1b221f !important;
-  border-color: #29302d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-hover) !important;
+  border-color: var(--pc-border) !important;
+  color: var(--pc-ink) !important;
   text-align: right !important;
   font: 600 14px var(--font-mono) !important;
   font-variant-numeric: tabular-nums !important;
 }
-#quote .quote-unit-rs { font-size: 11px !important; color: #84918c !important; }
+#quote .quote-unit-rs { font-size: 11px !important; color: var(--pc-muted) !important; }
 
 /* Items: fill the rest and scroll inside; table head stays put */
 #quote .quote-grid-wrap {
@@ -144,8 +144,8 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
   min-height: 140px !important;
   max-height: none !important;
   overflow: auto !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
 #quote .quote-grid { min-width: 900px !important; table-layout: fixed !important; background: transparent !important; }
@@ -154,9 +154,9 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
   top: 0 !important;
   z-index: 2 !important;
   padding: 6px 8px !important;
-  background: #101312 !important;
-  color: #84918c !important;
-  border-color: #29302d !important;
+  background: var(--pc-frame) !important;
+  color: var(--pc-muted) !important;
+  border-color: var(--pc-border) !important;
   box-shadow: none !important;
   font: 600 10px/1.25 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
@@ -177,46 +177,46 @@ html.erp-compact #quote .quote-header-grid { grid-template-columns: minmax(0, 1f
 #quote .quote-grid td {
   height: auto !important;
   padding: 3px 6px !important;
-  background: #161b19 !important;
-  color: #e4e8e6 !important;
-  border-color: #1f2523 !important;
+  background: var(--pc-surface) !important;
+  color: var(--pc-ink) !important;
+  border-color: var(--pc-border-subtle) !important;
   font: 12px var(--font-sans) !important;
   vertical-align: middle !important;
 }
 #quote .quote-grid td:not(:nth-child(3)) { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums !important; }
-#quote .quote-grid tbody tr:hover td { background: #1b221f !important; }
+#quote .quote-grid tbody tr:hover td { background: var(--pc-hover) !important; }
 #quote .quote-grid-input {
   height: 28px !important;
   font: 12px var(--font-mono) !important;
-  border: 1px solid #6a7772 !important;
+  border: 1px solid var(--pc-control) !important;
   border-radius: 6px !important;
-  background: #0f1312 !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-field) !important;
+  color: var(--pc-ink) !important;
 }
-#quote .quote-grid-input:focus { border-color: #c8843a !important; background: #0f1312 !important; box-shadow: 0 0 0 3px rgba(200, 132, 58, 0.25) !important; }
+#quote .quote-grid-input:focus { border-color: var(--pc-cobalt) !important; background: var(--pc-field) !important; box-shadow: 0 0 0 3px var(--pc-cobalt-tint-strong) !important; }
 #quote .quote-grid td button { color: #e07a77 !important; }
 
 /* Add item bar and terms */
 #quote #quote-add-bar { margin: 0 !important; gap: 12px !important; }
-#quote #quote-add-bar .erp-grid-hint { font-size: 11px !important; color: #84918c !important; }
+#quote #quote-add-bar .erp-grid-hint { font-size: 11px !important; color: var(--pc-muted) !important; }
 #quote .quote-terms-box { height: 72px !important; background: none !important; border: 0 !important; }
 #quote .quote-terms-textarea {
   padding: 8px 10px !important;
-  background: #0f1312 !important;
-  border: 1px solid #6a7772 !important;
+  background: var(--pc-field) !important;
+  border: 1px solid var(--pc-control) !important;
   border-radius: 8px !important;
-  color: #e4e8e6 !important;
+  color: var(--pc-ink) !important;
   font: 12px/1.5 var(--font-sans) !important;
 }
 #quote .quote-legend-row { display: none !important; } /* optional fields are already marked "(Optional)" on their labels */
 
 /* Footer: Search Quote No. on the left (moved in by dockChrome), buttons on the right */
-#quote .quote-bottom-bar { gap: 0 !important; margin: 0 !important; padding: 8px 0 !important; border-top: 1px solid #29302d !important; }
+#quote .quote-bottom-bar { gap: 0 !important; margin: 0 !important; padding: 8px 0 !important; border-top: 1px solid var(--pc-border) !important; }
 #quote .quote-buttons-row { align-self: stretch !important; width: 100% !important; flex-wrap: wrap !important; justify-content: flex-end !important; align-items: center !important; gap: 8px 12px !important; }
 #quote .quote-btn-group { gap: 8px !important; }
 #quote .quote-bottom-bar .btn { height: 34px !important; padding: 0 14px !important; }
 #quote .quote-search-group { gap: 8px !important; margin: 0 auto 0 0 !important; }
-#quote .quote-search-group label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#quote .quote-search-group label { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 #quote #quote-search-input { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
 html.erp-medium #quote .quote-btn-group .btn[id$="-first"], html.erp-medium #quote .quote-btn-group .btn[id$="-last"] { display: none !important; } /* Prev / Next stay; keeps the footer on one line */
 
@@ -234,7 +234,7 @@ html body #quote [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 1
   margin-left: 8px !important;
   padding: 0 5px !important;
   border-radius: 9999px !important;
-  background: #121614 !important;
+  background: var(--pc-canvas) !important;
   color: #e07a77 !important;
   font: 600 11px/18px var(--font-mono) !important;
   text-align: center !important;

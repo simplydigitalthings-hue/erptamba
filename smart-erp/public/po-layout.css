@@ -20,8 +20,8 @@ html.erp-compact #po .po-head:not(.wiz-step-hidden) { grid-template-columns: min
   min-width: 0 !important;
   margin: 0 !important;
   padding: 12px !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 
@@ -38,7 +38,7 @@ html.erp-compact #po .po-head:not(.wiz-step-hidden) { grid-template-columns: min
   font: 700 10px/1.2 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #c8843a !important;
+  color: var(--pc-cobalt) !important;
 }
 #po .po-doc::before { content: "Order details"; float: none !important; grid-column: 1 / -1 !important; margin: 0 !important; }
 #po .po-vendor-box > legend + * { clear: both !important; }
@@ -55,7 +55,7 @@ html.erp-compact #po .po-head:not(.wiz-step-hidden) { grid-template-columns: min
   margin: 0 !important;
   grid-template-columns: none !important;
   font-size: 11px !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   white-space: normal !important;
 }
 /* Vendor card: 2-column grid, Kind Attn shares a row with the Open / Scheduled PO boxes */
@@ -90,8 +90,8 @@ html.erp-compact #po .po-head:not(.wiz-step-hidden) { grid-template-columns: min
   gap: 8px !important;
   margin: 0 !important;
 }
-#po .po-checks span, #po .po-cert span, #po .po-retrk span { font-size: 12px !important; color: #b8c2be !important; }
-#po .po-vendor-box .f5 { margin: 0 !important; text-align: left !important; font-size: 11px !important; color: #84918c !important; }
+#po .po-checks span, #po .po-cert span, #po .po-retrk span { font-size: 12px !important; color: var(--pc-ink-2) !important; }
+#po .po-vendor-box .f5 { margin: 0 !important; text-align: left !important; font-size: 11px !important; color: var(--pc-muted) !important; }
 
 /* Order details: 2-column grid flowing in DOM order; .po-row2 wrappers dissolve into it */
 #po .po-doc {
@@ -126,13 +126,13 @@ html.erp-compact #po .po-doc > label.po-cert { grid-column: 1 / -1 !important; }
   justify-content: space-between !important;
   gap: 16px !important;
   padding: 6px 12px !important;
-  background: #0f1312 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-field) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
   font: 600 10px var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #84918c !important;
+  color: var(--pc-muted) !important;
 }
 #po .po-doc > label:has(#po-total) .po-pair { flex-direction: row-reverse !important; gap: 10px !important; }
 #po #po-total {
@@ -147,20 +147,20 @@ html.erp-compact #po .po-doc > label.po-cert { grid-column: 1 / -1 !important; }
   text-align: right !important;
   font: 500 22px/1.1 var(--font-mono) !important;
   letter-spacing: -0.02em !important;
-  color: #e4e8e6 !important;
+  color: var(--pc-ink) !important;
 }
-#po #po-total:focus-visible { outline: 2px solid #c8843a !important; outline-offset: 4px !important; }
-#po #po-rupees-label { font: 400 11px var(--font-sans) !important; letter-spacing: 0 !important; text-transform: none !important; color: #8e9b96 !important; }
+#po #po-total:focus-visible { outline: 2px solid var(--pc-cobalt) !important; outline-offset: 4px !important; }
+#po #po-rupees-label { font: 400 11px var(--font-sans) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--pc-muted) !important; }
 
 /* Optional PR / validity / re-tracking disclosure */
 #po .po-doc > details.erp-optional-group {
   margin: 0 !important;
   padding: 6px 12px !important;
   background: transparent !important;
-  border: 1px solid #29302d !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
-#po .po-doc > details.erp-optional-group > summary { font-size: 12px !important; color: #b8c2be !important; cursor: pointer !important; }
+#po .po-doc > details.erp-optional-group > summary { font-size: 12px !important; color: var(--pc-ink-2) !important; cursor: pointer !important; }
 #po .erp-optional-body {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
@@ -179,8 +179,8 @@ html.erp-compact #po .po-doc > label.po-cert { grid-column: 1 / -1 !important; }
   max-height: none !important;
   overflow: auto !important;
   padding: 8px 12px 0 !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 /* No "Order items" caption: the column headers already name the card, and every 30px is an item row on a laptop */
@@ -188,7 +188,7 @@ html.erp-compact #po .po-doc > label.po-cert { grid-column: 1 / -1 !important; }
   width: 100% !important;
   min-width: 760px !important;
   table-layout: fixed !important;
-  border: 1px solid #29302d !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
 /* Column widths beat the inline th widths from paint(); Item Name takes the remainder */
@@ -216,7 +216,7 @@ html.erp-medium #po #po-grid th:nth-child(10) { width: 48px !important; } /* tab
   z-index: 2 !important;
   margin: 0 !important;
   padding: 6px 0 !important;
-  background: #161b19 !important;
+  background: var(--pc-surface) !important;
 }
 
 /* Search PO lives on the left of the footer (moved there by po.js dockChrome) */
@@ -248,9 +248,9 @@ html.erp-medium #po #po-grid th:nth-child(10) { width: 48px !important; } /* tab
 }
 #po .po-title > .erp-wizard-bar .erp-wiz-tool-btn { height: 30px !important; padding: 0 12px !important; }
 html.erp-compact #po .po-title > .erp-wizard-bar { flex-basis: 100% !important; order: 3 !important; justify-content: flex-start !important; }
-#po .issue-search { color: #8e9b96 !important; font-size: 11px !important; font-weight: 600 !important; }
+#po .issue-search { color: var(--pc-muted) !important; font-size: 11px !important; font-weight: 600 !important; }
 #po .issue-search input { width: 180px !important; height: 30px !important; font-family: var(--font-mono) !important; }
-#po .po-optional { font-size: 11px !important; color: #84918c !important; }
+#po .po-optional { font-size: 11px !important; color: var(--pc-muted) !important; }
 html.erp-medium #po .actions .po-optional { display: none !important; } /* keeps the footer on one line beside the touch-size buttons */
 html.erp-medium #po .issue-search input { width: 150px !important; }
 
@@ -271,7 +271,7 @@ html body #po [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122,
   margin-left: 8px !important;
   padding: 0 5px !important;
   border-radius: 9999px !important;
-  background: #121614 !important;
+  background: var(--pc-canvas) !important;
   color: #e07a77 !important;
   font: 600 11px/18px var(--font-mono) !important;
   text-align: center !important;
@@ -284,8 +284,8 @@ html body #po [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122,
   padding: 4px !important;
   overflow-x: hidden !important;
   overflow-y: auto !important;
-  background: #1b221f !important;
-  border: 1px solid #3d4945 !important;
+  background: var(--pc-hover) !important;
+  border: 1px solid var(--pc-control) !important;
   border-radius: 8px !important;
 }
 #po .item-menu button {
@@ -299,7 +299,7 @@ html body #po [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122,
   border-radius: 6px !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: #e4e8e6 !important;
+  color: var(--pc-ink) !important;
   font: 400 12px/1.35 var(--font-sans) !important;
   text-align: left !important;
   white-space: nowrap !important;
@@ -307,6 +307,6 @@ html body #po [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122,
   text-overflow: ellipsis !important;
 }
 #po .item-menu button:hover { background: rgba(255, 255, 255, 0.04) !important; }
-#po .item-menu button.on { background: rgba(200, 132, 58, 0.18) !important; color: #e4e8e6 !important; }
-#po .item-menu .none { padding: 6px 10px !important; color: #8e9b96 !important; font-size: 12px !important; }
+#po .item-menu button.on { background: var(--pc-cobalt-tint) !important; color: var(--pc-ink) !important; }
+#po .item-menu .none { padding: 6px 10px !important; color: var(--pc-muted) !important; font-size: 12px !important; }
 }

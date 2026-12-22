@@ -32,7 +32,7 @@ html.erp-compact #grn .grn-titlebar > .erp-wizard-bar { flex-basis: 100% !import
 
 /* GRN No. / Date & Time strip */
 #grn .grn-top-row { padding: 0 2px !important; }
-#grn .grn-field-inline label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#grn .grn-field-inline label { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 #grn .grn-top-row input { height: 30px !important; font-size: 12px !important; border-radius: 6px !important; }
 #grn #grn-purch-id { width: 90px !important; font-family: var(--font-mono) !important; }
 
@@ -49,8 +49,8 @@ html.erp-compact #grn .grn-panels-grid { grid-template-columns: minmax(0, 1fr) !
   min-width: 0 !important;
   margin: 0 !important;
   padding: 12px !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 
@@ -67,7 +67,7 @@ html.erp-compact #grn .grn-panels-grid { grid-template-columns: minmax(0, 1fr) !
   font: 700 10px/1.2 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #c8843a !important;
+  color: var(--pc-cobalt) !important;
 }
 #grn .grn-fieldset > legend + * { clear: both !important; }
 #grn .grn-right-box::before { content: "Document details"; float: none !important; grid-column: 1 / -1 !important; margin: 0 !important; }
@@ -97,7 +97,7 @@ html.erp-compact #grn .grn-panels-grid { grid-template-columns: minmax(0, 1fr) !
   padding: 0 !important;
   font-size: 11px !important;
   font-weight: 400 !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   text-align: left !important;
   white-space: nowrap !important;
 }
@@ -120,10 +120,10 @@ html.erp-compact #grn .grn-panels-grid { grid-template-columns: minmax(0, 1fr) !
   margin: 10px 0 0 !important;
   padding: 6px 12px !important;
   background: transparent !important;
-  border: 1px solid #29302d !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
-#grn details.erp-optional-group > summary { font-size: 12px !important; color: #b8c2be !important; cursor: pointer !important; }
+#grn details.erp-optional-group > summary { font-size: 12px !important; color: var(--pc-ink-2) !important; cursor: pointer !important; }
 #grn .erp-optional-body { margin-top: 8px !important; }
 
 /* Document details: DC pair | PO pair, then GRN Type | Remarks, then Store | key hints */
@@ -143,11 +143,11 @@ html.erp-compact #grn .grn-panels-grid { grid-template-columns: minmax(0, 1fr) !
   background: none !important;
   border: 0 !important;
   font-size: 11px !important;
-  color: #84918c !important;
+  color: var(--pc-muted) !important;
 }
 #grn .grn-notes-box > .grn-lbl-blue { display: none !important; } /* "Note-->" adds nothing once the hints sit beside the fields */
-#grn .grn-notes-box strong { color: #b8c2be !important; }
-#grn .grn-opt-txt { align-self: auto !important; font-style: normal !important; color: #84918c !important; }
+#grn .grn-notes-box strong { color: var(--pc-ink-2) !important; }
+#grn .grn-opt-txt { align-self: auto !important; font-style: normal !important; color: var(--pc-muted) !important; }
 html.erp-compact #grn .grn-right-box { grid-template-columns: minmax(0, 1fr) !important; }
 
 /* Items card: fills the rest and scrolls inside itself; table head and add button stay put */
@@ -165,8 +165,8 @@ html.erp-compact #grn .grn-right-box { grid-template-columns: minmax(0, 1fr) !im
   min-height: 0 !important;
   max-height: none !important;
   overflow: auto !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
 #grn .grn-table { min-width: 680px !important; background: transparent !important; }
@@ -175,9 +175,9 @@ html.erp-compact #grn .grn-right-box { grid-template-columns: minmax(0, 1fr) !im
   top: 0 !important;
   z-index: 1 !important;
   padding: 6px 8px !important;
-  background: #101312 !important;
-  color: #84918c !important;
-  border-color: #29302d !important;
+  background: var(--pc-frame) !important;
+  color: var(--pc-muted) !important;
+  border-color: var(--pc-border) !important;
   font: 600 10px/1.25 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
@@ -185,19 +185,19 @@ html.erp-compact #grn .grn-right-box { grid-template-columns: minmax(0, 1fr) !im
 }
 #grn .grn-table td {
   padding: 3px 6px !important;
-  background: #161b19 !important;
-  color: #e4e8e6 !important;
-  border-color: #1f2523 !important;
+  background: var(--pc-surface) !important;
+  color: var(--pc-ink) !important;
+  border-color: var(--pc-border-subtle) !important;
   font: 12px var(--font-sans) !important;
 }
 #grn .grn-table td:nth-child(n+4) { font-family: var(--font-mono) !important; }
-#grn .grn-table tbody tr:hover td { background: #1b221f !important; }
+#grn .grn-table tbody tr:hover td { background: var(--pc-hover) !important; }
 #grn .grn-table td input, #grn .grn-table td select {
   height: 28px !important;
   font: 12px var(--font-sans) !important;
-  border: 1px solid #6a7772 !important;
+  border: 1px solid var(--pc-control) !important;
   border-radius: 6px !important;
-  background: #0f1312 !important;
+  background: var(--pc-field) !important;
 }
 #grn .grn-table td input[type="number"] { text-align: right !important; font-family: var(--font-mono) !important; }
 #grn .grn-table td button { color: #e07a77 !important; }
@@ -210,7 +210,7 @@ html.erp-compact #grn .grn-right-box { grid-template-columns: minmax(0, 1fr) !im
   gap: 8px !important;
   margin: 0 auto 0 0 !important;
 }
-#grn .grn-search-row label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+#grn .grn-search-row label { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 #grn #grn-search-id { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
 
 /* Entry errors: inside the field's label or on the item row, never as a pop-up (grn.js flagField / paintRowWarnings) */
@@ -229,7 +229,7 @@ html body #grn [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(224, 122
   margin-left: 8px !important;
   padding: 0 5px !important;
   border-radius: 9999px !important;
-  background: #121614 !important;
+  background: var(--pc-canvas) !important;
   color: #e07a77 !important;
   font: 600 11px/18px var(--font-mono) !important;
   text-align: center !important;

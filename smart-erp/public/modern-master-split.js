@@ -112,17 +112,27 @@
 
     searchInp.addEventListener("input", renderRail);
 
+    let railRaf = 0;
+    function scheduleRailRender(withCategories) {
+      if (railRaf) return;
+      railRaf = requestAnimationFrame(() => {
+        railRaf = 0;
+        if (withCategories) syncCategories();
+        renderRail();
+      });
+    }
+
     if (catLegacy && catRail) {
       catRail.addEventListener("change", () => {
         catLegacy.selectedIndex = Number(catRail.value);
         catLegacy.dispatchEvent(new Event("change", { bubbles: true }));
         catLegacy.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      new MutationObserver(() => { syncCategories(); renderRail(); }).observe(catLegacy, { childList: true, subtree: true, attributes: true });
+      new MutationObserver(() => scheduleRailRender(true)).observe(catLegacy, { childList: true, subtree: true, attributes: true });
       catLegacy.addEventListener("change", () => { syncCategories(); renderRail(); });
     }
 
-    new MutationObserver(renderRail).observe(legacyList, { childList: true, subtree: true, attributes: true });
+    new MutationObserver(() => scheduleRailRender(false)).observe(legacyList, { childList: true, subtree: true, attributes: true });
     legacyList.addEventListener("change", renderRail);
 
     syncCategories();

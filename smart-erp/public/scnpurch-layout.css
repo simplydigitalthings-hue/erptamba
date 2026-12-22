@@ -13,9 +13,9 @@
   flex-shrink: 0 !important;
   min-height: 48px !important;
   padding: 8px 16px !important;
-  background: #101312 !important;
-  border-bottom: 1px solid #29302d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-frame) !important;
+  border-bottom: 1px solid var(--pc-border) !important;
+  color: var(--pc-ink) !important;
   font-size: 14px !important;
 }
 :is(#scnpurch, #subcon-scn) > .scnpurch-titlebar > div:first-child { flex: 1 1 auto !important; }
@@ -36,7 +36,7 @@ html.erp-compact :is(#scnpurch, #subcon-scn) > .scnpurch-body { overflow: auto !
 html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-body > fieldset.scnpurch-fieldset:not(.wiz-step-hidden) { flex: 0 0 auto !important; min-height: 260px !important; }
 
 /* SCN No. / date strip */
-:is(#scnpurch, #subcon-scn) .scnpurch-top-row label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+:is(#scnpurch, #subcon-scn) .scnpurch-top-row label { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 :is(#scnpurch, #subcon-scn) .scnpurch-top-row input { height: 30px !important; font-size: 12px !important; border-radius: 6px !important; }
 :is(#scnpurch, #subcon-scn) :is(#scnpurch-id, #subcon-scn-id) { width: 90px !important; font-family: var(--font-mono) !important; }
 :is(#scnpurch, #subcon-scn) :is(#scnpurch-date, #subcon-scn-date) { width: 150px !important; }
@@ -53,8 +53,8 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-panels-grid { grid-templa
   min-width: 0 !important;
   margin: 0 !important;
   padding: 12px !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 /* Card titles: copper micro-label (legend floated so the fieldset border has no notch) */
@@ -69,7 +69,7 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-panels-grid { grid-templa
   font: 700 10px/1.2 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #c8843a !important;
+  color: var(--pc-cobalt) !important;
 }
 :is(#scnpurch, #subcon-scn) .scnpurch-fieldset > legend + * { clear: both !important; }
 
@@ -78,7 +78,7 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-panels-grid { grid-templa
   padding: 0 !important;
   font-size: 11px !important;
   font-weight: 400 !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   text-align: left !important;
   white-space: nowrap !important;
 }
@@ -98,12 +98,12 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-panels-grid { grid-templa
   gap: 4px 12px !important;
   min-height: 0 !important;
   padding: 8px 12px !important;
-  background: #0f1312 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-field) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
   font: 12px/1.5 var(--font-mono) !important;
 }
-:is(#scnpurch, #subcon-scn) .scnpurch-card-line { color: #b8c2be !important; font-weight: 400 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+:is(#scnpurch, #subcon-scn) .scnpurch-card-line { color: var(--pc-ink-2) !important; font-weight: 400 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 
 /* Store & Inspection card: label above control, two side-by-side stacks (labels are siblings of controls) */
 :is(#scnpurch, #subcon-scn) .scnpurch-form-grid {
@@ -134,8 +134,8 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-form-grid > * { grid-colu
   min-height: 0 !important;
   max-height: none !important;
   overflow: auto !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 8px !important;
 }
 :is(#scnpurch, #subcon-scn) .scnpurch-table { min-width: 900px !important; table-layout: fixed !important; background: transparent !important; }
@@ -144,9 +144,9 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-form-grid > * { grid-colu
   top: 0 !important;
   z-index: 1 !important;
   padding: 6px 8px !important;
-  background: #101312 !important;
-  color: #84918c !important;
-  border-color: #29302d !important;
+  background: var(--pc-frame) !important;
+  color: var(--pc-muted) !important;
+  border-color: var(--pc-border) !important;
   box-shadow: none !important;
   font: 600 10px/1.25 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
@@ -166,24 +166,24 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-form-grid > * { grid-colu
 :is(#scnpurch, #subcon-scn) .scnpurch-table th:nth-child(10), :is(#scnpurch, #subcon-scn) .scnpurch-table th:nth-child(11) { width: 76px !important; }
 :is(#scnpurch, #subcon-scn) .scnpurch-table td {
   padding: 3px 6px !important;
-  background: #161b19 !important;
-  color: #e4e8e6 !important;
-  border-color: #1f2523 !important;
+  background: var(--pc-surface) !important;
+  color: var(--pc-ink) !important;
+  border-color: var(--pc-border-subtle) !important;
   font: 12px var(--font-sans) !important;
   vertical-align: middle !important;
 }
 :is(#scnpurch, #subcon-scn) .scnpurch-table td:nth-child(n+4):not(:nth-child(8)):not(:nth-child(9)) { font-family: var(--font-mono) !important; }
-:is(#scnpurch, #subcon-scn) .scnpurch-table tbody tr:hover td { background: #1b221f !important; }
+:is(#scnpurch, #subcon-scn) .scnpurch-table tbody tr:hover td { background: var(--pc-hover) !important; }
 :is(#scnpurch, #subcon-scn) .scnpurch-table td input {
   height: 28px !important;
   font: 12px var(--font-sans) !important;
-  border: 1px solid #6a7772 !important;
+  border: 1px solid var(--pc-control) !important;
   border-radius: 6px !important;
-  background: #0f1312 !important;
+  background: var(--pc-field) !important;
 }
 :is(#scnpurch, #subcon-scn) .scnpurch-table td input[type="number"] { text-align: right !important; font-family: var(--font-mono) !important; }
-:is(#scnpurch, #subcon-scn) .scnpurch-table td input:focus { border-color: #c8843a !important; background: #0f1312 !important; }
-:is(#scnpurch, #subcon-scn) :is(#scnpurch-unit-guide, #subcon-scn-unit-guide) { flex-shrink: 0 !important; margin: 8px 0 0 !important; font: 400 11px var(--font-sans) !important; color: #84918c !important; }
+:is(#scnpurch, #subcon-scn) .scnpurch-table td input:focus { border-color: var(--pc-cobalt) !important; background: var(--pc-field) !important; }
+:is(#scnpurch, #subcon-scn) :is(#scnpurch-unit-guide, #subcon-scn-unit-guide) { flex-shrink: 0 !important; margin: 8px 0 0 !important; font: 400 11px var(--font-sans) !important; color: var(--pc-muted) !important; }
 
 /* Footer: Search SCN on the left (moved in by dockChrome), buttons on the right */
 :is(#scnpurch, #subcon-scn) .scnpurch-toolbar {
@@ -192,12 +192,12 @@ html.erp-compact :is(#scnpurch, #subcon-scn) .scnpurch-form-grid > * { grid-colu
   gap: 8px 12px !important;
   margin: 0 !important;
   padding: 8px 0 0 !important;
-  border-top: 1px solid #29302d !important;
+  border-top: 1px solid var(--pc-border) !important;
 }
 :is(#scnpurch, #subcon-scn) .scnpurch-btn-group { gap: 8px !important; }
 :is(#scnpurch, #subcon-scn) .scnpurch-toolbar .btn { height: 34px !important; padding: 0 14px !important; }
 :is(#scnpurch, #subcon-scn) .scnpurch-search-box { gap: 8px !important; margin: 0 auto 0 0 !important; }
-:is(#scnpurch, #subcon-scn) .scnpurch-search-box label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+:is(#scnpurch, #subcon-scn) .scnpurch-search-box label { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 :is(#scnpurch, #subcon-scn) :is(#scnpurch-search-id, #subcon-scn-search-id) { width: 110px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
 html.erp-medium :is(#scnpurch, #subcon-scn) .scnpurch-btn-group .btn[id$="-first"], html.erp-medium :is(#scnpurch, #subcon-scn) .scnpurch-btn-group .btn[id$="-last"] { display: none !important; } /* Prev / Next stay; keeps the touch-size footer on one line */
 }

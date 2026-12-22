@@ -10,19 +10,19 @@
 @layer legacy {
 
 :root {
-  --sh-frame: #101312;
-  --sh-canvas: #121614;
-  --sh-raise: #161b19;
-  --sh-hover: #1b221f;
-  --sh-field: #0f1312;
-  --sh-ink: #e4e8e6;
-  --sh-ink-2: #b8c2be;
-  --sh-muted: #8e9b96;
-  --sh-rule: #29302d;
-  --sh-control: #6a7772;
-  --sh-copper: #c8843a;
-  --sh-copper-ink: #e8a964;
-  --sh-copper-tint: oklch(66% 0.12 62 / 0.15);
+  --sh-frame: var(--pc-frame);
+  --sh-canvas: var(--pc-canvas);
+  --sh-raise: var(--pc-surface);
+  --sh-hover: var(--pc-hover);
+  --sh-field: var(--pc-field);
+  --sh-ink: var(--pc-ink);
+  --sh-ink-2: var(--pc-ink-2);
+  --sh-muted: var(--pc-muted);
+  --sh-rule: var(--pc-border);
+  --sh-control: var(--pc-control);
+  --sh-copper: var(--pc-cobalt);
+  --sh-copper-ink: var(--pc-cobalt-ink);
+  --sh-copper-tint: var(--pc-cobalt-tint);
 }
 
 /* The frame takes the window theme's tokens, so the existing shell rules turn dark */
@@ -45,7 +45,7 @@ header.main-bar, #erp-tab-strip, #tamba-app-footer, #main-window > .workspace, #
   --primary: var(--sh-copper) !important;
   --primary-subtle: var(--sh-copper-tint) !important;
   --foundry-teal: var(--sh-copper) !important;
-  color-scheme: dark;
+  color-scheme: inherit;
   color: var(--sh-ink-2) !important;
 }
 

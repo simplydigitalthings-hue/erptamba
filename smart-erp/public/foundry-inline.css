@@ -13,11 +13,11 @@
 @layer legacy {
 
 :root {
-  --fi-panel: #1b221f;
-  --fi-bar: #101312;
-  --fi-rule: #29302d;
-  --fi-ink: #e4e8e6;
-  --fi-muted: #8e9b96;
+  --fi-panel: var(--pc-hover);
+  --fi-bar: var(--pc-frame);
+  --fi-rule: var(--pc-border);
+  --fi-ink: var(--pc-ink);
+  --fi-muted: var(--pc-muted);
   --fi-bad: #e8907a;
   --fi-good: #8fcfa8;
   --fi-link: #a9c4dc;

@@ -84,6 +84,35 @@
         }
       }
     },
+    scnpurch: {
+      chain: "procurement",
+      docNo: () => (val("#scnpurch-id") ? `SCN #${val("#scnpurch-id")}` : "New SCN"),
+      party: () => (document.getElementById("scnpurch-card-vendor")?.textContent || "").trim() || "From GRN",
+      date: () => val("#scnpurch-date") || "-",
+      total: () => (selText("#scnpurch-dest-store") ? `To: ${selText("#scnpurch-dest-store")}` : "-"),
+      upstream: () => {
+        const grn = selText("#scnpurch-grn-no");
+        return grn && !grn.includes("Select") ? { key: "grn", label: `GRN ${grn}` } : null;
+      },
+      nextLabel: "Record Purchase Bill",
+      nextAction: () => {
+        hideInspector();
+        if (typeof window.openInvPurch === "function") window.openInvPurch();
+      }
+    },
+    invpurch: {
+      chain: "procurement",
+      docNo: () => (val("#invpurch-no") || "New Purchase Bill"),
+      party: () => selText("#invpurch-vendor") || "Not selected",
+      date: () => val("#invpurch-date") || "-",
+      total: () => (val("#invpurch-tot-val") ? `Rs. ${val("#invpurch-tot-val")}` : "-"),
+      upstream: () => null,
+      nextLabel: "Record Payment (Cashflow)",
+      nextAction: () => {
+        hideInspector();
+        if (typeof window.openCashflowHub === "function") window.openCashflowHub();
+      }
+    },
     quote: {
       chain: "sales",
       docNo: () => ((val("#quote-prefix") + val("#quote-no")).trim() || "New Quote"),
@@ -101,6 +130,22 @@
         } else if (window.openMfgPO || window.openMfgPo) {
           (window.openMfgPO || window.openMfgPo)(true);
         }
+      }
+    },
+    mfgpo: {
+      chain: "sales",
+      docNo: () => (val("#mfgpo-no") || "New Customer PO"),
+      party: () => selText("#mfgpo-cust") || "Not selected",
+      date: () => val("#mfgpo-date") || "-",
+      total: () => (val("#mfgpo-tot-val") ? `Rs. ${val("#mfgpo-tot-val")}` : "-"),
+      upstream: () => {
+        const q = val("#mfgpo-quote-no");
+        return q ? { key: "quote", label: `Quote ${q}` } : null;
+      },
+      nextLabel: "Create Delivery Challan",
+      nextAction: () => {
+        hideInspector();
+        if (typeof window.openDC === "function") window.openDC();
       }
     },
     dc: {

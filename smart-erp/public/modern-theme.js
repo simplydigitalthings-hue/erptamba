@@ -9,30 +9,65 @@
 
 (function () {
   const THEME_STORAGE_KEY = "smart_erp_theme";
+  const FLOOR_STORAGE_KEY = "smart_erp_floor_mode";
 
-  // 1. THEME ENGINE (Dark / Light Mode)
-  // One mode only: the Foundry dark windows are part of light mode, so the old dark mode and its toggle are gone.
-  // A saved "dark" choice from before is ignored and overwritten.
+  // 1. THEME ENGINE (Precision Cockpit Dark / Light Parity + Shop-Floor Mode)
   function getPreferredTheme() {
-    return "light";
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch {}
+    return "dark";
   }
 
   function applyTheme(theme) {
+    const next = theme === "light" ? "light" : "dark";
     const root = document.documentElement;
-    root.setAttribute("data-theme", theme);
-    if (document.body) document.body.setAttribute("data-theme", theme);
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    root.setAttribute("data-theme", next);
+    if (document.body) document.body.setAttribute("data-theme", next);
+    try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
 
-    // Update theme toggle button while preserving its SVG icon
-    const btn = document.getElementById("btn-toggle-theme");
-    if (btn) {
-      const label = btn.querySelector(".theme-label");
-      const text = theme === "dark" ? "Light Theme" : "Dark Theme";
-      if (label) label.textContent = text;
-      else btn.textContent = text;
-      btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
-      btn.setAttribute("title", `Switch to ${theme === "dark" ? "Light" : "Dark"} Mode`);
+    const menuBtn = document.getElementById("topbar-btn-theme-mode");
+    if (menuBtn) {
+      const pill = menuBtn.querySelector(".erp-mode-pill");
+      if (pill) pill.textContent = next === "light" ? "Light" : "Dark";
+      menuBtn.setAttribute("aria-pressed", next === "light" ? "true" : "false");
     }
+  }
+
+  function toggleThemeMode() {
+    const cur = document.documentElement.getAttribute("data-theme") || getPreferredTheme();
+    const next = cur === "light" ? "dark" : "light";
+    applyTheme(next);
+    return next;
+  }
+
+  function getPreferredFloorMode() {
+    try {
+      return localStorage.getItem(FLOOR_STORAGE_KEY) === "on";
+    } catch {}
+    return false;
+  }
+
+  function applyFloorMode(enabled) {
+    const isOn = Boolean(enabled);
+    const root = document.documentElement;
+    if (isOn) root.setAttribute("data-floor-mode", "on");
+    else root.removeAttribute("data-floor-mode");
+    try { localStorage.setItem(FLOOR_STORAGE_KEY, isOn ? "on" : "off"); } catch {}
+
+    const btn = document.getElementById("topbar-btn-floor-mode");
+    if (btn) {
+      const pill = btn.querySelector(".erp-mode-pill");
+      if (pill) pill.textContent = isOn ? "On" : "Off";
+      btn.setAttribute("aria-pressed", isOn ? "true" : "false");
+    }
+  }
+
+  function toggleFloorMode() {
+    const next = document.documentElement.getAttribute("data-floor-mode") !== "on";
+    applyFloorMode(next);
+    return next;
   }
 
   // 2. NON-BLOCKING TOAST NOTIFICATION SYSTEM
@@ -320,12 +355,118 @@
     };
   }
 
+  // 4B. GLOBAL NON-BLOCKING LOADING INDICATOR (Top Cobalt Bar + Slow-Load Pill)
+  let loaderInFlight = 0;
+  let loaderShowTimer = null;
+  let loaderPillTimer = null;
+  let loaderHideTimer = null;
+
+  function ensureLoaderEls() {
+    if (!document.body) return null;
+    let bar = document.getElementById("erp-top-loader");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "erp-top-loader";
+      bar.setAttribute("aria-hidden", "true");
+      document.body.appendChild(bar);
+    }
+    let pill = document.getElementById("erp-loading-pill");
+    if (!pill) {
+      pill = document.createElement("div");
+      pill.id = "erp-loading-pill";
+      pill.setAttribute("role", "status");
+      pill.setAttribute("aria-live", "polite");
+      pill.innerHTML = '<span class="erp-spinner-ring" aria-hidden="true"></span><span>Loading...</span>';
+      document.body.appendChild(pill);
+    }
+    return { bar, pill };
+  }
+
+  function startGlobalLoad() {
+    loaderInFlight++;
+    if (loaderHideTimer) { clearTimeout(loaderHideTimer); loaderHideTimer = null; }
+    if (loaderInFlight === 1) {
+      // Delay 100ms so instant cached calls never flicker
+      loaderShowTimer = setTimeout(() => {
+        const els = ensureLoaderEls();
+        if (els && loaderInFlight > 0) {
+          els.bar.classList.remove("is-done");
+          els.bar.classList.add("is-loading");
+        }
+      }, 100);
+      // Show subtle bottom-right spinner pill only for longer loads (> 550ms)
+      loaderPillTimer = setTimeout(() => {
+        const els = ensureLoaderEls();
+        if (els && loaderInFlight > 0) {
+          els.pill.classList.add("is-visible");
+        }
+      }, 550);
+    }
+  }
+
+  function endGlobalLoad() {
+    loaderInFlight = Math.max(0, loaderInFlight - 1);
+    if (loaderInFlight > 0) return;
+    if (loaderShowTimer) { clearTimeout(loaderShowTimer); loaderShowTimer = null; }
+    if (loaderPillTimer) { clearTimeout(loaderPillTimer); loaderPillTimer = null; }
+    const els = ensureLoaderEls();
+    if (!els) return;
+    els.pill.classList.remove("is-visible");
+    if (els.bar.classList.contains("is-loading")) {
+      els.bar.classList.add("is-done");
+      loaderHideTimer = setTimeout(() => {
+        els.bar.classList.remove("is-loading", "is-done");
+      }, 180);
+    }
+  }
+
+  function installFetchLoader() {
+    if (typeof window.fetch !== "function" || window.fetch._erpLoaderWrapped) return;
+    const origFetch = window.fetch.bind(window);
+    const wrapped = function (...args) {
+      const rawUrl = typeof args[0] === "string" ? args[0] : (args[0] && args[0].url) || "";
+      const isSilentBg = /\/api\/(metal-rates|notifications|ping|health)/i.test(rawUrl);
+      if (isSilentBg) return origFetch(...args);
+      startGlobalLoad();
+      try {
+        const p = origFetch(...args);
+        if (p && typeof p.finally === "function") {
+          return p.finally(endGlobalLoad);
+        }
+        endGlobalLoad();
+        return p;
+      } catch (err) {
+        endGlobalLoad();
+        throw err;
+      }
+    };
+    wrapped._erpLoaderWrapped = true;
+    window.fetch = wrapped;
+  }
+
+  installFetchLoader();
+
   // 5. BOOTSTRAP MODERN UI ON LOAD
   function initModernUI() {
-    // Apply preferred theme immediately
-    const theme = getPreferredTheme();
-    applyTheme(theme);
+    applyTheme(getPreferredTheme());
+    applyFloorMode(getPreferredFloorMode());
 
+    const themeBtn = document.getElementById("topbar-btn-theme-mode");
+    if (themeBtn && !themeBtn.dataset.boundTheme) {
+      themeBtn.dataset.boundTheme = "1";
+      themeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleThemeMode();
+      });
+    }
+    const floorBtn = document.getElementById("topbar-btn-floor-mode");
+    if (floorBtn && !floorBtn.dataset.boundFloor) {
+      floorBtn.dataset.boundFloor = "1";
+      floorBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleFloorMode();
+      });
+    }
   }
 
   // Initialize immediately or on DOMContentLoaded
@@ -338,6 +479,9 @@
   // Expose global APIs
   window.showToast = showToast;
   window.applyTheme = applyTheme;
+  window.toggleThemeMode = toggleThemeMode;
+  window.applyFloorMode = applyFloorMode;
+  window.toggleFloorMode = toggleFloorMode;
   window.initTablePagination = initTablePagination;
   window.debounce = debounce;
 })();

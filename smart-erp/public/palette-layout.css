@@ -11,15 +11,15 @@
 
 :root {
   --pl-scrim: oklch(12% 0.006 160 / 0.6);
-  --pl-paper: #161b19;
-  --pl-raise: #1f2723;
-  --pl-ink: #e4e8e6;
-  --pl-ink-2: #b8c2be;
-  --pl-muted: #8e9b96;
-  --pl-rule: #29302d;
-  --pl-control: #6a7772;
-  --pl-copper: #c8843a;
-  --pl-copper-ink: #e8a964;
+  --pl-paper: var(--pc-surface);
+  --pl-raise: var(--pc-hover);
+  --pl-ink: var(--pc-ink);
+  --pl-ink-2: var(--pc-ink-2);
+  --pl-muted: var(--pc-muted);
+  --pl-rule: var(--pc-border);
+  --pl-control: var(--pc-control);
+  --pl-copper: var(--pc-cobalt);
+  --pl-copper-ink: var(--pc-cobalt-ink);
 }
 
 #cmd-palette-modal.cmd-palette-backdrop { background: var(--pl-scrim) !important; padding-top: 12vh !important; }
@@ -32,7 +32,7 @@
   border-radius: 10px !important;
   box-shadow: none !important;
   color: var(--pl-ink-2) !important;
-  color-scheme: dark;
+  color-scheme: inherit;
   font-family: var(--font-sans) !important;
 }
 

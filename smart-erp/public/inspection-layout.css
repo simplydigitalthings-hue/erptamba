@@ -14,7 +14,7 @@
 /* Title bar */
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-titlebar {
   display: flex !important; align-items: center !important; flex-wrap: wrap !important; gap: 8px 12px !important; flex-shrink: 0 !important;
-  min-height: 48px !important; padding: 8px 16px !important; background: #101312 !important; border-bottom: 1px solid #29302d !important; color: #e4e8e6 !important;
+  min-height: 48px !important; padding: 8px 16px !important; background: var(--pc-frame) !important; border-bottom: 1px solid var(--pc-border) !important; color: var(--pc-ink) !important;
 }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-title { font-size: 14px !important; margin-right: auto !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-titlebar > .erp-wizard-bar { flex: 0 1 auto !important; width: auto !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; }
@@ -31,65 +31,65 @@
 
 /* Cards: the head fieldsets and the inline-styled strips under them */
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-panel {
-  min-width: 0 !important; margin: 0 !important; padding: 12px !important; background: #161b19 !important; border: 1px solid #29302d !important; border-radius: 12px !important;
+  min-width: 0 !important; margin: 0 !important; padding: 12px !important; background: var(--pc-surface) !important; border: 1px solid var(--pc-border) !important; border-radius: 12px !important;
 }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-panel > legend {
   float: left !important; width: 100% !important; margin: 0 0 8px !important; padding: 0 !important;
-  font: 700 10px/1.2 var(--font-sans) !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; color: #c8843a !important;
+  font: 700 10px/1.2 var(--font-sans) !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; color: var(--pc-cobalt) !important;
 }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-panel > legend + * { clear: both !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div[style*="background: #e8"] {
-  padding: 8px 12px !important; background: #161b19 !important; border: 1px solid #29302d !important; border-radius: 12px !important; flex-wrap: wrap !important; gap: 8px 12px !important;
+  padding: 8px 12px !important; background: var(--pc-surface) !important; border: 1px solid var(--pc-border) !important; border-radius: 12px !important; flex-wrap: wrap !important; gap: 8px 12px !important;
 }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-panel > div, :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div[style*="background: #e8"] { row-gap: 8px !important; column-gap: 8px !important; }
 
 /* Labels and inline legacy text colours (black, navy, maroon) -> theme */
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content label,
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content span[style*="font-weight: bold"] {
-  font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important;
+  font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important;
 }
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content [style*="color: #000080"], :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content [style*="color: #003366"] { color: #b8c2be !important; }
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content label[style*="color: #800000"] { color: #c8843a !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content [style*="color: #000080"], :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content [style*="color: #003366"] { color: var(--pc-ink-2) !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content label[style*="color: #800000"] { color: var(--pc-cobalt) !important; }
 
 /* Controls: one height, readable; read-only boxes recessed instead of light grey */
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select) {
   height: 30px !important; font-size: 12px !important; border-radius: 6px !important;
 }
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content input[readonly] { background: #121614 !important; color: #e6ece9 !important; font-family: var(--font-mono) !important; }
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content input[style*="color: #800000"] { color: #e6ece9 !important; font-family: var(--font-mono) !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content input[readonly] { background: var(--pc-canvas) !important; color: var(--pc-ink) !important; font-family: var(--font-mono) !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content input[style*="color: #800000"] { color: var(--pc-ink) !important; font-family: var(--font-mono) !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div:not(.invmfg-toolbar):not(.scnpurch-toolbar) .btn { height: 30px !important; padding: 0 12px !important; font-size: 12px !important; }
 /* old inline blue / red button paint -> theme secondary; Delete Last Row keeps a danger outline */
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content .btn[style*="background: #2b5797"] { background: #1b221f !important; color: #e6ece9 !important; border: 1px solid #3a433f !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content .btn[style*="background: #2b5797"] { background: var(--pc-hover) !important; color: var(--pc-ink) !important; border: 1px solid var(--pc-border) !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content .btn[style*="background: #a80000"] { background: transparent !important; color: #e07a77 !important; border: 1px solid #6b3433 !important; }
 
 /* Measurement / parameter grid: fills the rest and scrolls inside itself; head row stays put */
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div:has(> table) {
   flex: 1 1 0 !important; min-height: 180px !important; max-height: none !important; overflow: auto !important;
-  background: #161b19 !important; border: 1px solid #29302d !important; border-radius: 12px !important;
+  background: var(--pc-surface) !important; border: 1px solid var(--pc-border) !important; border-radius: 12px !important;
 }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table { background: transparent !important; border-collapse: collapse !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table thead,
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table thead tr,
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table th { position: sticky !important; top: 0 !important; z-index: 2 !important; background: #121614 !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table th { position: sticky !important; top: 0 !important; z-index: 2 !important; background: var(--pc-canvas) !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table th {
-  padding: 8px 6px !important; border: 0 !important; border-bottom: 1px solid #29302d !important;
-  font: 700 10px/1.2 var(--font-sans) !important; letter-spacing: 0.06em !important; text-transform: uppercase !important; color: #8e9b96 !important; white-space: nowrap !important;
+  padding: 8px 6px !important; border: 0 !important; border-bottom: 1px solid var(--pc-border) !important;
+  font: 700 10px/1.2 var(--font-sans) !important; letter-spacing: 0.06em !important; text-transform: uppercase !important; color: var(--pc-muted) !important; white-space: nowrap !important;
 }
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table td { padding: 4px 6px !important; border: 0 !important; border-bottom: 1px solid #1f2522 !important; background: transparent !important; color: #e6ece9 !important; font-size: 12px !important; }
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table td input { height: 28px !important; font: 12px var(--font-mono) !important; border-radius: 6px !important; background: #121614 !important; border: 1px solid #29302d !important; color: #e6ece9 !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table td { padding: 4px 6px !important; border: 0 !important; border-bottom: 1px solid var(--pc-border-subtle) !important; background: transparent !important; color: var(--pc-ink) !important; font-size: 12px !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table td input { height: 28px !important; font: 12px var(--font-mono) !important; border-radius: 6px !important; background: var(--pc-canvas) !important; border: 1px solid var(--pc-border) !important; color: var(--pc-ink) !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table tbody tr { background: transparent !important; } /* rows carry inline white / pale-blue stripes */
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table tbody tr:hover td { background: #1b221f !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) .invmfg-content > div > table tbody tr:hover td { background: var(--pc-hover) !important; }
 
 /* Footer: one row where it fits, buttons grouped, stays in view */
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.invmfg-toolbar, .scnpurch-toolbar) {
   display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-end !important; gap: 8px 12px !important;
-  margin: 0 !important; padding: 8px 0 !important; border: 0 !important; border-top: 1px solid #29302d !important; border-radius: 0 !important;
-  position: sticky !important; bottom: 0 !important; z-index: 220 !important; background: #161b19 !important;
+  margin: 0 !important; padding: 8px 0 !important; border: 0 !important; border-top: 1px solid var(--pc-border) !important; border-radius: 0 !important;
+  position: sticky !important; bottom: 0 !important; z-index: 220 !important; background: var(--pc-surface) !important;
 }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.invmfg-toolbar, .scnpurch-toolbar) > div { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 6px !important; margin: 0 !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.invmfg-toolbar, .scnpurch-toolbar) > div:has(input[id$="-search-no"]) { order: -1 !important; margin-right: auto !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.invmfg-toolbar, .scnpurch-toolbar) input[id$="-search-no"] { width: 110px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
-:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.invmfg-toolbar, .scnpurch-toolbar) label { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
+:is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.invmfg-toolbar, .scnpurch-toolbar) label { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
 :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.invmfg-toolbar, .scnpurch-toolbar) .btn { height: 34px !important; margin: 0 !important; padding: 0 12px !important; }
 html.erp-medium :is(#inspection-random, #inspection-inde, #inspection-sc, #inspection-in) :is(.btn[id$="-btn-first"], .btn[id$="-btn-last"]) { display: none !important; }
 

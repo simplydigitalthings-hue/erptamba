@@ -10,19 +10,19 @@
 @layer legacy {
 
 :root {
-  --sb-paper: #101312;
-  --sb-raise: #1b221f;
-  --sb-field: #0f1312;
-  --sb-ink: #e4e8e6;
-  --sb-ink-2: #b8c2be;
-  --sb-muted: #8e9b96;
-  --sb-rule: #29302d;
-  --sb-rule-strong: #3d4945;
-  --sb-control: #6a7772;
-  --sb-copper: #c8843a;
-  --sb-copper-ink: #e8a964;
-  --sb-copper-tint: oklch(66% 0.12 62 / 0.15);
-  --sb-copper-tint-strong: oklch(66% 0.12 62 / 0.24);
+  --sb-paper: var(--pc-frame);
+  --sb-raise: var(--pc-hover);
+  --sb-field: var(--pc-field);
+  --sb-ink: var(--pc-ink);
+  --sb-ink-2: var(--pc-ink-2);
+  --sb-muted: var(--pc-muted);
+  --sb-rule: var(--pc-border);
+  --sb-rule-strong: var(--pc-control);
+  --sb-control: var(--pc-control);
+  --sb-copper: var(--pc-cobalt);
+  --sb-copper-ink: var(--pc-cobalt-ink);
+  --sb-copper-tint: var(--pc-cobalt-tint);
+  --sb-copper-tint-strong: var(--pc-cobalt-tint-strong);
 }
 
 /* Width: 248px on desktop only; the phone drawer and a collapsed rail keep their own widths */
@@ -54,7 +54,7 @@
   --brass: var(--sb-copper) !important;
   --sb-dur: 120ms;
   --sb-ease: cubic-bezier(0.2, 0, 0, 1);
-  color-scheme: dark;
+  color-scheme: inherit;
 
   padding: 12px 8px !important;
   gap: 2px !important;

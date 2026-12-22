@@ -18,9 +18,9 @@
   flex-shrink: 0 !important;
   min-height: 48px !important;
   padding: 8px 16px !important;
-  background: #101312 !important;
-  border-bottom: 1px solid #29302d !important;
-  color: #e4e8e6 !important;
+  background: var(--pc-frame) !important;
+  border-bottom: 1px solid var(--pc-border) !important;
+  color: var(--pc-ink) !important;
   font-size: 14px !important;
 }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-titlebar > .erp-wizard-bar {
@@ -56,7 +56,7 @@
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-po-type-fieldset { display: flex !important; align-items: center !important; gap: 16px !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-po-type-fieldset > legend { float: left !important; margin: 0 !important; padding: 0 !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-type-checkboxes { gap: 20px !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-type-checkboxes label { display: inline-flex !important; align-items: center !important; gap: 6px !important; font: 500 12px var(--font-sans) !important; color: #b8c2be !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-type-checkboxes label { display: inline-flex !important; align-items: center !important; gap: 6px !important; font: 500 12px var(--font-sans) !important; color: var(--pc-ink-2) !important; }
 
 /* Head: two cards */
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid { display: grid !important; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important; gap: 12px !important; align-items: stretch !important; margin: 0 !important; }
@@ -70,8 +70,8 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
   min-width: 0 !important;
   margin: 0 !important;
   padding: 12px !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-fieldset, html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-right-panel { grid-template-columns: minmax(0, 1fr) !important; }
@@ -87,7 +87,7 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
   font: 700 10px/1.2 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
-  color: #c8843a !important;
+  color: var(--pc-cobalt) !important;
 }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-right-panel::before { content: "Order details"; float: none !important; }
 /* Rows that need the full card width: textareas, two-control groups, notes, hint boxes */
@@ -106,19 +106,19 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
   padding: 0 !important;
   font-size: 11px !important;
   font-weight: 400 !important;
-  color: #8e9b96 !important;
+  color: var(--pc-muted) !important;
   text-align: left !important;
   white-space: nowrap !important;
 }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid label:has(input[type="checkbox"]) { display: inline-flex !important; align-items: center !important; gap: 6px !important; color: #b8c2be !important; white-space: normal !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid span:not(.mfgpo-field-err) { font-size: 11px !important; color: #84918c !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid label:has(input[type="checkbox"]) { display: inline-flex !important; align-items: center !important; gap: 6px !important; color: var(--pc-ink-2) !important; white-space: normal !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid span:not(.mfgpo-field-err) { font-size: 11px !important; color: var(--pc-muted) !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid input:not([type="checkbox"]), :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid select { height: 30px !important; font-size: 12px !important; border-radius: 6px !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid textarea { min-height: 52px !important; height: 52px !important; padding: 6px 10px !important; border-radius: 6px !important; font: 12px/1.45 var(--font-sans) !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid div[style*="padding-left"] { padding: 0 !important; min-height: 0 !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-header-grid div[style*="text-align: right"] { display: none !important; } /* "* Optional Fields": marked on the labels */
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-shortcuts-box { margin: 0 !important; padding: 8px 0 0 !important; border-top: 1px solid #29302d !important; gap: 8px !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-shortcuts-box { margin: 0 !important; padding: 8px 0 0 !important; border-top: 1px solid var(--pc-border) !important; gap: 8px !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-note-blue { display: none !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-shortcuts-list, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-shortcuts-list div { display: flex !important; flex-wrap: wrap !important; gap: 2px 16px !important; margin: 0 !important; font: 400 11px/1.5 var(--font-sans) !important; color: #84918c !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-shortcuts-list, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-shortcuts-list div { display: flex !important; flex-wrap: wrap !important; gap: 2px 16px !important; margin: 0 !important; font: 400 11px/1.5 var(--font-sans) !important; color: var(--pc-muted) !important; }
 
 /* Line adder strips (inline-styled boxes above or below the items): a quiet inset card */
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container):not(.mfgpo-grid-container), :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[id$="-line-form"] {
@@ -127,21 +127,21 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
   align-items: flex-end !important;
   gap: 8px 12px !important;
   padding: 8px 12px !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
-  color: #b8c2be !important;
+  color: var(--pc-ink-2) !important;
   font: 400 12px var(--font-sans) !important;
 }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) > div[style*="grid"] { flex: 1 1 100% !important; gap: 8px !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) label, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[id$="-line-form"] label { font-size: 11px !important; font-weight: 400 !important; color: #8e9b96 !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) > div:first-child:not([style*="grid"]) { flex: 1 1 100% !important; font: 700 10px/1.2 var(--font-sans) !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; color: #c8843a !important; margin: 0 !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) label, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[id$="-line-form"] label { font-size: 11px !important; font-weight: 400 !important; color: var(--pc-muted) !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) > div:first-child:not([style*="grid"]) { flex: 1 1 100% !important; font: 700 10px/1.2 var(--font-sans) !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; color: var(--pc-cobalt) !important; margin: 0 !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) input:not([type="checkbox"]), :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) select,
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[id$="-line-form"] input, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[id$="-line-form"] select { height: 30px !important; font-size: 12px !important; border-radius: 6px !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="background"]:not(.mfgpo-table-container) .btn, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[id$="-line-form"] .btn { height: 30px !important; padding: 0 12px !important; font-size: 12px !important; }
 /* Item guide / status line under the grid */
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="space-between"] { background: none !important; border: 0 !important; padding: 0 2px !important; align-items: center !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="space-between"] span { font: 400 11px var(--font-sans) !important; color: #84918c !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) > .mfgpo-body > div[style*="space-between"] span { font: 400 11px var(--font-sans) !important; color: var(--pc-muted) !important; }
 
 /* Items: fill the rest and scroll inside; table head stays put */
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid-wrap, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid-container, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table-container {
@@ -149,8 +149,8 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
   min-height: 160px !important;
   max-height: none !important;
   overflow: auto !important;
-  background: #161b19 !important;
-  border: 1px solid #29302d !important;
+  background: var(--pc-surface) !important;
+  border: 1px solid var(--pc-border) !important;
   border-radius: 12px !important;
 }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table { width: 100% !important; min-width: 760px !important; background: transparent !important; border-collapse: collapse !important; }
@@ -159,9 +159,9 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
   top: 0 !important;
   z-index: 2 !important;
   padding: 6px 8px !important;
-  background: #101312 !important;
-  color: #84918c !important;
-  border-color: #29302d !important;
+  background: var(--pc-frame) !important;
+  color: var(--pc-muted) !important;
+  border-color: var(--pc-border) !important;
   box-shadow: none !important;
   font: 600 10px/1.25 var(--font-sans) !important;
   letter-spacing: 0.08em !important;
@@ -172,13 +172,13 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid td, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table td {
   height: auto !important;
   padding: 4px 8px !important;
-  background: #161b19 !important;
-  color: #e4e8e6 !important;
-  border-color: #1f2523 !important;
+  background: var(--pc-surface) !important;
+  color: var(--pc-ink) !important;
+  border-color: var(--pc-border-subtle) !important;
   font: 12px var(--font-sans) !important;
   vertical-align: middle !important;
 }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid tbody tr:hover td, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table tbody tr:hover td { background: #1b221f !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid tbody tr:hover td, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table tbody tr:hover td { background: var(--pc-hover) !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid td input, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table td input, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid td select, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table td select { height: 28px !important; font: 12px var(--font-mono) !important; border-radius: 6px !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid td .btn, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table td .btn, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-grid td button, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-table td button { height: 26px !important; padding: 0 8px !important; font-size: 11px !important; }
 
@@ -192,16 +192,16 @@ html.erp-compact :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #sub
   gap: 8px 12px !important;
   margin: 0 !important;
   padding: 8px 0 !important;
-  border-top: 1px solid #29302d !important;
+  border-top: 1px solid var(--pc-border) !important;
   position: sticky !important; /* not every footer here has .erp-window-actions, which carries the theme sticky rule */
   bottom: 0 !important;
   z-index: 220 !important;
-  background: #161b19 !important;
+  background: var(--pc-surface) !important;
 }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-nav-btns { margin-right: auto !important; } /* SubCon PO: record arrows + search on the left */
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-group { display: flex !important; align-items: center !important; gap: 8px !important; margin: 0 auto 0 0 !important; order: -1 !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-group label, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-lbl { font-size: 11px !important; font-weight: 600 !important; color: #8e9b96 !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-group label:has(input) { display: inline-flex !important; align-items: center !important; gap: 6px !important; font-weight: 500 !important; color: #b8c2be !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-group label, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-lbl { font-size: 11px !important; font-weight: 600 !important; color: var(--pc-muted) !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-group label:has(input) { display: inline-flex !important; align-items: center !important; gap: 6px !important; font-weight: 500 !important; color: var(--pc-ink-2) !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-group input[type="text"]:first-of-type, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-search-input { width: 130px !important; height: 30px !important; font-family: var(--font-mono) !important; border-radius: 6px !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-actions, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-action-buttons, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-buttons-row { display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-end !important; gap: 8px 12px !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-action-crud, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-action-nav, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-action-misc, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-btn-group, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-nav-btns, :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) .mfgpo-action-btns { display: flex !important; align-items: center !important; gap: 6px !important; }
@@ -224,19 +224,19 @@ html body :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-
 /* SubCon DC In: its footer row has no class; matched by the Save button it holds */
 #subcon-dc-in div:has(> div > #subcondcin-btn-save) {
   display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: space-between !important; gap: 8px 12px !important;
-  margin: 0 !important; padding: 8px 0 !important; border-top: 1px solid #29302d !important;
-  position: sticky !important; bottom: 0 !important; z-index: 220 !important; background: #161b19 !important;
+  margin: 0 !important; padding: 8px 0 !important; border-top: 1px solid var(--pc-border) !important;
+  position: sticky !important; bottom: 0 !important; z-index: 220 !important; background: var(--pc-surface) !important;
 }
 #subcon-dc-in div:has(> div > #subcondcin-btn-save) .btn { height: 34px !important; min-width: 0 !important; margin: 0 !important; padding: 0 12px !important; font-size: 13px !important; }
 #subcon-dc-in div:has(> div > #subcondcin-btn-save) > div { gap: 6px !important; flex-wrap: wrap !important; }
-#subcon-dc-in div:has(> div > #subcondcin-btn-save) label { color: #b8c2be !important; font-size: 12px !important; gap: 6px !important; }
+#subcon-dc-in div:has(> div > #subcondcin-btn-save) label { color: var(--pc-ink-2) !important; font-size: 12px !important; gap: 6px !important; }
 #subcon-dc-in #subcondcin-txt-go { width: 90px !important; height: 30px !important; font-family: var(--font-mono) !important; }
 
 /* Inline legacy text colours (navy, grey, red on the old light panels) are unreadable on graphite: map them to the theme */
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #003366"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #000080"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #0000cc"] { color: #b8c2be !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) span[style*="color: #666"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="color: #666"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) span[style*="color: #777"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) span[style*="color: #888"] { color: #8e9b96 !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #003366"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #000080"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #0000cc"] { color: var(--pc-ink-2) !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) span[style*="color: #666"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="color: #666"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) span[style*="color: #777"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) span[style*="color: #888"] { color: var(--pc-muted) !important; }
 :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) span[style*="color: #cc0000"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) label[style*="color: #cc0000"] { color: #e07a77 !important; }
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #0000cc"][style*="underline"] { color: #c8843a !important; } /* old blue text links */
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) [style*="color: #0000cc"][style*="underline"] { color: var(--pc-cobalt) !important; } /* old blue text links */
 /* Inline light hint boxes */
-:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="background: #fdfae6"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="background: #ffffe1"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="background: #fffbe6"] { background: #1b221f !important; border: 1px solid #29302d !important; color: #8e9b96 !important; }
+:is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="background: #fdfae6"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="background: #ffffe1"], :is(#labour-po, #labour-dc-in, #labour-dc-out, #subcon-po, #subcon-dc-out, #subcon-dc-in) div[style*="background: #fffbe6"] { background: var(--pc-hover) !important; border: 1px solid var(--pc-border) !important; color: var(--pc-muted) !important; }
 }

@@ -99,7 +99,7 @@
     }
     const finG = rawFinG > 0 ? (grossG > 0 ? Math.min(grossG, rawFinG) : rawFinG) : grossG;
     const finKg = r4(finG / 1000);
-    const burnPct = isBlank(inp.burningLossPct) ? 2 : Math.max(0, Math.min(25, num(inp.burningLossPct)));
+    const burnPct = Math.max(0, Math.min(25, num(inp.burningLossPct)));
     const rawScrapG = Math.max(0, grossG - finG);
     const recScrapG = r3(Math.max(0, rawScrapG - r3(rawScrapG * (burnPct / 100))));
     const recScrapKg = r4(recScrapG / 1000);
@@ -247,7 +247,7 @@
             <label class="be-field"><span>Rod Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-rodrate" value="${v(inp.rodRatePerKg)}" placeholder="Mandi: ${state.liveRates.rodRatePerKg || "-"}"></label>
             <label class="be-field"><span>Scrap / Chhil Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-scraprate" value="${v(inp.scrapRatePerKg)}" placeholder="Mandi: ${state.liveRates.scrapRatePerKg || "-"}"></label>
 
-            <label class="be-field"><span>Burning Loss (%)</span><input type="number" step="0.5" id="bc-burn" value="${v(inp.burningLossPct)}" placeholder="default 2%"></label>
+            <label class="be-field"><span>Burning Loss (%)</span><input type="number" step="0.5" id="bc-burn" value="${v(inp.burningLossPct)}" placeholder="0% (optional)"></label>
             <label class="be-field"><span>Cycle Time (sec/pc)</span><input type="number" step="1" id="bc-cycle" value="${v(inp.cycleTimeSec)}" placeholder="sec"></label>
             <label class="be-field"><span>Machine Rate (Rs./hr)</span><input type="number" step="10" id="bc-mrate" value="${v(inp.machineRatePerHr)}" placeholder="Rs./hr"></label>
 
@@ -368,7 +368,7 @@
         cutLengthMm: num(document.getElementById("bc-cutlen").value),
         partingMm: num(document.getElementById("bc-parting").value),
         finishedWeightGrams: num(document.getElementById("bc-finwt").value),
-        burningLossPct: isBlank(burnRaw) ? null : num(burnRaw),
+        burningLossPct: num(burnRaw),
         rodRatePerKg: num(document.getElementById("bc-rodrate").value),
         scrapRatePerKg: num(document.getElementById("bc-scraprate").value),
         cycleTimeSec: num(document.getElementById("bc-cycle").value),
@@ -503,7 +503,7 @@
           <label class="be-field"><span>Rod Issued (KG) *</span><input type="number" step="0.01" id="sc-rod" placeholder="kg"></label>
           <label class="be-field"><span>Finished Parts Wt (KG) *</span><input type="number" step="0.01" id="sc-fin" placeholder="kg"></label>
           <label class="be-field"><span>Chhil / Scrap Returned (KG) *</span><input type="number" step="0.01" id="sc-ret" placeholder="kg"></label>
-          <label class="be-field"><span>Allowed Loss (%)</span><input type="number" step="0.1" id="sc-allow" placeholder="default 2.0"></label>
+          <label class="be-field"><span>Allowed Loss (%)</span><input type="number" step="0.1" id="sc-allow" placeholder="0% (optional)"></label>
         </div>
         <div style="display: flex; justify-content: flex-end;">
           <button type="button" class="btn be-btn-primary" id="sc-btn-save">+ Log &amp; Reconcile Batch</button>
@@ -558,7 +558,7 @@
             rod_issued_kg: rod,
             finished_wt_kg: num(document.getElementById("sc-fin").value),
             scrap_returned_kg: num(document.getElementById("sc-ret").value),
-            allowed_loss_pct: isBlank(document.getElementById("sc-allow").value) ? 2.0 : num(document.getElementById("sc-allow").value)
+            allowed_loss_pct: num(document.getElementById("sc-allow").value)
           })
         });
         state.notice = { kind: "ok", text: "Scrap reconciliation batch logged." };

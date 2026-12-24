@@ -62,13 +62,13 @@ test("calculateBrassPartCost computes round/hex/square/hollow gross wt, scrap cr
   assert.ok(hexRes.grossWeightGrams > 78 && hexRes.grossWeightGrams < 81);
 });
 
-test("blank burningLossPct defaults to 2% and non-INR without fxRate throws 400", () => {
+test("blank burningLossPct stays 0% (no hidden preset) and non-INR without fxRate throws 400", () => {
   const blankBurn = calculateBrassPartCost({
     shape: "round", alloy: "IS-319", dimA: 20, cutLengthMm: 25, partingMm: 3,
     finishedWeightGrams: 42, burningLossPct: "", rodRatePerKg: 524, scrapRatePerKg: 446.5
   });
-  assert.equal(blankBurn.burningLossPct, 2);
-  assert.ok(blankBurn.burningLossGrams > 0);
+  assert.equal(blankBurn.burningLossPct, 0);
+  assert.equal(blankBurn.burningLossGrams, 0);
 
   assert.throws(
     () => calculateBrassPartCost({ shape: "round", dimA: 20, cutLengthMm: 20, currency: "USD", fxRate: 0 }),

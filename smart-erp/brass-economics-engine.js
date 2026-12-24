@@ -115,10 +115,8 @@ function calculateBrassPartCost(input = {}) {
     : grossWeightGrams;
   const finishedWeightKg = r4(finishedWeightGrams / 1000);
 
-  // Blank burning loss defaults to 2% (standard Jamnagar melting/swarf oil loss) so operators never accidentally underquote at 0%
-  const burningLossPct = isBlank(input.burningLossPct)
-    ? 2
-    : Math.max(0, Math.min(25, num(input.burningLossPct)));
+  // Blank burning loss = 0% (no hidden preset; operator enters % explicitly if applicable)
+  const burningLossPct = Math.max(0, Math.min(25, num(input.burningLossPct)));
   const rawScrapGrams = Math.max(0, grossWeightGrams - finishedWeightGrams);
   const burningLossGrams = r3(rawScrapGrams * (burningLossPct / 100));
   const recoverableScrapGrams = r3(Math.max(0, rawScrapGrams - burningLossGrams));
@@ -205,9 +203,7 @@ function reconcileScrapBatch(input = {}) {
   const rodIssuedKg = Math.max(0, num(input.rodIssuedKg));
   const finishedWtKg = Math.max(0, num(input.finishedWtKg));
   const scrapReturnedKg = Math.max(0, num(input.scrapReturnedKg));
-  const allowedLossPct = isBlank(input.allowedLossPct)
-    ? 2.0
-    : Math.max(0, Math.min(25, num(input.allowedLossPct)));
+  const allowedLossPct = Math.max(0, Math.min(25, num(input.allowedLossPct)));
   const scrapRatePerKg = Math.max(0, num(input.scrapRatePerKg));
 
   if (rodIssuedKg > 0 && finishedWtKg + scrapReturnedKg > rodIssuedKg + 0.001) {
@@ -461,7 +457,7 @@ async function saveScrapReconciliation(pool, factoryId, yearLabel, body, liveScr
     rodIssuedKg,
     finishedWtKg: num(body.finished_wt_kg ?? body.finishedWtKg),
     scrapReturnedKg: num(body.scrap_returned_kg ?? body.scrapReturnedKg),
-    allowedLossPct: isBlank(body.allowed_loss_pct) ? 2.0 : num(body.allowed_loss_pct),
+    allowedLossPct: num(body.allowed_loss_pct),
     scrapRatePerKg: rawRate
   });
 

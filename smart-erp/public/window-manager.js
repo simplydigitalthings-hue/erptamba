@@ -3,7 +3,7 @@
  */
 (() => {
   function init() {
-    const excluded = new Set(["main-window", "login-window", "packing-hub"]);
+    const excluded = new Set(["main-window", "login-window"]);
     const openerAliases = {
       openAuditTrail: "audit-window",
       openTraceability: "traceability-window",

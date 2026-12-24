@@ -7814,14 +7814,12 @@ async function handleBrassOverview(req, res) {
       brassEngine.listScrapReconciliations(pool, session.factory_id, null),
       brassEngine.listMillBarterLedger(pool, session.factory_id, null),
       pool.query(
-        `SELECT i.item_id, i.item_code, i.item_name,
-                COALESCE(NULLIF(c.finished_weight, 0), NULLIF(c.weight, 0), 0) AS finished_weight
-         FROM item i
-         LEFT JOIN comp_master c ON c.factory_id = i.factory_id AND c.year_label = i.year_label AND c.item_id = i.item_id
-         WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.hide = false OR i.hide IS NULL)
-         ORDER BY i.item_code ASC LIMIT 500`,
+        `SELECT item_id, item_code, item_name, 0 AS finished_weight
+         FROM item
+         WHERE factory_id = $1 AND year_label = $2 AND (hide = false OR hide IS NULL)
+         ORDER BY item_code ASC LIMIT 500`,
         [session.factory_id, session.year_label]
-      ).catch(() => ({ rows: [] })),
+      ),
       pool.query(
         `SELECT custid, custname FROM customer
          WHERE factory_id = $1 AND year_label = $2

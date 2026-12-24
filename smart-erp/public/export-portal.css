@@ -1,0 +1,362 @@
+/* ============================================================================
+ * Tamba Smart-ERP — Wave 4: Export Documentation Suite & Customer Tracking Portal
+ * Unified Precision Cockpit Dark & Light native tokens (--pc-*).
+ * ============================================================================ */
+
+#export-portal-hub {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--pc-canvas, #0d1117);
+  color: var(--pc-ink, #e6edf3);
+}
+
+#export-portal-hub[hidden] {
+  display: none !important;
+}
+
+#export-portal-hub .ep-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-surface, #161b22);
+  flex-shrink: 0;
+}
+
+#export-portal-hub .ep-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+#export-portal-hub .ep-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.14));
+  color: var(--pc-cobalt, #3b82f6);
+  border: 1px solid var(--pc-cobalt-border, rgba(59, 130, 246, 0.35));
+  white-space: nowrap;
+}
+
+#export-portal-hub .ep-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--pc-ink, #e6edf3);
+}
+
+#export-portal-hub .ep-sub {
+  font-size: 12px;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#export-portal-hub .ep-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-inspector, #11161d);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+#export-portal-hub .ep-tab {
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-surface, #161b22);
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#export-portal-hub .ep-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#export-portal-hub .ep-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+}
+
+#export-portal-hub .ep-kpi {
+  background: var(--pc-surface, #161b22);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#export-portal-hub .ep-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#export-portal-hub .ep-kpi-val {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--pc-ink, #e6edf3);
+  font-variant-numeric: tabular-nums;
+}
+
+#export-portal-hub .ep-kpi-sub {
+  font-size: 11.5px;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#export-portal-hub .ep-card {
+  background: var(--pc-surface, #161b22);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#export-portal-hub .ep-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+#export-portal-hub .ep-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pc-ink, #e6edf3);
+}
+
+#export-portal-hub .ep-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 10px;
+}
+
+#export-portal-hub .ep-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#export-portal-hub .ep-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#export-portal-hub .ep-input,
+#export-portal-hub .ep-select {
+  background: var(--pc-canvas, #0d1117);
+  color: var(--pc-ink, #e6edf3);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+#export-portal-hub .ep-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  padding: 7px 13px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink, #e6edf3);
+}
+
+#export-portal-hub .ep-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#export-portal-hub .ep-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+#export-portal-hub .ep-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 10px;
+}
+
+#export-portal-hub .ep-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+#export-portal-hub .ep-table th {
+  text-align: left;
+  padding: 9px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  white-space: nowrap;
+}
+
+#export-portal-hub .ep-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  vertical-align: middle;
+}
+
+#export-portal-hub .ep-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#export-portal-hub .ep-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink, #e6edf3);
+  border: 1px solid var(--pc-border, #30363d);
+}
+
+#export-portal-hub .ep-pill-ok {
+  background: var(--pc-emerald-tint, rgba(16, 185, 129, 0.14));
+  color: var(--pc-emerald-ink, #16a34a);
+  border-color: var(--pc-emerald-border, rgba(16, 185, 129, 0.35));
+}
+
+#export-portal-hub .ep-pill-warn {
+  background: var(--pc-amber-tint, rgba(245, 158, 11, 0.14));
+  color: var(--pc-amber-ink, #d97706);
+  border-color: var(--pc-amber-border, rgba(245, 158, 11, 0.35));
+}
+
+#export-portal-hub .ep-pill-err {
+  background: var(--pc-danger-tint, rgba(239, 68, 68, 0.14));
+  color: var(--pc-danger, #ef4444);
+  border-color: var(--pc-danger-border, rgba(239, 68, 68, 0.4));
+}
+
+#export-portal-hub .ep-status {
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink, #e6edf3);
+}
+
+#export-portal-hub .ep-status-ok {
+  border-color: var(--pc-emerald-border, rgba(16, 185, 129, 0.45));
+  color: var(--pc-emerald-ink, #16a34a);
+}
+
+#export-portal-hub .ep-status-err {
+  border-color: var(--pc-danger-border, rgba(239, 68, 68, 0.45));
+  color: var(--pc-danger, #ef4444);
+}
+
+#export-portal-hub .ep-checks {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px 0;
+}
+
+#export-portal-hub .ep-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pc-ink, #e6edf3);
+  cursor: pointer;
+}
+
+#export-portal-hub .ep-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--pc-ink-2, #8b949e);
+  font-size: 13px;
+}
+
+/* High-specificity theme-token lock so legacy global table/button overrides never bleed in Light or Dark mode */
+html[data-theme] #export-portal-hub.invmfg-window .ep-table thead th,
+html[data-theme] #export-portal-hub.invmfg-window .ep-table th {
+  background: var(--pc-inspector) !important;
+  background-color: var(--pc-inspector) !important;
+  background-image: none !important;
+  color: var(--pc-ink-2) !important;
+}
+
+html[data-theme] #export-portal-hub.invmfg-window .ep-table tbody tr,
+html[data-theme] #export-portal-hub.invmfg-window .ep-table tbody tr:nth-child(even),
+html[data-theme] #export-portal-hub.invmfg-window .ep-table tbody tr:nth-child(odd) {
+  background: var(--pc-surface) !important;
+  background-color: var(--pc-surface) !important;
+}
+
+html[data-theme] #export-portal-hub.invmfg-window .ep-table tbody tr:hover {
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.08)) !important;
+  background-color: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.08)) !important;
+}
+
+html[data-theme] #export-portal-hub.invmfg-window .ep-table tbody td {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--pc-ink) !important;
+}
+
+html[data-theme] #export-portal-hub.invmfg-window button.ep-tab.active,
+html[data-theme] #export-portal-hub.invmfg-window button.ep-tab[aria-selected="true"],
+html[data-theme] #export-portal-hub.invmfg-window button.ep-btn-primary,
+html[data-theme] #export-portal-hub.invmfg-window a.ep-btn-primary {
+  background: var(--pc-cobalt) !important;
+  background-color: var(--pc-cobalt) !important;
+  background-image: none !important;
+  border-color: var(--pc-cobalt) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme] #export-portal-hub.invmfg-window button.ep-btn-danger {
+  background: var(--pc-danger, #dc2626) !important;
+  background-color: var(--pc-danger, #dc2626) !important;
+  background-image: none !important;
+  border-color: var(--pc-danger, #dc2626) !important;
+  color: #ffffff !important;
+}

@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="/sidebar-layout.css?v=20261222_p3b"><!-- Left navigation rail redesign (Hallmark): dark Foundry, 248px; remove this line to revert -->
   <link rel="stylesheet" href="/precision-cockpit-theme.css?v=20261222_p3u"><!-- Phase 3: Unified Precision Cockpit Dark/Light theme, 6 Domain Hubs, and Shop-Floor Tablet Mode; remove to revert -->
   <link rel="stylesheet" href="/tally-whatsapp.css?v=20261224_tw8">
+  <link rel="stylesheet" href="/export-portal.css?v=20261224_ep2">
   <script src="/modern-theme.js?v=20261222_p3d"></script>
 </head>
 <body>
@@ -9309,6 +9310,25 @@ License Date   :   01/04/2008</div>
           <div id="tally-whatsapp-body" class="tw-body no-layout-override"></div>
         </section>
 
+        <section id="export-portal-hub" class="invmfg-window" aria-labelledby="ep-title" hidden>
+          <div class="ep-head no-layout-override">
+            <div class="ep-head-left">
+              <span class="ep-badge">EXPORT &amp; PORTAL</span>
+              <div>
+                <h2 id="ep-title" class="ep-title">Export Documentation Suite &amp; Buyer Tracking Portal</h2>
+                <div class="ep-sub">Commercial Invoice (FOB/CIF/DDP), Crate Packing List, COO/LUT/RoHS, RoDTEP/FX Realization &amp; Zero-Login Customer Tracking</div>
+              </div>
+            </div>
+            <button type="button" id="ep-btn-close" class="btn invmfg-close-btn window-close-btn-top" title="Close [Esc]" aria-label="Close">&times;</button>
+          </div>
+          <div class="ep-tabs no-layout-override" role="tablist" aria-label="Export Suite Views">
+            <button type="button" class="ep-tab active" role="tab" data-tab="shipments" aria-selected="true">Export Shipments &amp; 1-Click Docs</button>
+            <button type="button" class="ep-tab" role="tab" data-tab="ledger" aria-selected="false">FX Realization &amp; Incentives</button>
+            <button type="button" class="ep-tab" role="tab" data-tab="portal" aria-selected="false">Customer Order-Tracking Links</button>
+          </div>
+          <div id="export-portal-body" class="ep-body no-layout-override"></div>
+        </section>
+
         <section id="status" class="status" hidden>
           <div class="status-modal-card">
             <!-- Modal Titlebar -->
@@ -9788,6 +9808,7 @@ License Date   :   01/04/2008</div>
   <script src="/reports.js?v=20261224_rh2"></script>
   <script src="/brass-economics.js?v=20261224_b4"></script>
   <script src="/tally-whatsapp.js?v=20261224_tw3"></script>
+  <script src="/export-portal.js?v=20261224_ep2"></script>
   <script src="/modern-list-shell.js?v=20261222_p3x"></script>
   <script src="/doc-lifecycle-bar.js?v=20261222_p3w"></script>
   <script src="/modern-master-split.js?v=20261222_p3c"></script>

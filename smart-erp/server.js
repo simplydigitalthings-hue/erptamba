@@ -52,6 +52,7 @@ const {
 } = require("./packing-engine");
 const brassEngine = require("./brass-economics-engine");
 const tallyWaEngine = require("./tally-whatsapp-engine");
+const exportPortalEngine = require("./export-portal-engine");
 const {
   THREAD_PRESETS,
   getThreadPresets,
@@ -8395,6 +8396,344 @@ async function handleWhatsAppLogs(req, res) {
     return sendJson(res, 200, { ok: true, logs });
   } catch (err) {
     return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+// ============================================================================
+// WAVE 4: EXPORT DOCUMENTATION SUITE & CUSTOMER ORDER-TRACKING PORTAL API
+// ============================================================================
+const EXPORT_ROLES = new Set(["OWNER", "PLANT_MANAGER", "ACCOUNTS_BILLING"]);
+
+async function handleExportOverview(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!EXPORT_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Export Documentation Suite requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const ctx = { factoryId: session.factory_id, yearLabel: session.year_label };
+    const [company, shipments, sources, tokens] = await Promise.all([
+      exportPortalEngine.getExportCompanyProfile(pool, ctx),
+      exportPortalEngine.listExportShipments(pool, ctx),
+      exportPortalEngine.listSourceOrders(pool, ctx),
+      exportPortalEngine.listPortalTokens(pool, ctx)
+    ]);
+
+    const kpis = {
+      shipmentCount: shipments.length,
+      totalInrValue: Math.round(shipments.reduce((s, r) => s + (r.commercials.invoiceValueInr || 0), 0) * 100) / 100,
+      realizedInrValue: Math.round(shipments.reduce((s, r) => s + (r.commercials.realizedValueInr || 0), 0) * 100) / 100,
+      netFxGainLossInr: Math.round(shipments.reduce((s, r) => s + (r.commercials.fxGainLossInr || 0), 0) * 100) / 100,
+      totalIncentivesInr: Math.round(shipments.reduce((s, r) => s + (r.commercials.totalIncentiveInr || 0), 0) * 100) / 100,
+      activePortalLinks: tokens.filter((t) => !t.revoked_at && (!t.expires_at || new Date(t.expires_at) > new Date())).length
+    };
+
+    const canDelete = BRASS_DELETE_ROLES.has(brassRoleOf(session));
+    return sendJson(res, 200, { ok: true, canDelete, company, kpis, shipments, sources, tokens });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleExportShipmentSave(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!EXPORT_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Saving export shipments requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendJson(res, 400, { ok: false, message: "Invalid JSON body." });
+    const isUpdate = Boolean(body.id && Number(body.id) > 0);
+    // Spread body BEFORE server-derived tenant/FY fields so caller cannot overwrite factoryId/yearLabel
+    const saved = await exportPortalEngine.saveExportShipment(pool, {
+      ...body,
+      factoryId: session.factory_id,
+      yearLabel: session.year_label
+    });
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      userCode: session.user_code,
+      username: session.username || session.user_name || "user",
+      action: isUpdate ? "UPDATE" : "CREATE",
+      module: "EXPORT_PORTAL",
+      recordId: `EXPORT_SHIPMENT:${saved.id}`,
+      ipAddress: (req.socket && req.socket.remoteAddress) || "127.0.0.1",
+      details: {
+        userRole: brassRoleOf(session),
+        shipment_no: saved.shipment_no,
+        customer_name: saved.customer_name,
+        po_id: saved.po_id,
+        invoice_id: saved.invoice_id,
+        packing_id: saved.packing_id,
+        currency: saved.currency,
+        incoterm: saved.incoterm,
+        invoice_value_fx: saved.invoice_value_fx,
+        realized_fx_rate: saved.realized_fx_rate,
+        status: saved.status
+      }
+    }).catch((e) => console.error("Audit log error (export shipment save):", e.message));
+    return sendJson(res, 200, {
+      ok: true,
+      shipment: {
+        ...saved,
+        shipment_date: exportPortalEngine.toIsoDate(saved.shipment_date),
+        shipping_bill_date: exportPortalEngine.toIsoDate(saved.shipping_bill_date),
+        realized_date: exportPortalEngine.toIsoDate(saved.realized_date)
+      }
+    });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleExportShipmentDelete(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_DELETE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Deleting export shipments requires Owner or Plant Manager role." });
+  }
+  try {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendJson(res, 400, { ok: false, message: "Invalid JSON body." });
+    const deleted = await exportPortalEngine.deleteExportShipment(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      id: body.id
+    });
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      userCode: session.user_code,
+      username: session.username || session.user_name || "user",
+      action: "DELETE",
+      severity: "WARN",
+      module: "EXPORT_PORTAL",
+      recordId: `EXPORT_SHIPMENT:${deleted.id}`,
+      ipAddress: (req.socket && req.socket.remoteAddress) || "127.0.0.1",
+      details: { userRole: brassRoleOf(session), shipment_no: deleted.shipment_no }
+    }).catch((e) => console.error("Audit log error (export shipment delete):", e.message));
+    return sendJson(res, 200, { ok: true, deleted });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleExportPacket(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!EXPORT_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Export documents require Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const id = url.searchParams.get("id");
+    const kind = String(url.searchParams.get("kind") || "commercial_invoice").toLowerCase();
+    if (!exportPortalEngine.DOC_KINDS.includes(kind)) {
+      return sendJson(res, 400, { ok: false, message: `Unsupported export document kind: "${kind}"` });
+    }
+    const ctx = { factoryId: session.factory_id, yearLabel: session.year_label };
+    const shipment = await exportPortalEngine.getExportShipment(pool, { ...ctx, id });
+    if (!shipment) return sendJson(res, 404, { ok: false, message: "Export shipment not found." });
+
+    const bundle = await exportPortalEngine.loadShipmentPacketBundle(pool, { ...ctx, shipment });
+    const html = exportPortalEngine.renderExportPacketHtml({ docKind: kind, shipment, ...bundle });
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    });
+    return res.end(html);
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePortalTokensList(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!EXPORT_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Customer tracking portal requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const tokens = await exportPortalEngine.listPortalTokens(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label
+    });
+    return sendJson(res, 200, { ok: true, tokens });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePortalTokenCreate(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!EXPORT_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Creating tracking links requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendJson(res, 400, { ok: false, message: "Invalid JSON body." });
+    const userName = session.username || session.user_name || "user";
+    // Spread body BEFORE server-derived tenant/FY/user fields
+    const tok = await exportPortalEngine.createPortalToken(pool, {
+      ...body,
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      created_by: userName
+    });
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      userCode: session.user_code,
+      username: userName,
+      action: "CREATE",
+      module: "EXPORT_PORTAL",
+      recordId: `PORTAL_TOKEN:${tok.id}`,
+      ipAddress: (req.socket && req.socket.remoteAddress) || "127.0.0.1",
+      details: {
+        userRole: brassRoleOf(session),
+        customer_name: tok.customer_name,
+        po_no: tok.po_no,
+        shipment_id: tok.shipment_id,
+        allow_invoice: tok.allow_invoice,
+        allow_packing: tok.allow_packing,
+        allow_mtc: tok.allow_mtc,
+        allow_coo: tok.allow_coo,
+        expires_at: tok.expires_at
+      }
+    }).catch((e) => console.error("Audit log error (portal token create):", e.message));
+    return sendJson(res, 200, { ok: true, token: tok });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePortalTokenRevoke(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!EXPORT_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Revoking tracking links requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendJson(res, 400, { ok: false, message: "Invalid JSON body." });
+    const revoked = await exportPortalEngine.revokePortalToken(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      id: body.id
+    });
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      userCode: session.user_code,
+      username: session.username || session.user_name || "user",
+      action: "REVOKE",
+      severity: "WARN",
+      module: "EXPORT_PORTAL",
+      recordId: `PORTAL_TOKEN:${revoked.id}`,
+      ipAddress: (req.socket && req.socket.remoteAddress) || "127.0.0.1",
+      details: { userRole: brassRoleOf(session), customer_name: revoked.customer_name, po_no: revoked.po_no }
+    }).catch((e) => console.error("Audit log error (portal token revoke):", e.message));
+    return sendJson(res, 200, { ok: true, revoked });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePublicTrackPage(req, res, token) {
+  const html = exportPortalEngine.renderPublicPortalPageHtml(token);
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "X-Robots-Tag": "noindex, nofollow"
+  });
+  return res.end(html);
+}
+
+async function handlePublicTrackData(req, res, token) {
+  try {
+    const resolved = await exportPortalEngine.resolvePublicTracking(pool, token, { recordView: true });
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (!resolved) {
+      return sendJson(res, 404, { ok: false, message: "Tracking link not found or expired." });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      data: {
+        company: resolved.company,
+        customerName: resolved.customerName,
+        poNo: resolved.poNo,
+        permissions: resolved.permissions,
+        shipment: resolved.shipment,
+        timeline: resolved.timeline
+      }
+    });
+  } catch (err) {
+    return sendJson(res, 500, { ok: false, message: "Unable to load tracking status." });
+  }
+}
+
+async function handlePublicTrackDoc(req, res, token, docKind) {
+  try {
+    const kind = String(docKind || "").toLowerCase();
+    if (!["commercial_invoice", "packing_list", "coo_lut_rohs", "mtc_31"].includes(kind)) {
+      return sendJson(res, 404, { ok: false, message: "Document not found." });
+    }
+    const resolved = await exportPortalEngine.resolvePublicTracking(pool, token, { recordView: false });
+    if (!resolved) return sendJson(res, 404, { ok: false, message: "Tracking link not found or expired." });
+
+    if (kind === "commercial_invoice" && !resolved.permissions.allowInvoice) {
+      return sendJson(res, 403, { ok: false, message: "Commercial Invoice is not enabled for this tracking link." });
+    }
+    if (kind === "packing_list" && !resolved.permissions.allowPacking) {
+      return sendJson(res, 403, { ok: false, message: "Packing List is not enabled for this tracking link." });
+    }
+    if (kind === "mtc_31" && !resolved.permissions.allowMtc) {
+      return sendJson(res, 403, { ok: false, message: "EN 10204 3.1 MTC is not enabled for this tracking link." });
+    }
+    if (kind === "coo_lut_rohs" && !resolved.permissions.allowCoo) {
+      return sendJson(res, 403, { ok: false, message: "COO / RoHS Declaration is not enabled for this tracking link." });
+    }
+
+    const row = resolved.tokenRow;
+    const ctx = { factoryId: row.factory_id, yearLabel: row.year_label };
+    if (kind === "commercial_invoice" && !resolved.shipmentRaw) {
+      return sendJson(res, 404, { ok: false, message: "No export commercial invoice is linked to this tracking order yet." });
+    }
+    const shipment = resolved.shipmentRaw || {
+      shipment_no: resolved.poNo || "ORDER",
+      shipment_date: exportPortalEngine.toIsoDate(new Date()),
+      po_id: row.po_id || null,
+      po_no: resolved.poNo,
+      customer_name: resolved.customerName,
+      currency: "USD",
+      incoterm: "FOB"
+    };
+    const bundle = await exportPortalEngine.loadShipmentPacketBundle(pool, { ...ctx, shipment });
+    // If allowMtc is false, do not leak Spectro alloy/RoHS lab data into COO document
+    const safeBundle = resolved.permissions.allowMtc ? bundle : { ...bundle, spectro: null };
+    const html = exportPortalEngine.renderExportPacketHtml({ docKind: kind, shipment, ...safeBundle });
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "X-Robots-Tag": "noindex, nofollow"
+    });
+    return res.end(html);
+  } catch (err) {
+    return sendJson(res, 500, { ok: false, message: "Unable to render document." });
   }
 }
 
@@ -33487,6 +33826,21 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/whatsapp/docs") return await handleWhatsAppDocs(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/whatsapp/prepare") return await handleWhatsAppPrepare(req, res);
     if (req.method === "GET" && url.pathname === "/api/whatsapp/logs") return await handleWhatsAppLogs(req, res);
+    if (req.method === "GET" && url.pathname === "/api/export/overview") return await handleExportOverview(req, res);
+    if (req.method === "POST" && url.pathname === "/api/export/shipment/save") return await handleExportShipmentSave(req, res);
+    if (req.method === "POST" && url.pathname === "/api/export/shipment/delete") return await handleExportShipmentDelete(req, res);
+    if (req.method === "GET" && url.pathname === "/api/export/packet") return await handleExportPacket(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/portal/tokens") return await handlePortalTokensList(req, res);
+    if (req.method === "POST" && url.pathname === "/api/portal/tokens/create") return await handlePortalTokenCreate(req, res);
+    if (req.method === "POST" && url.pathname === "/api/portal/tokens/revoke") return await handlePortalTokenRevoke(req, res);
+    if (req.method === "GET") {
+      const mTrackPage = url.pathname.match(/^\/track\/([a-f0-9]{48})$/i);
+      if (mTrackPage) return await handlePublicTrackPage(req, res, mTrackPage[1]);
+      const mTrackApi = url.pathname.match(/^\/api\/public\/track\/([a-f0-9]{48})$/i);
+      if (mTrackApi) return await handlePublicTrackData(req, res, mTrackApi[1]);
+      const mTrackDoc = url.pathname.match(/^\/api\/public\/track\/([a-f0-9]{48})\/doc\/([a-z0-9_]+)$/i);
+      if (mTrackDoc) return await handlePublicTrackDoc(req, res, mTrackDoc[1], mTrackDoc[2]);
+    }
     if (req.method === "GET" && url.pathname === "/api/gauge/list") return await handleGaugeList(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/gauge/get") return await handleGaugeGet(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/gauge/presets") return await handleGaugePresets(req, res);

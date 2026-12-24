@@ -212,6 +212,7 @@ const MENUS = {
     { label: "Reports & Insights", form: "frmReports" },
     { label: "Brass Metal & Scrap Economics Hub", form: "frmBrassEconomics" },
     { label: "TallyPrime Sync & WhatsApp Desk", form: "frmTallyWhatsApp" },
+    { label: "Export Docs & Buyer Tracking Portal", form: "frmExportPortal" },
     { label: "Security & Audit Trail", form: "frmAuditTrail" },
     { label: "WhatsApp & Email Dispatch Hub", form: "frmNotificationHub" },
     { label: "Barcode & QR Label Center", form: "frmBarcodeHub" },
@@ -624,6 +625,7 @@ function dispatchMenuItem(item) {
         if (item.form !== "frmReports" && window.closeReports) window.closeReports();
         if (item.form !== "frmBrassEconomics" && window.closeBrassEconomics) window.closeBrassEconomics();
         if (item.form !== "frmTallyWhatsApp" && window.closeTallyWhatsAppHub) window.closeTallyWhatsAppHub();
+        if (item.form !== "frmExportPortal" && window.closeExportPortalHub) window.closeExportPortalHub();
         if (item.form !== "frmAuditTrail" && window.closeAuditTrail) window.closeAuditTrail();
       }
       if (item.form && typeof window.minimizeDashboard === "function") {
@@ -1058,6 +1060,10 @@ function dispatchMenuItem(item) {
       }
       if (item.form === "frmTallyWhatsApp") {
         if (window.openTallyWhatsAppHub) window.openTallyWhatsAppHub();
+        return;
+      }
+      if (item.form === "frmExportPortal") {
+        if (window.openExportPortalHub) window.openExportPortalHub();
         return;
       }
       if (item.form === "frmAuditTrail") {

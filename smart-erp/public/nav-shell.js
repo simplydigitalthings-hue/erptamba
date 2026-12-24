@@ -85,6 +85,7 @@
     frmReports: "reports-window",
     frmBrassEconomics: "brass-economics-hub",
     frmTallyWhatsApp: "tally-whatsapp-hub",
+    frmExportPortal: "export-portal-hub",
     frmUserGuide: "user-guide-window"
   };
 
@@ -168,6 +169,7 @@
     "reports-window": "Reports & Insights",
     "brass-economics-hub": "Brass Metal & Scrap Hub",
     "tally-whatsapp-hub": "TallyPrime & WhatsApp Hub",
+    "export-portal-hub": "Export Docs & Buyer Portal",
     "user-guide-window": "User Guide",
     corres: "Correspondences"
   };

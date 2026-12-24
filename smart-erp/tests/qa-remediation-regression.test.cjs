@@ -1782,3 +1782,15 @@ test("R13-3: labour-invoice.js printInvoice renders EXEMPT 0%, 5% CGST/SGST, 0% 
   assert.ok(capturedPreview.html.includes("IGST (12%)"), "12% Inter-State IGST printInvoice must render IGST (12%)");
   assert.ok(!capturedPreview.html.includes("IGST (18%)"), "12% Inter-State IGST printInvoice must not hardcode 18%");
 });
+test("GST, Reports, Audit Trail and Traceability open as workspace screens, not floating boxes", () => {
+  const html = read("public/index.html");
+  const stage = html.slice(html.indexOf('<div class="stage">'), html.indexOf("</main>", html.indexOf('<div class="stage">')));
+  for (const id of ["gst-reports", "reports-window", "audit-window", "traceability-window"]) {
+    const tag = stage.match(new RegExp(`<section id="${id}"[^>]*>`));
+    assert.ok(tag, `#${id} must sit inside .stage`);
+    assert.ok(!/erp-workspace-modal|no-layout-override|role="dialog"/.test(tag[0]), `#${id} must not be a dialog`);
+  }
+  const css = read("public/modern-theme.css");
+  assert.ok(!/#traceability-window \{\s*position: fixed/.test(css), "no fixed-size rule: it outranks the workspace layout");
+  assert.ok(!css.includes("#gst-reports > div:last-child"), "that div is the whole GST report body, not a button bar");
+});

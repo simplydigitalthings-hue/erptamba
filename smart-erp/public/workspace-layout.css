@@ -191,9 +191,10 @@
     flex: 1 0 180px;
     height: auto !important;
   }
-  #audit-window.erp-workspace-window::before,
-  #traceability-window.erp-workspace-window::before,
-  #gst-reports.erp-workspace-window::before { display: none !important; }
+  /* GST and Audit: the table takes the leftover height and scrolls inside itself, so its header and Close stay in view. */
+  #gst-reports.erp-workspace-window > div:last-child { flex: 1 1 0; min-height: 420px !important; }
+  :is(#main-window, body) :is(#gst-reports, #audit-window).erp-workspace-window .erp-table-scroll { flex: 1 1 0 !important; padding: 0 !important; }
+  :is(#gst-reports, #audit-window) .erp-table-scroll thead { position: sticky; top: 0; z-index: 1; }
 
   /* Populated reconciliation rows need room for both follow-up text and the
      action. Let the table scroll, never compress an action into single letters. */

@@ -678,7 +678,6 @@
 & :is(.sal-mode-pill, .loan-balance-pill) { background: var(--pc-cobalt-tint) !important; color: var(--pc-cobalt-ink) !important; }
 & div.erp-panel-grid[style*="background: rgb(255"] { background: var(--pc-surface) !important; border-color: var(--pc-border) !important; }
 & [style*="color: rgb(0, 51, 153)"], & [style*="color: #003399"] { color: var(--pc-ink-2) !important; }
-& #audit-chain-status-text { color: #e07a77 !important; }
 
 /* Inline Save errors (window-kit.js turns these windows' Save validation pop-ups into notes) */
 & .erp-field-err { margin: 0 6px !important; font: 500 11px/1.35 var(--font-sans) !important; color: #e07a77 !important; white-space: normal !important; align-self: center !important; }

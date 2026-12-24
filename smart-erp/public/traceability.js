@@ -10,8 +10,6 @@
   const btnX = document.getElementById("trace-btn-close-x");
   const inputQuery = document.getElementById("trace-query-input");
   const btnRun = document.getElementById("trace-btn-run");
-  const btnSampleBackward = document.getElementById("trace-sample-backward");
-  const btnSampleForward = document.getElementById("trace-sample-forward");
   const btnPrint = document.getElementById("trace-btn-print");
   const resultsArea = document.getElementById("trace-results-area");
   const statusMsg = document.getElementById("trace-status-msg");
@@ -41,7 +39,7 @@
     if (!q) {
       if (statusMsg) {
         statusMsg.textContent = "Enter an Invoice No., DC No., Heat No. or Batch No. to trace.";
-        statusMsg.style.color = "#800000";
+        statusMsg.style.color = "var(--pc-danger)";
       }
       return;
     }
@@ -52,7 +50,7 @@
 
     if (statusMsg) {
       statusMsg.textContent = `Tracing ${dir === "forward" ? "Forward" : "Backward"} for "${q}"...`;
-      statusMsg.style.color = "#003366";
+      statusMsg.style.color = "var(--pc-cobalt-ink)";
     }
 
     try {
@@ -65,7 +63,7 @@
         const errMsg = json.data?.error || json.error || `No lineage found matching "${q}".`;
         if (statusMsg) {
           statusMsg.textContent = errMsg;
-          statusMsg.style.color = "#800000";
+          statusMsg.style.color = "var(--pc-danger)";
         }
         if (resultsArea) {
           resultsArea.innerHTML = `
@@ -83,14 +81,14 @@
       if (btnPrint) btnPrint.disabled = false;
       if (statusMsg) {
         statusMsg.textContent = `Trace complete for heat ${currentTraceData.heatNo}: ${(currentTraceData.inward || []).length} purchase line(s), ${(currentTraceData.dispatches || []).length} dispatch line(s).`;
-        statusMsg.style.color = "#006600";
+        statusMsg.style.color = "var(--pc-emerald-ink)";
       }
       renderTraceResults(currentTraceData);
     } catch (err) {
       console.error("Trace error:", err);
       if (statusMsg) {
         statusMsg.textContent = `Trace failed: ${err.message}`;
-        statusMsg.style.color = "#800000";
+        statusMsg.style.color = "var(--pc-danger)";
       }
     }
   }
@@ -226,10 +224,6 @@
       }
     });
   }
-
-  // The sample presets traced made-up numbers; hidden now that traces use recorded heats only.
-  if (btnSampleBackward) btnSampleBackward.hidden = true;
-  if (btnSampleForward) btnSampleForward.hidden = true;
 
   if (btnPrint) {
     btnPrint.addEventListener("click", () => {

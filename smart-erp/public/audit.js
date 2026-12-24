@@ -8,16 +8,16 @@
     })[m]);
   }
 
+  // --pc-* follow the light and dark themes; the --success/--danger set inside these windows does not
+  const tint = (tone) => `background:var(--pc-${tone}-tint);color:var(--pc-${tone === "danger" ? tone : tone + "-ink"});border:1px solid currentColor;`;
+
   function getActionBadge(action) {
     const act = String(action || "").toUpperCase();
-    if (act.includes("LOGIN")) return '<span class="badge" style="background:#e8f4f8;color:#0056b3;border:1px solid #b8daff;padding:1px 5px;font-size:10px;">LOGIN</span>';
-    if (act.includes("ROLE")) return '<span class="badge" style="background:#fff3cd;color:#856404;border:1px solid #ffeeba;padding:1px 5px;font-size:10px;">ROLE ASSIGN</span>';
-    if (act.includes("CREATE")) return '<span class="badge" style="background:#d4edda;color:#155724;border:1px solid #c3e6cb;padding:1px 5px;font-size:10px;">CREATE</span>';
-    if (act.includes("UPDATE")) return '<span class="badge" style="background:#d1ecf1;color:#0c5460;border:1px solid #bee5eb;padding:1px 5px;font-size:10px;">UPDATE</span>';
-    if (act.includes("DELETE")) return '<span class="badge" style="background:#f8d7da;color:#721c24;border:1px solid #f5c6cb;padding:1px 5px;font-size:10px;">DELETE</span>';
-    if (act.includes("PDF")) return '<span class="badge" style="background:#fde8e8;color:#9b1c1c;border:1px solid #f8b4b4;padding:1px 5px;font-size:10px;">PDF</span>';
-    if (act.includes("EXCEL")) return '<span class="badge" style="background:#def7ec;color:#03543f;border:1px solid #84e1bc;padding:1px 5px;font-size:10px;">EXCEL</span>';
-    return `<span class="badge" style="background:#eee;color:#333;padding:1px 5px;font-size:10px;">${escapeHtml(act)}</span>`;
+    const [, kind, label] = [
+      ["LOGIN", "cobalt", "LOGIN"], ["ROLE", "amber", "ROLE ASSIGN"], ["CREATE", "emerald", "CREATE"], ["UPDATE", "cobalt", "UPDATE"],
+      ["DELETE", "danger", "DELETE"], ["PDF", "danger", "PDF"], ["EXCEL", "emerald", "EXCEL"]
+    ].find(([word]) => act.includes(word)) || ["", "cobalt", act];
+    return `<span class="badge" style="${tint(kind)}padding:1px 5px;font-size:10px;">${escapeHtml(label)}</span>`;
   }
 
   function getSeverityBadge(sev) {
@@ -120,20 +120,12 @@
 
       if (json.ok) {
         isVerified = true;
-        if (badgeEl) {
-          badgeEl.style.background = "#d4edda";
-          badgeEl.style.color = "#155724";
-          badgeEl.style.borderColor = "#c3e6cb";
-        }
+        if (badgeEl) badgeEl.style.cssText += tint("emerald");
         if (statusText) statusText.textContent = "✓ Cryptographically Verified & Immutable";
         if (blockCountEl) blockCountEl.textContent = `${json.totalRecords} Block(s) Sealed (Zero Tampering)`;
       } else {
         isVerified = false;
-        if (badgeEl) {
-          badgeEl.style.background = "#f8d7da";
-          badgeEl.style.color = "#721c24";
-          badgeEl.style.borderColor = "#f5c6cb";
-        }
+        if (badgeEl) badgeEl.style.cssText += tint("danger");
         if (statusText) statusText.textContent = `Tamper Alert: ${json.message}`;
         if (blockCountEl) blockCountEl.textContent = `Broken at Block #${json.tamperedRecordId}`;
       }

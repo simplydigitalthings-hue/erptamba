@@ -692,7 +692,6 @@ section:not(#login-window):not(#main-window):not(#status):not(.status-modal-card
 
 /* Floating modal card surfaces keep overlay shadow */
 .ask-box,
-#gst-reports.erp-workspace-modal,
 #corres.erp-workspace-modal {
   font-family: var(--font-sans) !important;
   background: var(--ledger-overlay) !important;
@@ -902,8 +901,7 @@ button:active, .btn:active, .invmfg-btn:active {
 .issue .actions,
 .esti .actions,
 .invmfg-bottom-actions,
-#audit-window > div:last-child,
-#gst-reports > div:last-child {
+#audit-window > div:last-child {
   display: flex !important;
   align-items: center !important;
   justify-content: flex-end !important;
@@ -2875,45 +2873,6 @@ button[id$="-close"]:hover,
   color: var(--ink-tertiary) !important;
 }
 
-/* 5. Modal scrims & workspace modals (Tier 8: --z-workspace-modal = 5000) */
-#audit-window,
-#traceability-window {
-  position: fixed !important;
-  top: 50% !important;
-  left: calc(var(--nav-width, 0px) + (100vw - var(--nav-width, 0px)) / 2) !important;
-  right: auto !important;
-  bottom: auto !important;
-  transform: translate(-50%, -50%) !important;
-  z-index: var(--z-workspace-modal, 5000) !important;
-  margin: 0 !important;
-  width: min(1080px, calc(100vw - var(--nav-width, 0px) - 32px)) !important;
-  max-width: calc(100vw - var(--nav-width, 0px) - 24px) !important;
-  height: auto !important;
-  max-height: 88dvh !important;
-  border-radius: var(--radius-md) !important;
-  box-shadow: var(--shadow-overlay) !important;
-}
-
-#audit-window::before,
-#traceability-window::before,
-#gst-reports::before,
-#corres::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  background: rgba(15, 23, 21, 0.45);
-  z-index: -1;
-  pointer-events: none;
-}
-
-/* Wide Planning Windows: Never Overlay Sidebar */
-.capa, .schd {
-  width: min(1080px, calc(100vw - var(--nav-width, 0px) - 32px)) !important;
-  max-width: calc(100vw - var(--nav-width, 0px) - 24px) !important;
-}
-
 /* Invoice and cash-flow window bounds are defined by the original layouts. */
 
 #payments .invmfg-card,
@@ -3250,18 +3209,6 @@ section#corres.erp-workspace-modal {
   max-height: 88dvh !important;
   overflow: auto !important;
 }
-section#gst-reports.erp-workspace-modal {
-  position: fixed !important;
-  top: 50% !important;
-  left: 50% !important;
-  right: auto !important;
-  bottom: auto !important;
-  transform: translate(-50%, -50%) !important;
-  width: min(1080px, calc(100vw - 32px)) !important;
-  max-width: calc(100vw - 24px) !important;
-  max-height: 88dvh !important;
-  overflow: auto !important;
-}
 
 /* Tier 12 Confirm / Info Dialogs */
 #ask, #info, .ask-confirm {
@@ -3405,7 +3352,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-color: var(--danger) !important;
 }
 .actions, .company-actions, .users-actions, .invmfg-bottom-actions,
-.modern-pagination-bar, #audit-window > div:last-child, #gst-reports > div:last-child {
+.modern-pagination-bar, #audit-window > div:last-child {
   background: var(--bg-toolbar) !important; border-color: var(--border-color) !important;
 }
 .modern-pagination-bar { color: var(--text-muted) !important; }
@@ -3445,7 +3392,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .status-tag-systems { color: var(--info-text) !important; background: var(--info-subtle) !important; }
 .smart-toast { box-shadow: var(--shadow-md) !important; }
 
-#status.status, #audit-window::before, #traceability-window::before, #gst-reports::before {
+#status.status {
   background: rgba(22, 44, 39, .42) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;

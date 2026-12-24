@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
 
-const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8").replace(/\r\n/g, "\n"); // Windows checkouts use CRLF
 const server = read("server.js");
 const fnBody = (src, sig) => {
   const at = src.indexOf(sig);

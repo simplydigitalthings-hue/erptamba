@@ -7808,11 +7808,26 @@ async function handleBrassOverview(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
   try {
-    const [rates, costings, scrapRows, millData] = await Promise.all([
+    const [rates, costings, scrapRows, millData, itemsQ, custsQ] = await Promise.all([
       getMetalRates().catch(() => []),
       brassEngine.listCostingSheets(pool, session.factory_id),
       brassEngine.listScrapReconciliations(pool, session.factory_id, null),
-      brassEngine.listMillBarterLedger(pool, session.factory_id, null)
+      brassEngine.listMillBarterLedger(pool, session.factory_id, null),
+      pool.query(
+        `SELECT i.item_id, i.item_code, i.item_name,
+                COALESCE(NULLIF(c.finished_weight, 0), NULLIF(c.weight, 0), 0) AS finished_weight
+         FROM item i
+         LEFT JOIN comp_master c ON c.factory_id = i.factory_id AND c.year_label = i.year_label AND c.item_id = i.item_id
+         WHERE i.factory_id = $1 AND i.year_label = $2 AND (i.hide = false OR i.hide IS NULL)
+         ORDER BY i.item_code ASC LIMIT 500`,
+        [session.factory_id, session.year_label]
+      ).catch(() => ({ rows: [] })),
+      pool.query(
+        `SELECT custid, custname FROM customer
+         WHERE factory_id = $1 AND year_label = $2
+         ORDER BY custname ASC LIMIT 300`,
+        [session.factory_id, session.year_label]
+      ).catch(() => ({ rows: [] }))
     ]);
     const findRate = (code, fallback) => {
       const m = (rates || []).find((x) => x.metal_code === code);
@@ -7829,6 +7844,8 @@ async function handleBrassOverview(req, res) {
       data: {
         alloys: brassEngine.ALLOY_DENSITIES,
         liveRates,
+        items: itemsQ.rows || [],
+        customers: custsQ.rows || [],
         costings,
         scrapRows,
         millRows: millData.rows,

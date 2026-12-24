@@ -22,6 +22,9 @@
   const state = {
     tab: "costing",
     liveRates: { rodRatePerKg: 524, scrapRatePerKg: 446.5, usdInr: 84.32 },
+    items: [],
+    customers: [],
+    activeSheetRef: "",
     costings: [],
     scrapRows: [],
     millRows: [],
@@ -82,6 +85,8 @@
       const json = await res.json();
       if (json.ok && json.data) {
         state.liveRates = json.data.liveRates || state.liveRates;
+        state.items = json.data.items || [];
+        state.customers = json.data.customers || [];
         state.costings = json.data.costings || [];
         state.scrapRows = json.data.scrapRows || [];
         state.millRows = json.data.millRows || [];
@@ -116,52 +121,75 @@
   }
 
   // ---- TAB 1: 30-Second Brass Costing Engine ----------------------------------------------------------
-  function renderCostingTab() {
+  function renderCostingTab(loadedSheet = null) {
     const alloyOpts = Object.entries(ALLOYS).map(([k, v]) => `<option value="${k}">${esc(v.label)} (${v.density})</option>`).join("");
+    const itemOpts = `<option value="">-- Select from Item Master (or type new part below) --</option>` +
+      state.items.map((it) => `<option value="${esc(it.item_code)}" data-name="${esc(it.item_name || "")}" data-wt="${num(it.finished_weight)}">${esc(it.item_code)} — ${esc(it.item_name || "")}</option>`).join("");
+    const custListHtml = `<datalist id="bc-customer-list">${state.customers.map((c) => `<option value="${esc(c.custname)}">`).join("")}</datalist>`;
+
+    const inp = loadedSheet
+      ? (typeof loadedSheet.inputs_json === "string" ? JSON.parse(loadedSheet.inputs_json || "{}") : (loadedSheet.inputs_json || {}))
+      : {};
+    state.activeSheetRef = loadedSheet ? (loadedSheet.quote_ref || "") : "";
+    const v = (val) => (val === undefined || val === null || val === "" ? "" : esc(val));
+
     body.innerHTML = `
       <div class="be-grid-2">
         <div class="be-card">
-          <h3 class="be-card-title"><span>30-Second Drawing-to-Quote Brass Costing</span><span style="font-size: 11px; color: var(--pc-muted); font-weight: 500;">Live Jamnagar Mandi Rates Pre-Filled</span></h3>
+          <h3 class="be-card-title">
+            <span>30-Second Drawing-to-Quote Brass Costing ${state.activeSheetRef ? `<span class="be-pill be-pill--ok" style="margin-left:6px;">${esc(state.activeSheetRef)}</span>` : ""}</span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="bc-btn-live-rates" style="height:28px;font-size:11px;">Fill Live Mandi Rates</button>
+              <button type="button" class="btn be-btn-primary" id="bc-btn-new" style="height:28px;font-size:11px;">+ New Sheet</button>
+            </span>
+          </h3>
+
+          <label class="be-field">
+            <span>Select Item from Item Master</span>
+            <select id="bc-item-pick">${itemOpts}</select>
+          </label>
+          ${custListHtml}
+
           <div class="be-form-grid">
-            <label class="be-field"><span>Part Code *</span><input type="text" id="bc-part-code" placeholder="e.g. BR-HEX-19"></label>
-            <label class="be-field"><span>Part Name</span><input type="text" id="bc-part-name" placeholder="e.g. Brass Hex Nipple 1/2"></label>
-            <label class="be-field"><span>Customer</span><input type="text" id="bc-customer" placeholder="e.g. EuroFit GmbH"></label>
+            <label class="be-field"><span>Part Code *</span><input type="text" id="bc-part-code" value="${v(loadedSheet && loadedSheet.part_code)}" placeholder="Select item above or type code"></label>
+            <label class="be-field"><span>Part Name</span><input type="text" id="bc-part-name" value="${v(loadedSheet && loadedSheet.part_name)}" placeholder="Part description"></label>
+            <label class="be-field"><span>Customer</span><input type="text" id="bc-customer" list="bc-customer-list" value="${v(loadedSheet && loadedSheet.customer_name)}" placeholder="Pick or type customer"></label>
 
             <label class="be-field"><span>Bar Shape</span>
               <select id="bc-shape">
-                <option value="round">Round Rod (OD)</option>
-                <option value="hex" selected>Hex Bar (AF)</option>
-                <option value="square">Square / Flat Bar</option>
-                <option value="hollow">Hollow Pipe (OD / ID)</option>
+                <option value="round" ${inp.shape === "round" ? "selected" : ""}>Round Rod (OD)</option>
+                <option value="hex" ${inp.shape === "hex" ? "selected" : ""}>Hex Bar (AF)</option>
+                <option value="square" ${inp.shape === "square" ? "selected" : ""}>Square / Flat Bar</option>
+                <option value="hollow" ${inp.shape === "hollow" ? "selected" : ""}>Hollow Pipe (OD / ID)</option>
               </select>
             </label>
             <label class="be-field"><span>Brass Alloy Grade</span><select id="bc-alloy">${alloyOpts}</select></label>
-            <label class="be-field"><span>OD / AF / Width (mm)</span><input type="number" step="0.1" id="bc-dima" value="19"></label>
+            <label class="be-field"><span>OD / AF / Width (mm)</span><input type="number" step="0.1" id="bc-dima" value="${v(inp.dimA)}" placeholder="mm"></label>
 
-            <label class="be-field"><span>ID / Thickness (mm, opt)</span><input type="number" step="0.1" id="bc-dimb" value="0"></label>
-            <label class="be-field"><span>Cut Length (mm)</span><input type="number" step="0.1" id="bc-cutlen" value="27"></label>
-            <label class="be-field"><span>Parting / Face Allow (mm)</span><input type="number" step="0.1" id="bc-parting" value="3"></label>
+            <label class="be-field"><span>ID / Thickness (mm, opt)</span><input type="number" step="0.1" id="bc-dimb" value="${v(inp.dimB)}" placeholder="0"></label>
+            <label class="be-field"><span>Cut Length (mm)</span><input type="number" step="0.1" id="bc-cutlen" value="${v(inp.cutLengthMm)}" placeholder="mm"></label>
+            <label class="be-field"><span>Parting / Face Allow (mm)</span><input type="number" step="0.1" id="bc-parting" value="${v(inp.partingMm)}" placeholder="e.g. 3"></label>
 
-            <label class="be-field"><span>Finished Part Wt (grams)</span><input type="number" step="0.1" id="bc-finwt" value="44"></label>
-            <label class="be-field"><span>Rod Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-rodrate" value="${state.liveRates.rodRatePerKg}"></label>
-            <label class="be-field"><span>Scrap / Chhil Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-scraprate" value="${state.liveRates.scrapRatePerKg}"></label>
+            <label class="be-field"><span>Finished Part Wt (grams)</span><input type="number" step="0.1" id="bc-finwt" value="${v(inp.finishedWeightGrams)}" placeholder="grams"></label>
+            <label class="be-field"><span>Rod Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-rodrate" value="${v(inp.rodRatePerKg)}" placeholder="Mandi: ${state.liveRates.rodRatePerKg}"></label>
+            <label class="be-field"><span>Scrap / Chhil Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-scraprate" value="${v(inp.scrapRatePerKg)}" placeholder="Mandi: ${state.liveRates.scrapRatePerKg}"></label>
 
-            <label class="be-field"><span>Burning Loss (%)</span><input type="number" step="0.5" id="bc-burn" value="2"></label>
-            <label class="be-field"><span>Cycle Time (sec/pc)</span><input type="number" step="1" id="bc-cycle" value="18"></label>
-            <label class="be-field"><span>Machine Rate (Rs./hr)</span><input type="number" step="10" id="bc-mrate" value="400"></label>
+            <label class="be-field"><span>Burning Loss (%)</span><input type="number" step="0.5" id="bc-burn" value="${v(inp.burningLossPct)}" placeholder="e.g. 2"></label>
+            <label class="be-field"><span>Cycle Time (sec/pc)</span><input type="number" step="1" id="bc-cycle" value="${v(inp.cycleTimeSec)}" placeholder="sec"></label>
+            <label class="be-field"><span>Machine Rate (Rs./hr)</span><input type="number" step="10" id="bc-mrate" value="${v(inp.machineRatePerHr)}" placeholder="Rs./hr"></label>
 
-            <label class="be-field"><span>Plating Rate (Rs./kg)</span><input type="number" step="1" id="bc-plating" value="65"></label>
-            <label class="be-field"><span>Subcon / Extra (Rs./pc)</span><input type="number" step="0.05" id="bc-subcon" value="0.50"></label>
-            <label class="be-field"><span>Export Packing (Rs./pc)</span><input type="number" step="0.05" id="bc-pack" value="0.35"></label>
+            <label class="be-field"><span>Plating Rate (Rs./kg)</span><input type="number" step="1" id="bc-plating" value="${v(inp.platingRatePerKg)}" placeholder="Rs./kg"></label>
+            <label class="be-field"><span>Subcon / Extra (Rs./pc)</span><input type="number" step="0.05" id="bc-subcon" value="${v(inp.subconPerPc)}" placeholder="Rs./pc"></label>
+            <label class="be-field"><span>Export Packing (Rs./pc)</span><input type="number" step="0.05" id="bc-pack" value="${v(inp.packingPerPc)}" placeholder="Rs./pc"></label>
 
-            <label class="be-field"><span>Overhead (%)</span><input type="number" step="0.5" id="bc-over" value="5"></label>
-            <label class="be-field"><span>Profit Margin (%)</span><input type="number" step="0.5" id="bc-margin" value="12"></label>
+            <label class="be-field"><span>Overhead (%)</span><input type="number" step="0.5" id="bc-over" value="${v(inp.overheadPct)}" placeholder="%"></label>
+            <label class="be-field"><span>Profit Margin (%)</span><input type="number" step="0.5" id="bc-margin" value="${v(inp.marginPct)}" placeholder="%"></label>
             <label class="be-field"><span>Quote Currency</span>
               <select id="bc-currency">
-                <option value="INR">INR (Rs.)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR</option>
-                <option value="GBP">GBP</option>
+                <option value="INR" ${!inp.currency || inp.currency === "INR" ? "selected" : ""}>INR (Rs.)</option>
+                <option value="USD" ${inp.currency === "USD" ? "selected" : ""}>USD ($)</option>
+                <option value="EUR" ${inp.currency === "EUR" ? "selected" : ""}>EUR</option>
+                <option value="GBP" ${inp.currency === "GBP" ? "selected" : ""}>GBP</option>
               </select>
             </label>
           </div>
@@ -193,12 +221,48 @@
                   <td class="be-num">Rs. ${money(c.rod_rate_rs)}</td>
                   <td class="be-num" style="font-weight: 800;">Rs. ${money(c.unit_price_rs)}</td>
                   <td class="be-num">${c.currency !== "INR" ? `${esc(c.currency)} ${Number(c.unit_price_fx || 0).toFixed(4)}` : "-"}</td>
-                  <td><button type="button" class="btn be-btn-danger bc-del-btn" data-id="${c.id}">Delete</button></td>
-                </tr>`).join("") : `<tr><td colspan="8" style="text-align: center; color: var(--pc-muted); padding: 18px;">No saved brass costing sheets yet. Enter dimensions above and click Save Costing Sheet.</td></tr>`}
+                  <td style="display:flex;gap:6px;">
+                    <button type="button" class="btn bc-open-btn" data-id="${c.id}" style="padding:3px 8px;height:auto;font-size:11px;">Open</button>
+                    <button type="button" class="btn be-btn-danger bc-del-btn" data-id="${c.id}">Delete</button>
+                  </td>
+                </tr>`).join("") : `<tr><td colspan="8" style="text-align: center; color: var(--pc-muted); padding: 18px;">No saved brass costing sheets yet. Select an item or enter dimensions above, then click Save Costing Sheet.</td></tr>`}
             </tbody>
           </table>
         </div>
       </div>`;
+
+    if (inp.alloy) {
+      const aSel = document.getElementById("bc-alloy");
+      if (aSel) aSel.value = inp.alloy;
+    }
+
+    const itemPick = document.getElementById("bc-item-pick");
+    if (itemPick) {
+      if (loadedSheet && loadedSheet.part_code) itemPick.value = loadedSheet.part_code;
+      itemPick.addEventListener("change", () => {
+        const opt = itemPick.options[itemPick.selectedIndex];
+        if (!opt || !opt.value) return;
+        document.getElementById("bc-part-code").value = opt.value;
+        document.getElementById("bc-part-name").value = opt.dataset.name || "";
+        const wt = num(opt.dataset.wt);
+        if (wt > 0 && !document.getElementById("bc-finwt").value) {
+          document.getElementById("bc-finwt").value = wt;
+        }
+        updateLive();
+      });
+    }
+
+    document.getElementById("bc-btn-new").addEventListener("click", () => {
+      renderCostingTab(null);
+      const sel = document.getElementById("bc-item-pick");
+      if (sel) sel.focus();
+    });
+
+    document.getElementById("bc-btn-live-rates").addEventListener("click", () => {
+      document.getElementById("bc-rodrate").value = state.liveRates.rodRatePerKg;
+      document.getElementById("bc-scraprate").value = state.liveRates.scrapRatePerKg;
+      updateLive();
+    });
 
     function readInputs() {
       const cur = document.getElementById("bc-currency").value;
@@ -271,6 +335,11 @@
       await loadOverview();
     });
 
+    body.querySelectorAll(".bc-open-btn").forEach((b) => b.addEventListener("click", () => {
+      const sheet = state.costings.find((x) => Number(x.id) === Number(b.dataset.id));
+      if (sheet) renderCostingTab(sheet);
+    }));
+
     body.querySelectorAll(".bc-del-btn").forEach((b) => b.addEventListener("click", async () => {
       if (!confirm("Delete this saved costing sheet?")) return;
       await fetch("/api/brass/costing/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: Number(b.dataset.id) }) });
@@ -299,12 +368,13 @@
         <div class="be-form-grid be-form-grid--4">
           <label class="be-field"><span>Date</span><input type="date" id="sc-date" value="${today()}"></label>
           <label class="be-field"><span>Job / Route Card #</span><input type="text" id="sc-job" placeholder="WO-2026-104"></label>
-          <label class="be-field"><span>Part Code</span><input type="text" id="sc-part" placeholder="BR-HEX-19"></label>
-          <label class="be-field"><span>Machine / Operator</span><input type="text" id="sc-mach" placeholder="Traub-04 / Ramesh"></label>
-          <label class="be-field"><span>Rod Issued (KG) *</span><input type="number" step="0.01" id="sc-rod" placeholder="100.00"></label>
-          <label class="be-field"><span>Finished Parts Wt (KG) *</span><input type="number" step="0.01" id="sc-fin" placeholder="55.00"></label>
-          <label class="be-field"><span>Chhil / Scrap Returned (KG) *</span><input type="number" step="0.01" id="sc-ret" placeholder="42.50"></label>
-          <label class="be-field"><span>Allowed Loss (%)</span><input type="number" step="0.1" id="sc-allow" value="2.0"></label>
+          <label class="be-field"><span>Part Code</span><input type="text" id="sc-part" list="sc-item-list" placeholder="Select or type item"></label>
+          <datalist id="sc-item-list">${state.items.map((it) => `<option value="${esc(it.item_code)}">${esc(it.item_name || "")}</option>`).join("")}</datalist>
+          <label class="be-field"><span>Machine / Operator</span><input type="text" id="sc-mach" placeholder="e.g. Traub-04 / Ramesh"></label>
+          <label class="be-field"><span>Rod Issued (KG) *</span><input type="number" step="0.01" id="sc-rod" placeholder="kg"></label>
+          <label class="be-field"><span>Finished Parts Wt (KG) *</span><input type="number" step="0.01" id="sc-fin" placeholder="kg"></label>
+          <label class="be-field"><span>Chhil / Scrap Returned (KG) *</span><input type="number" step="0.01" id="sc-ret" placeholder="kg"></label>
+          <label class="be-field"><span>Allowed Loss (%)</span><input type="number" step="0.1" id="sc-allow" placeholder="default 2.0"></label>
         </div>
         <div style="display: flex; justify-content: flex-end;">
           <button type="button" class="btn be-btn-primary" id="sc-btn-save">+ Log &amp; Reconcile Batch</button>
@@ -354,7 +424,7 @@
           rod_issued_kg: rod,
           finished_wt_kg: num(document.getElementById("sc-fin").value),
           scrap_returned_kg: num(document.getElementById("sc-ret").value),
-          allowed_loss_pct: num(document.getElementById("sc-allow").value),
+          allowed_loss_pct: document.getElementById("sc-allow").value === "" ? 2.0 : num(document.getElementById("sc-allow").value),
           scrap_rate_per_kg: state.liveRates.scrapRatePerKg
         })
       });
@@ -418,10 +488,10 @@
             </select>
           </label>
           <label class="be-field"><span>Challan / Ref No.</span><input type="text" id="mb-ref" placeholder="DC / Slip #"></label>
-          <label class="be-field"><span>Scrap Sent (KG)</span><input type="number" step="0.1" id="mb-scrap" value="0"></label>
-          <label class="be-field"><span>Fresh Rod Recd (KG)</span><input type="number" step="0.1" id="mb-rod" value="0"></label>
-          <label class="be-field"><span>Conversion Rate (Rs./kg)</span><input type="number" step="0.5" id="mb-rate" value="38"></label>
-          <label class="be-field"><span>Amount Paid (Rs.)</span><input type="number" step="1" id="mb-paid" value="0"></label>
+          <label class="be-field"><span>Scrap Sent (KG)</span><input type="number" step="0.1" id="mb-scrap" placeholder="kg"></label>
+          <label class="be-field"><span>Fresh Rod Recd (KG)</span><input type="number" step="0.1" id="mb-rod" placeholder="kg"></label>
+          <label class="be-field"><span>Conversion Rate (Rs./kg)</span><input type="number" step="0.5" id="mb-rate" placeholder="Rs./kg"></label>
+          <label class="be-field"><span>Amount Paid (Rs.)</span><input type="number" step="1" id="mb-paid" placeholder="Rs."></label>
         </div>
         <div style="display: flex; justify-content: flex-end;">
           <button type="button" class="btn be-btn-primary" id="mb-btn-save">+ Post Mill Entry</button>

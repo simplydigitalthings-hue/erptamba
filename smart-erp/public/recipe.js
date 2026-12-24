@@ -405,28 +405,28 @@
       </div>
 
       <!-- Live Capacity Benchmark Card -->
-      <div style="background: linear-gradient(135deg, #f0fdf4, #dcfce7); border: 1.5px solid #86efac; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+      <div style="background: var(--pc-emerald-tint, rgba(16,185,129,0.14)); border: 1.5px solid var(--pc-emerald-border, rgba(16,185,129,0.38)); border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
         <div>
-          <div style="font-weight: 800; font-size: 13px; color: #166534;">PRODUCTION BENCHMARK &amp; SHIFT CAPACITY</div>
-          <div style="font-size: 11px; color: #15803d;">Calculated at 90% OEE &bull; Enter Cycle Time below to compute targets</div>
+          <div style="font-weight: 800; font-size: 13px; color: var(--pc-emerald-ink, #34d399);">PRODUCTION BENCHMARK &amp; SHIFT CAPACITY</div>
+          <div style="font-size: 11px; color: var(--pc-ink-2, #b1bac4);">Calculated at 90% OEE &bull; Enter Cycle Time below to compute targets</div>
         </div>
 
         <div style="display: flex; gap: 16px; align-items: center; font-family: monospace;">
           <div style="text-align: center;">
-            <div style="font-size: 10.5px; color: #166534; font-weight: bold;">CYCLE TIME</div>
-            <div id="metric-cycle-time" style="font-size: 18px; font-weight: 900; color: #0f172a;">${ctNum > 0 ? `${ctNum}s` : '—'}</div>
+            <div style="font-size: 10.5px; color: var(--pc-emerald-ink, #34d399); font-weight: bold;">CYCLE TIME</div>
+            <div id="metric-cycle-time" style="font-size: 18px; font-weight: 900; color: var(--pc-ink, #e6edf3);">${ctNum > 0 ? `${ctNum}s` : '—'}</div>
           </div>
           <div style="text-align: center;">
-            <div style="font-size: 10.5px; color: #166534; font-weight: bold;">GROSS / HR</div>
-            <div id="metric-gross-hr" style="font-size: 18px; font-weight: 900; color: #0f172a;">${metrics ? `${metrics.grossPerHour} pcs` : '—'}</div>
+            <div style="font-size: 10.5px; color: var(--pc-emerald-ink, #34d399); font-weight: bold;">GROSS / HR</div>
+            <div id="metric-gross-hr" style="font-size: 18px; font-weight: 900; color: var(--pc-ink, #e6edf3);">${metrics ? `${metrics.grossPerHour} pcs` : '—'}</div>
           </div>
-          <div style="text-align: center; background: #fff; padding: 4px 10px; border-radius: 6px; border: 1px solid #86efac;">
-            <div style="font-size: 10.5px; color: #166534; font-weight: bold;">8-HR SHIFT TARGET</div>
-            <div id="metric-shift-target" style="font-size: 20px; font-weight: 900; color: #15803d;">${metrics ? `${metrics.shiftTarget.toLocaleString()} pcs` : '—'}</div>
+          <div style="text-align: center; background: var(--pc-surface, #161b22); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--pc-emerald-border, rgba(16,185,129,0.38));">
+            <div style="font-size: 10.5px; color: var(--pc-emerald-ink, #34d399); font-weight: bold;">8-HR SHIFT TARGET</div>
+            <div id="metric-shift-target" style="font-size: 20px; font-weight: 900; color: var(--pc-emerald-ink, #34d399);">${metrics ? `${metrics.shiftTarget.toLocaleString()} pcs` : '—'}</div>
           </div>
           <div style="text-align: center;">
-            <div style="font-size: 10.5px; color: #166534; font-weight: bold;">24-HR CAPACITY</div>
-            <div id="metric-daily-target" style="font-size: 18px; font-weight: 900; color: #0f172a;">${metrics ? `${metrics.dailyTarget.toLocaleString()} pcs` : '—'}</div>
+            <div style="font-size: 10.5px; color: var(--pc-emerald-ink, #34d399); font-weight: bold;">24-HR CAPACITY</div>
+            <div id="metric-daily-target" style="font-size: 18px; font-weight: 900; color: var(--pc-ink, #e6edf3);">${metrics ? `${metrics.dailyTarget.toLocaleString()} pcs` : '—'}</div>
           </div>
         </div>
       </div>

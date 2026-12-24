@@ -37,6 +37,10 @@ const {
   renderMtcPrintHtml
 } = require("./spectro-engine");
 const {
+  listContainerTypes,
+  saveContainerType,
+  deleteContainerType,
+  listPackingSourceDocs,
   getPackingConsignmentList,
   getPackingConsignmentById,
   getItemAPW,
@@ -7705,6 +7709,64 @@ async function handlePackingDelete(req, res) {
     return sendJson(res, 200, { ok: success, message: success ? "Packing consignment deleted" : "Consignment not found" });
   } catch (err) {
     console.error("Packing delete error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePackingContainersList(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const data = await listContainerTypes(pool, session.factory_id);
+    return sendJson(res, 200, { ok: true, data });
+  } catch (err) {
+    console.error("Packing containers list error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePackingContainerSave(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const saved = await saveContainerType(pool, session.factory_id, body);
+    return sendJson(res, 200, { ok: true, data: saved });
+  } catch (err) {
+    if (err.status) return sendJson(res, err.status, { ok: false, message: err.message });
+    console.error("Packing container save error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePackingContainerDelete(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const ok = await deleteContainerType(pool, session.factory_id, body.id);
+    return sendJson(res, 200, { ok });
+  } catch (err) {
+    console.error("Packing container delete error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handlePackingSourceDocs(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const type = url.searchParams.get("type") || "DC";
+    const q = url.searchParams.get("q") || "";
+    const data = await listPackingSourceDocs(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      type,
+      q
+    });
+    return sendJson(res, 200, { ok: true, data });
+  } catch (err) {
+    console.error("Packing source docs error:", err);
     return sendJson(res, 500, { ok: false, message: err.message });
   }
 }
@@ -32743,6 +32805,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/packing/list") return await handlePackingList(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/packing/get") return await handlePackingGet(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/packing/item-apw") return await handlePackingItemApw(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/packing/containers") return await handlePackingContainersList(req, res);
+    if (req.method === "POST" && url.pathname === "/api/packing/containers/save") return await handlePackingContainerSave(req, res);
+    if (req.method === "POST" && url.pathname === "/api/packing/containers/delete") return await handlePackingContainerDelete(req, res);
+    if (req.method === "GET" && url.pathname === "/api/packing/source-docs") return await handlePackingSourceDocs(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/packing/save") return await handlePackingSave(req, res);
     if (req.method === "POST" && url.pathname === "/api/packing/delete") return await handlePackingDelete(req, res);
     if (req.method === "GET" && url.pathname === "/api/gauge/list") return await handleGaugeList(req, res, url);

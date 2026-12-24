@@ -561,3 +561,29 @@ Not done (logged):
   - `fund_trans.track_bill` links receipts to bills as free text, so a true days-to-pay figure is not reliable yet.
   - `modern-theme.css` puts its button rules in `@layer components` with `!important`. A screen that needs a button to look different has to override it from an earlier layer (`legacy`, as `reports-layout.css` does).
 - Backups: `.hallmark/backup/report-builder/`.
+
+## Wrong-number fixes (2026-12-22)
+
+Decisions taken with the user: refuse shortfalls; keep the 8482 / 18% item default for a blank HSN or rate, but a real 0% stays 0%; the server works out the sales invoice GST split; GSTR-1 gets tables 12 and 13 in this change.
+- **Outward shortfalls refused (FIXED).** Seven outward movements took stock or a balance batch by batch and silently dropped whatever was left over. A DC for 100 against 60 in the store set the store to 0 and lost the other 40. The seven are: DC, labour DC Out (customer's job-work balance), internal work order, store / tool / transfer issues (`issueFromStore`, `issueFromItem`, `issueFromReturnReceipt`) and the work-order return. Each now throws `shortfallError` (409) inside its transaction, so nothing is written. The top-level handler returns that message instead of a generic 500. Checked live: a DC for 509 B1 against 508 in store 4 is refused, with no DC row and stock still 508.
+- **0% GST no longer turns into 18% (FIXED):**
+  - The e-way bill now uses the invoice's saved rate (an LUT export got 18%). The DC e-way bill used a fixed 18% split as 9 + 9 even for another state; it now uses item rates and the customer's state. The e-way item rates in `tax-engine.js` now read `?? 18`.
+  - Purchase invoice reopen: `i.gst_rate` / `i.hsn_code` from the item join overwrote the line's saved `gst_rate` / `hsn_code`. They are now aliased. Checked live: invoices 12415 and 140 now show their saved 0% line. Before, both showed the item master's 18%.
+  - Purchase invoice save: an IGST line also got CGST + SGST at half the rate (`l.cgstRate || gstRate / 2`). `purchaseLineSplit` now keeps the rates as sent and works out the amounts.
+  - The Sales Invoice supply label now reads `?? 9 / ?? 18`.
+- **Sales invoice GST split worked out on the server (FIXED).** Manufacturing and labour invoice saves store CGST / SGST / IGST from `invoiceGstSplit` (the taxable value from the lines, times the rates). A screen total more than Rs 1 away is refused (it was Rs 10 on manufacturing; labour had no check). Labour also refuses a round-off above Rs 1 and no longer back-calculates taxable as total / 1.18.
+- **GSTR-1 tables 12 and 13 (FIXED):**
+  - The HSN summary spreads each invoice's taxable value and tax over its item lines by amount. Labour lines use the invoice SAC (default 9988, uqc NA, qty 0).
+  - From the 05-2025 period it writes `hsn_b2b` / `hsn_b2c` (exports in b2c, empty lists left out); before that, `hsn.data`.
+  - `doc_issue` lists one row per invoice-number series. There is no cancel flag on invoices, so cancel is 0.
+  - An invoice with no lines, or with an item without HSN, stops the file and is named.
+  - One item per invoice in b2b / b2cl / exp is right: an invoice has one GST rate.
+  - Not confirmed against the official GSTN schema: whether the HSN description field must be `desc` or `hsn_user_desc`.
+- Test: `tests/wrong-number-fixes.test.cjs`.
+- Seen, not changed:
+  - Sandbox seed invoices 7047 (MFG) and 7048 (labour) have taxable 0 and no GST stored, so re-saving them is now refused. Purchase invoice 12415's line is at 0% while its header holds CGST / SGST 3,442.50 (the existing "header differs" note shows). Invoice 140's line has gst_rate 0 with IGST 18%. All are test data.
+  - The DC save checks the PO balance against `poBalQty` sent by the screen, not the PO on the server.
+  - A GRN can receive more than the PO balance (the extra is not tracked). Subcon DC In can receive back more than was sent. Both are inward and were left as before.
+  - Subcon DC Out does not take material out of store stock.
+  - The sandbox company has no GSTIN, so the GSTR-1 file is not produced there (existing check). The table 12 / 13 builder is covered by the test only.
+- Backups: `.hallmark/backup/wrong-number/`.

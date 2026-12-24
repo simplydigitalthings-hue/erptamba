@@ -26,7 +26,6 @@
   let serialPort = null;
   let serialReader = null;
   let isReadingSerial = false;
-  let packingTrapCleanup = null;
 
   const FALLBACK_CONTAINERS = [
     { id: 0, name: "3-Ply Small Carton", category: "BOX", tare_weight_kg: 0.25, length_cm: 25, width_cm: 20, height_cm: 15, default_boxes_per_crate: 12 },
@@ -89,16 +88,13 @@
 
   window.openPackingHub = function (prefill = null) {
     if (modal) {
-      const triggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       modal.hidden = false;
       modal.removeAttribute("hidden");
+      // A workspace screen like DC: the window manager stacks it, gives it a tab and parks it.
+      if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(modal);
       const firstFocus = inputSearch || closeBtn || closeX;
       if (firstFocus && typeof firstFocus.focus === "function") {
         try { firstFocus.focus({ preventScroll: true }); } catch { firstFocus.focus(); }
-      }
-      if (typeof window.erpTrapFocus === "function") {
-        if (typeof packingTrapCleanup === "function") packingTrapCleanup();
-        packingTrapCleanup = window.erpTrapFocus(modal, triggerEl);
       }
       loadContainerTypes();
       loadConsignments();
@@ -112,11 +108,6 @@
     if (modal) {
       modal.hidden = true;
       modal.setAttribute("hidden", "true");
-    }
-    if (typeof packingTrapCleanup === "function") {
-      const cleanup = packingTrapCleanup;
-      packingTrapCleanup = null;
-      cleanup();
     }
     stopSerialReader();
   };

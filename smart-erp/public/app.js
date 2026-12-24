@@ -1563,16 +1563,6 @@ document.addEventListener("keydown", (e) => {
       if (guideClose) { guideClose.click(); return; }
     }
 
-    // 2b. Piece-Count Weighing & Box Packing Hub overlay
-    const packingHub = document.querySelector("#packing-hub");
-    if (packingHub && !packingHub.hidden && packingHub.style.display !== "none") {
-      if (typeof window.closePackingHub === "function") {
-        window.closePackingHub();
-      } else {
-        packingHub.hidden = true;
-      }
-      return;
-    }
 
     // 3. Open modal dialogs / ask boxes (topmost first)
     const openModals = Array.from(document.querySelectorAll(".modal:not([hidden]), .ask:not([hidden]), [role='dialog']:not([hidden]), div[id$='-modal']:not([hidden])"))

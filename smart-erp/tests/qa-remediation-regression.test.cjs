@@ -269,13 +269,14 @@ test("R2-3 & R2-4: invoice-mfg.js resets GST summary in renderNote(), and cashfl
 test("R2-5 & R2-6: modal Escape/focus/z-index fixes and scnpurch.js cardVendor + isSaving guard", () => {
   const html = read("public/index.html");
   const packingTag = html.match(/<section\s+id="packing-hub"[^>]*>/);
-  assert.ok(packingTag && packingTag[0].includes("erp-workspace-modal"), "#packing-hub must carry .erp-workspace-modal");
+  // Packing Slip is a workspace screen (a Sales & Dispatch hub tab), not a pop-up: it gets a tab and is parked when another screen opens.
+  assert.ok(packingTag && !/erp-workspace-modal|role="dialog"/.test(packingTag[0]), "#packing-hub must be a normal workspace panel, not a dialog");
 
   const wm = read("public/window-manager.js");
-  assert.ok(wm.includes('"packing-hub"'), "window-manager.js must exclude packing-hub from panel z-index override");
+  assert.ok(!wm.includes('"packing-hub"'), "window-manager.js must stack and park packing-hub like other screens");
 
   const packingJs = read("public/packing.js");
-  assert.ok(packingJs.includes("erpTrapFocus(modal, triggerEl)"), "openPackingHub must trap and move focus into #packing-hub");
+  assert.ok(packingJs.includes("window.erpActivatePanel(modal)"), "openPackingHub must bring #packing-hub to the front through the window manager");
 
   const expJs = read("public/export-center.js");
   assert.ok(expJs.includes("erpTrapFocus(modal, restoreEl)"), "openExportCenter must trap and move focus into #export-center-modal");

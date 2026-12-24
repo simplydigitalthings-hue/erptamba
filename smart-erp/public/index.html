@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="/foundry-inline.css?v=20261222_p3b"><!-- Dark Foundry for light inline style colours inside themed windows (generated); remove this line to revert -->
   <link rel="stylesheet" href="/sidebar-layout.css?v=20261222_p3b"><!-- Left navigation rail redesign (Hallmark): dark Foundry, 248px; remove this line to revert -->
   <link rel="stylesheet" href="/precision-cockpit-theme.css?v=20261222_p3u"><!-- Phase 3: Unified Precision Cockpit Dark/Light theme, 6 Domain Hubs, and Shop-Floor Tablet Mode; remove to revert -->
+  <link rel="stylesheet" href="/tally-whatsapp.css?v=20261224_tw8">
   <script src="/modern-theme.js?v=20261222_p3d"></script>
 </head>
 <body>
@@ -9289,6 +9290,25 @@ License Date   :   01/04/2008</div>
           <div id="brass-economics-body" class="be-body no-layout-override"></div>
         </section>
 
+        <section id="tally-whatsapp-hub" class="invmfg-window" aria-labelledby="tw-title" hidden>
+          <div class="tw-head no-layout-override">
+            <div class="tw-head-left">
+              <span class="tw-badge">Wave 2</span>
+              <div>
+                <h2 id="tw-title" class="tw-title">TallyPrime XML Sync &amp; WhatsApp Business Desk</h2>
+                <div class="tw-sub">1-Click CA TallyPrime Vouchers/Masters XML + Instant WhatsApp Document &amp; Overdue Sharing</div>
+              </div>
+            </div>
+            <button type="button" id="tw-btn-close" class="btn invmfg-close-btn window-close-btn-top" title="Close [Esc]" aria-label="Close">&times;</button>
+          </div>
+          <div class="tw-tabs no-layout-override" role="tablist" aria-label="TallyPrime and WhatsApp Views">
+            <button type="button" class="tw-tab active" role="tab" data-tab="tally-sync" aria-selected="true">TallyPrime XML Sync</button>
+            <button type="button" class="tw-tab" role="tab" data-tab="tally-config" aria-selected="false">Tally Ledger Mapping</button>
+            <button type="button" class="tw-tab" role="tab" data-tab="whatsapp-desk" aria-selected="false">WhatsApp Business Desk</button>
+          </div>
+          <div id="tally-whatsapp-body" class="tw-body no-layout-override"></div>
+        </section>
+
         <section id="status" class="status" hidden>
           <div class="status-modal-card">
             <!-- Modal Titlebar -->
@@ -9767,6 +9787,7 @@ License Date   :   01/04/2008</div>
   <script src="/gst-reports.js?v=20261206_g2"></script>
   <script src="/reports.js?v=20261224_rh2"></script>
   <script src="/brass-economics.js?v=20261224_b4"></script>
+  <script src="/tally-whatsapp.js?v=20261224_tw3"></script>
   <script src="/modern-list-shell.js?v=20261222_p3x"></script>
   <script src="/doc-lifecycle-bar.js?v=20261222_p3w"></script>
   <script src="/modern-master-split.js?v=20261222_p3c"></script>

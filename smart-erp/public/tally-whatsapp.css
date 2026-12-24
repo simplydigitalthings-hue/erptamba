@@ -1,0 +1,471 @@
+/* ============================================================================
+ * Tamba Smart-ERP — Wave 2: TallyPrime XML Sync & WhatsApp Business Desk
+ * Unified Precision Cockpit Dark & Light native tokens (--pc-*).
+ * ============================================================================ */
+
+#tally-whatsapp-hub {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--pc-canvas, #0d1117);
+  color: var(--pc-ink, #e6edf3);
+}
+
+#tally-whatsapp-hub[hidden] {
+  display: none !important;
+}
+
+#tally-whatsapp-hub .tw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-surface, #161b22);
+  flex-shrink: 0;
+}
+
+#tally-whatsapp-hub .tw-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+#tally-whatsapp-hub .tw-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.14));
+  color: var(--pc-cobalt, #3b82f6);
+  border: 1px solid var(--pc-cobalt-border, rgba(59, 130, 246, 0.35));
+  white-space: nowrap;
+}
+
+#tally-whatsapp-hub .tw-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--pc-ink, #e6edf3);
+}
+
+#tally-whatsapp-hub .tw-sub {
+  font-size: 12px;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#tally-whatsapp-hub .tw-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-inspector, #11161d);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+#tally-whatsapp-hub .tw-tab {
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-surface, #161b22);
+  color: var(--pc-ink-2, #8b949e);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#tally-whatsapp-hub .tw-tab:hover {
+  color: var(--pc-ink, #e6edf3);
+  border-color: var(--pc-cobalt, #3b82f6);
+}
+
+#tally-whatsapp-hub button.tw-tab.active,
+#tally-whatsapp-hub button.tw-tab[aria-selected="true"] {
+  background: var(--pc-cobalt, #2563eb) !important;
+  background-color: var(--pc-cobalt, #2563eb) !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  border-color: var(--pc-cobalt, #2563eb) !important;
+}
+
+#tally-whatsapp-hub .tw-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#tally-whatsapp-hub .tw-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+#tally-whatsapp-hub .tw-kpi {
+  background: var(--pc-surface, #161b22);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#tally-whatsapp-hub .tw-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#tally-whatsapp-hub .tw-kpi-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--pc-ink, #e6edf3);
+  font-variant-numeric: tabular-nums;
+}
+
+#tally-whatsapp-hub .tw-kpi-sub {
+  font-size: 11.5px;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#tally-whatsapp-hub .tw-card {
+  background: var(--pc-surface, #161b22);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#tally-whatsapp-hub .tw-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+#tally-whatsapp-hub .tw-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pc-ink, #e6edf3);
+}
+
+#tally-whatsapp-hub .tw-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#tally-whatsapp-hub .tw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+}
+
+#tally-whatsapp-hub .tw-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#tally-whatsapp-hub .tw-input,
+#tally-whatsapp-hub .tw-select,
+#tally-whatsapp-hub .tw-textarea {
+  background: var(--pc-canvas, #0d1117);
+  color: var(--pc-ink, #e6edf3);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+#tally-whatsapp-hub .tw-textarea {
+  min-height: 185px;
+  line-height: 1.45;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+#tally-whatsapp-hub .tw-checks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+
+#tally-whatsapp-hub .tw-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pc-ink, #e6edf3);
+  cursor: pointer;
+}
+
+#tally-whatsapp-hub .tw-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink, #e6edf3);
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+#tally-whatsapp-hub .tw-btn:hover:not(:disabled) {
+  border-color: var(--pc-cobalt, #3b82f6);
+}
+
+#tally-whatsapp-hub .tw-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#tally-whatsapp-hub button.tw-btn-primary {
+  background: var(--pc-cobalt, #2563eb) !important;
+  background-color: var(--pc-cobalt, #2563eb) !important;
+  background-image: none !important;
+  border-color: var(--pc-cobalt, #2563eb) !important;
+  color: #ffffff !important;
+}
+
+#tally-whatsapp-hub button.tw-btn-success {
+  background: #15803d !important;
+  background-color: #15803d !important;
+  background-image: none !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+#tally-whatsapp-hub .tw-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+#tally-whatsapp-hub .tw-split {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.15fr) minmax(320px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  #tally-whatsapp-hub .tw-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+#tally-whatsapp-hub .tw-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 10px;
+}
+
+#tally-whatsapp-hub .tw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+#tally-whatsapp-hub .tw-table thead th,
+#tally-whatsapp-hub .tw-table th {
+  text-align: left;
+  padding: 9px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pc-ink-2, #8b949e) !important;
+  background: var(--pc-inspector, #11161d) !important;
+  background-color: var(--pc-inspector, #11161d) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  white-space: nowrap;
+}
+
+#tally-whatsapp-hub .tw-table tbody tr,
+#tally-whatsapp-hub .tw-table tbody tr:nth-child(even),
+#tally-whatsapp-hub .tw-table tbody tr:nth-child(odd) {
+  background: var(--pc-surface, #161b22) !important;
+  background-color: var(--pc-surface, #161b22) !important;
+}
+
+#tally-whatsapp-hub .tw-table tbody td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  color: var(--pc-ink, #e6edf3) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  vertical-align: middle;
+}
+
+#tally-whatsapp-hub .tw-table tbody tr:hover {
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.08)) !important;
+}
+
+#tally-whatsapp-hub .tw-table tbody tr.tw-row-selected {
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.16)) !important;
+}
+
+#tally-whatsapp-hub .tw-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#tally-whatsapp-hub .tw-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink, #e6edf3);
+  border: 1px solid var(--pc-border, #30363d);
+}
+
+#tally-whatsapp-hub .tw-pill-sales {
+  background: var(--pc-emerald-tint, rgba(16, 185, 129, 0.14));
+  color: var(--pc-emerald-ink, #16a34a);
+  border-color: var(--pc-emerald-border, rgba(16, 185, 129, 0.35));
+}
+
+#tally-whatsapp-hub .tw-pill-purchase {
+  background: var(--pc-amber-tint, rgba(245, 158, 11, 0.14));
+  color: var(--pc-amber-ink, #d97706);
+  border-color: var(--pc-amber-border, rgba(245, 158, 11, 0.35));
+}
+
+#tally-whatsapp-hub .tw-pill-receipt,
+#tally-whatsapp-hub .tw-pill-payment {
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.14));
+  color: var(--pc-cobalt, #2563eb);
+  border-color: var(--pc-cobalt-border, rgba(59, 130, 246, 0.35));
+}
+
+#tally-whatsapp-hub .tw-doc-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#tally-whatsapp-hub .tw-doc-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink-2, #8b949e);
+}
+
+#tally-whatsapp-hub button.tw-doc-pill.active {
+  background: var(--pc-cobalt, #2563eb) !important;
+  background-color: var(--pc-cobalt, #2563eb) !important;
+  background-image: none !important;
+  border-color: var(--pc-cobalt, #2563eb) !important;
+  color: #ffffff !important;
+}
+
+#tally-whatsapp-hub .tw-status {
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink, #e6edf3);
+}
+
+#tally-whatsapp-hub .tw-status-err {
+  border-color: var(--pc-danger-border, rgba(239, 68, 68, 0.45));
+  color: var(--pc-danger, #ef4444);
+}
+
+#tally-whatsapp-hub .tw-status-ok {
+  border-color: var(--pc-emerald-border, rgba(16, 185, 129, 0.45));
+  color: var(--pc-emerald-ink, #16a34a);
+}
+
+#tally-whatsapp-hub .tw-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--pc-ink-2, #8b949e);
+  font-size: 13px;
+}
+
+/* High-specificity theme-token lock so legacy global table/button overrides never bleed in Light or Dark mode */
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table thead th,
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table th {
+  background: var(--pc-inspector) !important;
+  background-color: var(--pc-inspector) !important;
+  background-image: none !important;
+  color: var(--pc-ink-2) !important;
+}
+
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table tbody tr,
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table tbody tr:nth-child(even),
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table tbody tr:nth-child(odd) {
+  background: var(--pc-surface) !important;
+  background-color: var(--pc-surface) !important;
+}
+
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table tbody tr:hover {
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.08)) !important;
+  background-color: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.08)) !important;
+}
+
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table tbody tr.tw-row-selected {
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.16)) !important;
+  background-color: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.16)) !important;
+}
+
+html[data-theme] #tally-whatsapp-hub.invmfg-window .tw-table tbody td {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--pc-ink) !important;
+}
+
+html[data-theme] #tally-whatsapp-hub.invmfg-window button.tw-tab.active,
+html[data-theme] #tally-whatsapp-hub.invmfg-window button.tw-tab[aria-selected="true"],
+html[data-theme] #tally-whatsapp-hub.invmfg-window button.tw-btn-primary,
+html[data-theme] #tally-whatsapp-hub.invmfg-window button.tw-doc-pill.active {
+  background: var(--pc-cobalt) !important;
+  background-color: var(--pc-cobalt) !important;
+  background-image: none !important;
+  border-color: var(--pc-cobalt) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme] #tally-whatsapp-hub.invmfg-window button.tw-btn-success {
+  background: #15803d !important;
+  background-color: #15803d !important;
+  background-image: none !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+}

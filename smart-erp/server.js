@@ -51,6 +51,7 @@ const {
   renderMasterPackingListHtml
 } = require("./packing-engine");
 const brassEngine = require("./brass-economics-engine");
+const tallyWaEngine = require("./tally-whatsapp-engine");
 const {
   THREAD_PRESETS,
   getThreadPresets,
@@ -8049,6 +8050,349 @@ async function handleBrassRateImpact(req, res, url) {
     const scrapRatePerKg = Number(url.searchParams.get("scrapRate")) || 0;
     const data = brassEngine.analyzeRateImpact(costings, { rodRatePerKg, scrapRatePerKg });
     return sendJson(res, 200, { ok: true, data });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+// ============================================================================
+// WAVE 2: TALLYPRIME XML SYNC & WHATSAPP BUSINESS SHARE API
+// ============================================================================
+const TALLY_FINANCE_ROLES = new Set(["OWNER", "PLANT_MANAGER", "ACCOUNTS_BILLING"]);
+
+function isPlainObject(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+async function handleTallyConfigGet(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!TALLY_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "TallyPrime sync requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const config = await tallyWaEngine.getTallyConfig(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label
+    });
+    return sendJson(res, 200, { ok: true, config });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleTallyConfigSave(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!TALLY_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Saving Tally ledger mappings requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendJson(res, 400, { ok: false, message: "Invalid JSON body." });
+    const config = await tallyWaEngine.saveTallyConfig(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      ...body
+    });
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      userCode: session.user_code,
+      username: session.username || session.user_name || "user",
+      action: "UPDATE",
+      module: "TALLY_WHATSAPP",
+      recordId: `TALLY_CONFIG:${session.year_label}`,
+      ipAddress: (req.socket && req.socket.remoteAddress) || "127.0.0.1",
+      details: {
+        userRole: brassRoleOf(session),
+        company_name: config.company_name,
+        sales_ledger: config.sales_ledger,
+        purchase_ledger: config.purchase_ledger
+      }
+    }).catch(() => {});
+    return sendJson(res, 200, { ok: true, config });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleTallyPreview(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!TALLY_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "TallyPrime sync requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const rawTypes = (url.searchParams.get("types") || "sales,purchase,receipt,payment")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter((t) => tallyWaEngine.VALID_VOUCHER_TYPES.has(t));
+    if (!rawTypes.length) {
+      return sendJson(res, 400, { ok: false, message: "Select at least one valid voucher type (sales, purchase, receipt, payment)." });
+    }
+    const dateFrom = url.searchParams.get("dateFrom") || "";
+    const dateTo = url.searchParams.get("dateTo") || "";
+    tallyWaEngine.validateDateRange(dateFrom, dateTo);
+    const ctx = { factoryId: session.factory_id, yearLabel: session.year_label };
+
+    const config = await tallyWaEngine.getTallyConfig(pool, ctx);
+    const [vouchers, masters, batches] = await Promise.all([
+      tallyWaEngine.fetchTallyVouchers(pool, { ...ctx, types: rawTypes, dateFrom, dateTo, config }),
+      tallyWaEngine.fetchTallyMasters(pool, ctx),
+      tallyWaEngine.listTallyExportBatches(pool, { ...ctx, limit: 20 })
+    ]);
+
+    const summary = {
+      totalVouchers: vouchers.length,
+      salesCount: vouchers.filter((v) => v.voucherType === "Sales").length,
+      purchaseCount: vouchers.filter((v) => v.voucherType === "Purchase").length,
+      receiptCount: vouchers.filter((v) => v.voucherType === "Receipt").length,
+      paymentCount: vouchers.filter((v) => v.voucherType === "Payment").length,
+      totalAmount: Math.round(vouchers.reduce((s, v) => s + (Number(v.totalAmount) || 0), 0) * 100) / 100,
+      customerCount: masters.customers.length,
+      vendorCount: masters.vendors.length
+    };
+
+    return sendJson(res, 200, { ok: true, config, summary, vouchers, batches });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleTallyExport(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!TALLY_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "TallyPrime XML export requires Owner, Plant Manager, or Accounts role." });
+  }
+  try {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendJson(res, 400, { ok: false, message: "Invalid JSON body." });
+    const mode = String(body.mode || "vouchers").toLowerCase();
+    if (mode !== "vouchers" && mode !== "masters") {
+      return sendJson(res, 400, { ok: false, message: `Invalid export mode: "${mode}". Expected "vouchers" or "masters".` });
+    }
+    const rawTypes = Array.isArray(body.types) && body.types.length
+      ? body.types.map((t) => String(t).trim().toLowerCase())
+      : ["sales", "purchase", "receipt", "payment"];
+    const types = rawTypes.filter((t) => tallyWaEngine.VALID_VOUCHER_TYPES.has(t));
+    if (mode === "vouchers" && (!types.length || types.length !== rawTypes.length)) {
+      return sendJson(res, 400, { ok: false, message: "Invalid voucher types specified." });
+    }
+
+    const dateFrom = body.dateFrom || "";
+    const dateTo = body.dateTo || "";
+    if (mode === "vouchers") tallyWaEngine.validateDateRange(dateFrom, dateTo);
+
+    const ctx = { factoryId: session.factory_id, yearLabel: session.year_label };
+    const config = await tallyWaEngine.getTallyConfig(pool, ctx);
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const safeFy = String(session.year_label || "FY").replace(/[^a-zA-Z0-9_-]/g, "");
+
+    let xml = "";
+    let count = 0;
+    let totalAmount = 0;
+    let fileName = "";
+    let exportType = "";
+
+    if (mode === "masters") {
+      const masters = await tallyWaEngine.fetchTallyMasters(pool, ctx);
+      xml = tallyWaEngine.buildTallyMastersXml({
+        companyName: config.company_name,
+        factoryId: session.factory_id,
+        customers: masters.customers,
+        vendors: masters.vendors,
+        banks: masters.banks,
+        config
+      });
+      count = (xml.match(/<LEDGER /g) || []).length;
+      fileName = `Tamba_TallyPrime_Masters_${safeFy}_${stamp}.xml`;
+      exportType = "MASTERS";
+    } else {
+      const vouchers = await tallyWaEngine.fetchTallyVouchers(pool, { ...ctx, types, dateFrom, dateTo, config });
+      xml = tallyWaEngine.buildTallyVouchersXml({
+        companyName: config.company_name,
+        vouchers,
+        config
+      });
+      count = vouchers.length;
+      totalAmount = Math.round(vouchers.reduce((s, v) => s + (Number(v.totalAmount) || 0), 0) * 100) / 100;
+      fileName = `Tamba_TallyPrime_Vouchers_${safeFy}_${stamp}.xml`;
+      exportType = types.join(",").toUpperCase();
+    }
+
+    const userName = session.username || session.user_name || "user";
+    if (count > 0) {
+      await tallyWaEngine.recordTallyExportBatch(pool, {
+        ...ctx,
+        export_type: exportType,
+        date_from: dateFrom || null,
+        date_to: dateTo || null,
+        voucher_count: count,
+        total_amount: totalAmount,
+        file_name: fileName,
+        exported_by: userName
+      });
+
+      await recordAuditLog(pool, {
+        factoryId: session.factory_id,
+        yearLabel: session.year_label,
+        userCode: session.user_code,
+        username: userName,
+        action: "EXPORT",
+        module: "TALLY_WHATSAPP",
+        recordId: fileName,
+        ipAddress: (req.socket && req.socket.remoteAddress) || "127.0.0.1",
+        details: { userRole: brassRoleOf(session), mode, exportType, count, totalAmount, dateFrom, dateTo }
+      }).catch(() => {});
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${fileName}"`,
+      "X-Tally-Voucher-Count": String(count)
+    });
+    return res.end(xml);
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleWhatsAppDocs(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const docType = String(url.searchParams.get("docType") || "invoice").toLowerCase();
+    if (!tallyWaEngine.VALID_DOC_TYPES.has(docType)) {
+      return sendJson(res, 400, { ok: false, message: `Unsupported document type: "${docType}"` });
+    }
+    const isFinance = TALLY_FINANCE_ROLES.has(brassRoleOf(session));
+    if (tallyWaEngine.WA_FINANCE_DOC_TYPES.has(docType) && !isFinance) {
+      return sendJson(res, 403, { ok: false, message: `Sharing ${docType} requires Owner, Plant Manager, or Accounts role.` });
+    }
+
+    const search = String(url.searchParams.get("q") || "");
+    const ctx = { factoryId: session.factory_id, yearLabel: session.year_label };
+
+    if (docType === "owner_summary") {
+      const [company, summary, logs] = await Promise.all([
+        tallyWaEngine.getCompanyProfile(pool, ctx),
+        tallyWaEngine.buildOwnerDailySummary(pool, ctx),
+        tallyWaEngine.listWhatsAppShareLogs(pool, { ...ctx, limit: 25, includeFinance: true })
+      ]);
+      const payload = tallyWaEngine.buildWhatsAppSharePayload({
+        docType: "owner_summary",
+        doc: summary,
+        company
+      });
+      return sendJson(res, 200, { ok: true, docType, company, summary, payload, docs: [], logs });
+    }
+
+    const [company, docs, logs] = await Promise.all([
+      tallyWaEngine.getCompanyProfile(pool, ctx),
+      tallyWaEngine.fetchWhatsAppDocCatalog(pool, { ...ctx, docType, search }),
+      tallyWaEngine.listWhatsAppShareLogs(pool, { ...ctx, limit: 25, includeFinance: isFinance })
+    ]);
+    return sendJson(res, 200, { ok: true, docType, company, docs, logs });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleWhatsAppPrepare(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    if (!isPlainObject(body)) return sendJson(res, 400, { ok: false, message: "Invalid JSON body." });
+    const docType = String(body.docType || "invoice").toLowerCase();
+    if (!tallyWaEngine.VALID_DOC_TYPES.has(docType)) {
+      return sendJson(res, 400, { ok: false, message: `Unsupported document type: "${docType}"` });
+    }
+    const isFinance = TALLY_FINANCE_ROLES.has(brassRoleOf(session));
+    if (tallyWaEngine.WA_FINANCE_DOC_TYPES.has(docType) && !isFinance) {
+      return sendJson(res, 403, { ok: false, message: `Sharing ${docType} requires Owner, Plant Manager, or Accounts role.` });
+    }
+
+    const ctx = { factoryId: session.factory_id, yearLabel: session.year_label };
+    const company = await tallyWaEngine.getCompanyProfile(pool, ctx);
+
+    // Always rebuild owner_summary server-side; never trust client-supplied summary numbers
+    let doc = isPlainObject(body.doc) ? body.doc : {};
+    if (docType === "owner_summary") {
+      doc = await tallyWaEngine.buildOwnerDailySummary(pool, ctx);
+    }
+
+    const payload = tallyWaEngine.buildWhatsAppSharePayload({
+      docType,
+      doc,
+      company,
+      customPhone: body.phone,
+      customNote: body.customNote
+    });
+
+    const finalText = (body.overrideText ? String(body.overrideText) : payload.text).slice(0, 4000);
+    const finalPhone = tallyWaEngine.cleanPhoneNumber(body.phone !== undefined ? body.phone : payload.phone);
+    const finalUrl = finalPhone
+      ? `https://wa.me/${finalPhone}?text=${encodeURIComponent(finalText)}`
+      : `https://wa.me/?text=${encodeURIComponent(finalText)}`;
+
+    let log = null;
+    if (body.logShare === true) {
+      const cleanDocNo = String(doc.docNo || (docType === "owner_summary" ? doc.asOfDate || "DAILY" : "")).trim().slice(0, 80);
+      if (!cleanDocNo) {
+        return sendJson(res, 400, { ok: false, message: "Select a document before logging a WhatsApp dispatch." });
+      }
+      const cleanParty = String(doc.partyName || (docType === "owner_summary" ? "Factory Owner" : "")).trim().slice(0, 160);
+      const userName = session.username || session.user_name || "user";
+      log = await tallyWaEngine.recordWhatsAppShareLog(pool, {
+        ...ctx,
+        doc_type: docType,
+        doc_no: cleanDocNo,
+        party_name: cleanParty,
+        phone: finalPhone,
+        message_preview: finalText,
+        channel: "WHATSAPP_WEB",
+        shared_by: userName
+      });
+      await recordAuditLog(pool, {
+        factoryId: session.factory_id,
+        yearLabel: session.year_label,
+        userCode: session.user_code,
+        username: userName,
+        action: "SHARE",
+        module: "TALLY_WHATSAPP",
+        recordId: `${docType}:${log.doc_no}`,
+        ipAddress: (req.socket && req.socket.remoteAddress) || "127.0.0.1",
+        details: { userRole: brassRoleOf(session), docType, docNo: log.doc_no, party_name: log.party_name, phone: log.phone }
+      }).catch(() => {});
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      phone: finalPhone,
+      text: finalText,
+      waUrl: finalUrl,
+      log
+    });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleWhatsAppLogs(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const isFinance = TALLY_FINANCE_ROLES.has(brassRoleOf(session));
+    const logs = await tallyWaEngine.listWhatsAppShareLogs(pool, {
+      factoryId: session.factory_id,
+      yearLabel: session.year_label,
+      limit: 30,
+      includeFinance: isFinance
+    });
+    return sendJson(res, 200, { ok: true, logs });
   } catch (err) {
     return sendJson(res, err.status || 500, { ok: false, message: err.message });
   }
@@ -33136,6 +33480,13 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/brass/mill/save") return await handleBrassMillSave(req, res);
     if (req.method === "POST" && url.pathname === "/api/brass/mill/delete") return await handleBrassMillDelete(req, res);
     if (req.method === "GET" && url.pathname === "/api/brass/rate-impact") return await handleBrassRateImpact(req, res, url);
+    if (req.method === "GET" && url.pathname === "/api/tally/config") return await handleTallyConfigGet(req, res);
+    if (req.method === "POST" && url.pathname === "/api/tally/config") return await handleTallyConfigSave(req, res);
+    if (req.method === "GET" && url.pathname === "/api/tally/preview") return await handleTallyPreview(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/tally/export") return await handleTallyExport(req, res);
+    if (req.method === "GET" && url.pathname === "/api/whatsapp/docs") return await handleWhatsAppDocs(req, res, url);
+    if (req.method === "POST" && url.pathname === "/api/whatsapp/prepare") return await handleWhatsAppPrepare(req, res);
+    if (req.method === "GET" && url.pathname === "/api/whatsapp/logs") return await handleWhatsAppLogs(req, res);
     if (req.method === "GET" && url.pathname === "/api/gauge/list") return await handleGaugeList(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/gauge/get") return await handleGaugeGet(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/gauge/presets") return await handleGaugePresets(req, res);

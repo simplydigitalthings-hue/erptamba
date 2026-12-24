@@ -84,6 +84,7 @@
     frmGSTReports: "gst-reports",
     frmReports: "reports-window",
     frmBrassEconomics: "brass-economics-hub",
+    frmTallyWhatsApp: "tally-whatsapp-hub",
     frmUserGuide: "user-guide-window"
   };
 
@@ -166,6 +167,7 @@
     "gst-reports": "GST Tax Returns",
     "reports-window": "Reports & Insights",
     "brass-economics-hub": "Brass Metal & Scrap Hub",
+    "tally-whatsapp-hub": "TallyPrime & WhatsApp Hub",
     "user-guide-window": "User Guide",
     corres: "Correspondences"
   };

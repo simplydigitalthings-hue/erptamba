@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="/hr-layout.css?v=20261206_hr4"><!-- HR: Attendance, Salary, Staff Loan redesign (Hallmark); remove this line to revert -->
   <link rel="stylesheet" href="/palette-layout.css?v=20261222_p3b"><!-- Command palette redesign (Hallmark): dark Foundry; remove this line to revert -->
   <link rel="stylesheet" href="/reports-layout.css?v=20261224_rh3"><!-- Reports & Insights window and the cockpit "Needs attention" block; remove this line to revert -->
+  <link rel="stylesheet" href="/brass-economics.css?v=20261224_b1">
   <link rel="stylesheet" href="/modern-erp-layout.css?v=20261222_p3y"><!-- Phase 1+2 Precision Cockpit modern ERP layout (List-First Transactions, Split-Screen Masters, Lifecycle, Inspector, Tasks Hub); remove to revert -->
   <link rel="stylesheet" href="/shell-layout.css?v=20261222_p3b"><!-- App frame (top bar, tab strip, workspace, footer) in dark Foundry (Hallmark); remove this line to revert -->
   <link rel="stylesheet" href="/foundry-inline.css?v=20261222_p3b"><!-- Dark Foundry for light inline style colours inside themed windows (generated); remove this line to revert -->
@@ -9268,6 +9269,26 @@ License Date   :   01/04/2008</div>
           <div id="reports-body" class="rpt-body no-layout-override"></div>
         </section>
 
+        <section id="brass-economics-hub" class="invmfg-window" aria-labelledby="brass-title" hidden>
+          <div class="be-head">
+            <div class="be-head-left">
+              <span class="be-kicker">JAMNAGAR BRASS</span>
+              <h2 id="brass-title">Brass Metal &amp; Scrap Economics Hub</h2>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <div id="brass-live-rate-chips" class="be-rate-chips"></div>
+              <button type="button" id="brass-btn-x" class="rpt-close" aria-label="Close Brass Economics">&times;</button>
+            </div>
+          </div>
+          <div class="be-tabs" role="tablist" aria-label="Brass Economics Modules">
+            <button type="button" class="btn be-tab" role="tab" data-tab="costing" aria-selected="true">30-Sec Brass Costing</button>
+            <button type="button" class="btn be-tab" role="tab" data-tab="scrap" aria-selected="false">Scrap (Chhil) Reconciliation</button>
+            <button type="button" class="btn be-tab" role="tab" data-tab="mill" aria-selected="false">Rod-Mill Barter Ledger</button>
+            <button type="button" class="btn be-tab" role="tab" data-tab="impact" aria-selected="false">Live Rate Margin Radar</button>
+          </div>
+          <div id="brass-economics-body" class="be-body no-layout-override"></div>
+        </section>
+
         <section id="status" class="status" hidden>
           <div class="status-modal-card">
             <!-- Modal Titlebar -->
@@ -9745,6 +9766,7 @@ License Date   :   01/04/2008</div>
   <script src="/corres.js?v=20261107"></script>
   <script src="/gst-reports.js?v=20261206_g2"></script>
   <script src="/reports.js?v=20261224_rh1"></script>
+  <script src="/brass-economics.js?v=20261224_b1"></script>
   <script src="/modern-list-shell.js?v=20261222_p3x"></script>
   <script src="/doc-lifecycle-bar.js?v=20261222_p3w"></script>
   <script src="/modern-master-split.js?v=20261222_p3c"></script>

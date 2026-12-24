@@ -1,0 +1,308 @@
+/* Tamba Smart-ERP — Pillar 1: Brass Metal & Scrap Economics Hub (#brass-economics-hub)
+ * Unified Precision Cockpit Dark & Light native tokens (--pc-*). */
+
+#brass-economics-hub {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--pc-canvas, #0d1117);
+  color: var(--pc-ink, #e6edf3);
+}
+#brass-economics-hub[hidden] { display: none !important; }
+
+#brass-economics-hub .be-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--pc-surface, #161b22);
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  flex-shrink: 0;
+}
+#brass-economics-hub .be-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#brass-economics-hub .be-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--pc-amber-tint, rgba(245, 158, 11, 0.14));
+  color: var(--pc-amber-ink, #fbbf24);
+  border: 1px solid var(--pc-amber-border, rgba(245, 158, 11, 0.4));
+}
+#brass-economics-hub .be-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--pc-ink, #e6edf3);
+}
+#brass-economics-hub .be-rate-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#brass-economics-hub .be-rate-chip {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--pc-inspector, #11161d);
+  border: 1px solid var(--pc-border, #30363d);
+  color: var(--pc-ink-2, #b1bac4);
+}
+#brass-economics-hub .be-rate-chip strong { color: var(--pc-ink, #e6edf3); }
+
+#brass-economics-hub .be-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  background: var(--pc-inspector, #11161d);
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+#brass-economics-hub .be-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Grids & Cards */
+#brass-economics-hub .be-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(340px, 1.15fr) minmax(300px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+#brass-economics-hub .be-card {
+  background: var(--pc-surface, #161b22);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#brass-economics-hub .be-card-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--pc-ink, #e6edf3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#brass-economics-hub .be-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+#brass-economics-hub .be-form-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#brass-economics-hub .be-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pc-ink-2, #b1bac4);
+}
+#brass-economics-hub .be-field input,
+#brass-economics-hub .be-field select {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--pc-border, #30363d);
+  background: var(--pc-field, #0d1117);
+  color: var(--pc-ink, #e6edf3);
+  font-size: 12px;
+}
+#brass-economics-hub .be-field input[type="number"] {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  text-align: right;
+}
+
+/* KPI Strip */
+#brass-economics-hub .be-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+#brass-economics-hub .be-kpi {
+  background: var(--pc-surface, #161b22);
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#brass-economics-hub .be-kpi--cobalt {
+  border-color: var(--pc-cobalt-border, rgba(59, 130, 246, 0.42));
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.1));
+}
+#brass-economics-hub .be-kpi--good {
+  border-color: var(--pc-emerald-border, rgba(16, 185, 129, 0.4));
+  background: var(--pc-emerald-tint, rgba(16, 185, 129, 0.1));
+}
+#brass-economics-hub .be-kpi--bad {
+  border-color: var(--pc-danger-border, rgba(239, 68, 68, 0.42));
+  background: var(--pc-danger-tint, rgba(239, 68, 68, 0.1));
+}
+#brass-economics-hub .be-kpi-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--pc-muted, #8b949e);
+}
+#brass-economics-hub .be-kpi-val {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--pc-ink, #e6edf3);
+}
+#brass-economics-hub .be-kpi-sub {
+  font-size: 11px;
+  color: var(--pc-muted, #8b949e);
+}
+
+/* Live Costing Breakdown List */
+#brass-economics-hub .be-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#brass-economics-hub .be-kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--pc-inspector, #11161d);
+  font-size: 12px;
+}
+#brass-economics-hub .be-kv-row strong {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--pc-ink, #e6edf3);
+}
+#brass-economics-hub .be-kv-row--credit strong { color: var(--pc-emerald-ink, #34d399); }
+#brass-economics-hub .be-kv-row--total {
+  background: var(--pc-cobalt-tint, rgba(59, 130, 246, 0.14));
+  border: 1px solid var(--pc-cobalt-border, rgba(59, 130, 246, 0.42));
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+/* Tables & Pills */
+#brass-economics-hub .be-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 8px;
+}
+#brass-economics-hub .be-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+#brass-economics-hub .be-table th {
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-muted, #8b949e);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pc-border, #30363d);
+  white-space: nowrap;
+}
+#brass-economics-hub .be-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pc-border-subtle, rgba(148, 163, 184, 0.14));
+  color: var(--pc-ink, #e6edf3);
+}
+#brass-economics-hub .be-num {
+  text-align: right;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  white-space: nowrap;
+}
+#brass-economics-hub .be-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+#brass-economics-hub .be-pill--ok {
+  background: var(--pc-emerald-tint, rgba(16, 185, 129, 0.14));
+  color: var(--pc-emerald-ink, #34d399);
+  border: 1px solid var(--pc-emerald-border, rgba(16, 185, 129, 0.35));
+}
+#brass-economics-hub .be-pill--warn {
+  background: var(--pc-amber-tint, rgba(245, 158, 11, 0.14));
+  color: var(--pc-amber-ink, #fbbf24);
+  border: 1px solid var(--pc-amber-border, rgba(245, 158, 11, 0.35));
+}
+#brass-economics-hub .be-pill--bad {
+  background: var(--pc-danger-tint, rgba(239, 68, 68, 0.14));
+  color: var(--pc-danger, #f87171);
+  border: 1px solid var(--pc-danger-border, rgba(239, 68, 68, 0.4));
+}
+
+@layer legacy {
+  #brass-economics-hub .be-tab {
+    height: 32px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    border-radius: 6px !important;
+    border: 1px solid var(--pc-border) !important;
+    background: var(--pc-surface) !important;
+    color: var(--pc-ink-2) !important;
+    box-shadow: none !important;
+  }
+  #brass-economics-hub .be-tab[aria-selected="true"] {
+    background: var(--pc-cobalt) !important;
+    border-color: var(--pc-cobalt) !important;
+    color: #ffffff !important;
+  }
+  #brass-economics-hub .be-btn-primary {
+    background: var(--pc-cobalt) !important;
+    border-color: var(--pc-cobalt) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+  }
+  #brass-economics-hub .be-btn-danger {
+    background: var(--pc-danger-tint) !important;
+    border: 1px solid var(--pc-danger-border) !important;
+    color: var(--pc-danger) !important;
+    padding: 3px 8px !important;
+    height: auto !important;
+    font-size: 11px !important;
+  }
+}
+
+@media (max-width: 980px) {
+  #brass-economics-hub .be-grid-2 { grid-template-columns: 1fr; }
+  #brass-economics-hub .be-form-grid, #brass-economics-hub .be-form-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

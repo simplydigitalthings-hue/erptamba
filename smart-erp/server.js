@@ -50,6 +50,7 @@ const {
   renderCartonLabelHtml,
   renderMasterPackingListHtml
 } = require("./packing-engine");
+const brassEngine = require("./brass-economics-engine");
 const {
   THREAD_PRESETS,
   getThreadPresets,
@@ -7799,6 +7800,141 @@ async function handlePackingSourceDocs(req, res, url) {
     return sendJson(res, 200, { ok: true, data });
   } catch (err) {
     console.error("Packing source docs error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassOverview(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const [rates, costings, scrapRows, millData] = await Promise.all([
+      getMetalRates().catch(() => []),
+      brassEngine.listCostingSheets(pool, session.factory_id),
+      brassEngine.listScrapReconciliations(pool, session.factory_id, null),
+      brassEngine.listMillBarterLedger(pool, session.factory_id, null)
+    ]);
+    const findRate = (code, fallback) => {
+      const m = (rates || []).find((x) => x.metal_code === code);
+      return m ? Number(m.rate) : fallback;
+    };
+    const liveRates = {
+      rodRatePerKg: findRate("BRASS_ROD", 524),
+      scrapRatePerKg: findRate("BRASS_HONEY_SCRAP", 446.5),
+      usdInr: findRate("USD_INR", 84.32)
+    };
+    const rateImpact = brassEngine.analyzeRateImpact(costings, liveRates);
+    return sendJson(res, 200, {
+      ok: true,
+      data: {
+        alloys: brassEngine.ALLOY_DENSITIES,
+        liveRates,
+        costings,
+        scrapRows,
+        millRows: millData.rows,
+        millSummary: millData.summary,
+        rateImpact
+      }
+    });
+  } catch (err) {
+    console.error("Brass overview error:", err);
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassCostingCalc(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    return sendJson(res, 200, { ok: true, data: brassEngine.calculateBrassPartCost(body) });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassCostingSave(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const saved = await brassEngine.saveCostingSheet(pool, session.factory_id, body);
+    return sendJson(res, 200, { ok: true, data: saved });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassCostingDelete(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const ok = await brassEngine.deleteCostingSheet(pool, session.factory_id, body.id);
+    return sendJson(res, 200, { ok });
+  } catch (err) {
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassScrapSave(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const saved = await brassEngine.saveScrapReconciliation(pool, session.factory_id, session.year_label, body);
+    return sendJson(res, 200, { ok: true, data: saved });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassScrapDelete(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const ok = await brassEngine.deleteScrapReconciliation(pool, session.factory_id, body.id);
+    return sendJson(res, 200, { ok });
+  } catch (err) {
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassMillSave(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const saved = await brassEngine.saveMillBarterTx(pool, session.factory_id, session.year_label, body);
+    return sendJson(res, 200, { ok: true, data: saved });
+  } catch (err) {
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassMillDelete(req, res) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const body = await readBody(req);
+    const ok = await brassEngine.deleteMillBarterTx(pool, session.factory_id, body.id);
+    return sendJson(res, 200, { ok });
+  } catch (err) {
+    return sendJson(res, 500, { ok: false, message: err.message });
+  }
+}
+
+async function handleBrassRateImpact(req, res, url) {
+  const session = await openSession(req);
+  if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  try {
+    const costings = await brassEngine.listCostingSheets(pool, session.factory_id);
+    const rodRatePerKg = Number(url.searchParams.get("rodRate")) || 0;
+    const scrapRatePerKg = Number(url.searchParams.get("scrapRate")) || 0;
+    const data = brassEngine.analyzeRateImpact(costings, { rodRatePerKg, scrapRatePerKg });
+    return sendJson(res, 200, { ok: true, data });
+  } catch (err) {
     return sendJson(res, 500, { ok: false, message: err.message });
   }
 }
@@ -32876,6 +33012,15 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/packing/source-docs") return await handlePackingSourceDocs(req, res, url);
     if (req.method === "POST" && url.pathname === "/api/packing/save") return await handlePackingSave(req, res);
     if (req.method === "POST" && url.pathname === "/api/packing/delete") return await handlePackingDelete(req, res);
+    if (req.method === "GET" && url.pathname === "/api/brass/overview") return await handleBrassOverview(req, res);
+    if (req.method === "POST" && url.pathname === "/api/brass/costing/calculate") return await handleBrassCostingCalc(req, res);
+    if (req.method === "POST" && url.pathname === "/api/brass/costing/save") return await handleBrassCostingSave(req, res);
+    if (req.method === "POST" && url.pathname === "/api/brass/costing/delete") return await handleBrassCostingDelete(req, res);
+    if (req.method === "POST" && url.pathname === "/api/brass/scrap/save") return await handleBrassScrapSave(req, res);
+    if (req.method === "POST" && url.pathname === "/api/brass/scrap/delete") return await handleBrassScrapDelete(req, res);
+    if (req.method === "POST" && url.pathname === "/api/brass/mill/save") return await handleBrassMillSave(req, res);
+    if (req.method === "POST" && url.pathname === "/api/brass/mill/delete") return await handleBrassMillDelete(req, res);
+    if (req.method === "GET" && url.pathname === "/api/brass/rate-impact") return await handleBrassRateImpact(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/gauge/list") return await handleGaugeList(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/gauge/get") return await handleGaugeGet(req, res, url);
     if (req.method === "GET" && url.pathname === "/api/gauge/presets") return await handleGaugePresets(req, res);

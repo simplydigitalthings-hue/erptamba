@@ -126,16 +126,90 @@ const REPORTS = {
       filters: [{ field: "toOrder", op: "gt", value: 0 }], sort: { key: "toOrder", dir: "desc" },
       chart: { type: "bar", by: "code", value: "toOrder", top: 10 }
     })
+  },
+  grn_rejection: {
+    title: () => "Vendor GRN rejection %",
+    roles: ["OWNER", "PLANT_MANAGER", "STORE_KEEPER", "QA_INSPECTOR"],
+    params: (p, ctx) => ({
+      to: isDate(p.to) ? p.to : ctx.today,
+      from: isDate(p.from) ? p.from : daysBefore(isDate(p.to) ? p.to : ctx.today, 89)
+    }),
+    spec: (p) => ({
+      dataset: "grn_lines", period: { kind: "custom", from: p.from, to: p.to }, groupBy: { field: "vendor" },
+      values: [{ measure: "lines" }, { field: "received", agg: "sum" }, { field: "accepted", agg: "sum" }, { field: "rejected", agg: "sum" }, { measure: "rejectionPct" }],
+      sort: { key: "rejectionPct", dir: "desc" }, chart: { type: "bar", top: 10, value: "rejectionPct" }
+    })
+  },
+  prod_rejection: {
+    title: () => "Production rejection %",
+    roles: ["OWNER", "PLANT_MANAGER", "PRODUCTION_SUPERVISOR", "QA_INSPECTOR"],
+    params: (p, ctx) => ({
+      to: isDate(p.to) ? p.to : ctx.today,
+      from: isDate(p.from) ? p.from : daysBefore(isDate(p.to) ? p.to : ctx.today, 89)
+    }),
+    spec: (p) => ({
+      dataset: "wo_returns", period: { kind: "custom", from: p.from, to: p.to }, groupBy: { field: "item" },
+      values: [{ measure: "lines" }, { field: "qty", agg: "sum" }, { field: "accepted", agg: "sum" }, { field: "rejected", agg: "sum" }, { measure: "rejectionPct" }],
+      sort: { key: "rejectionPct", dir: "desc" }, chart: { type: "bar", top: 10, value: "rejectionPct" }
+    })
+  },
+  subcon_rejection: {
+    title: () => "Subcontract QC rejection %",
+    roles: ["OWNER", "PLANT_MANAGER", "QA_INSPECTOR"],
+    params: (p, ctx) => ({
+      to: isDate(p.to) ? p.to : ctx.today,
+      from: isDate(p.from) ? p.from : daysBefore(isDate(p.to) ? p.to : ctx.today, 89)
+    }),
+    spec: (p) => ({
+      dataset: "subcon_inspections", period: { kind: "custom", from: p.from, to: p.to }, groupBy: { field: "supplier" },
+      values: [{ measure: "inspections" }, { field: "qty", agg: "sum" }, { field: "rejected", agg: "sum" }, { measure: "rejectionPct" }],
+      sort: { key: "rejectionPct", dir: "desc" }, chart: { type: "bar", top: 10, value: "rejectionPct" }
+    })
+  },
+  breakdowns: {
+    title: () => "Machine breakdowns & downtime",
+    roles: ["OWNER", "PLANT_MANAGER", "PRODUCTION_SUPERVISOR"],
+    params: (p, ctx) => ({
+      to: isDate(p.to) ? p.to : ctx.today,
+      from: isDate(p.from) ? p.from : daysBefore(isDate(p.to) ? p.to : ctx.today, 89)
+    }),
+    spec: (p) => ({
+      dataset: "breakdowns", period: { kind: "custom", from: p.from, to: p.to }, groupBy: { field: "machine" },
+      values: [{ measure: "breakdowns" }, { measure: "breakdownHours" }, { field: "repairCost", agg: "sum" }, { field: "downtimeCost", agg: "sum" }],
+      sort: { key: "breakdownHours", dir: "desc" }, chart: { type: "bar", top: 10, value: "breakdownHours" }
+    })
+  },
+  maintenance: {
+    title: () => "Maintenance log",
+    roles: ["OWNER", "PLANT_MANAGER", "PRODUCTION_SUPERVISOR"],
+    params: (p, ctx) => ({
+      to: isDate(p.to) ? p.to : ctx.today,
+      from: isDate(p.from) ? p.from : daysBefore(isDate(p.to) ? p.to : ctx.today, 89)
+    }),
+    spec: (p) => ({
+      dataset: "maintenance", period: { kind: "custom", from: p.from, to: p.to },
+      columns: ["date", "machine", "task", "status", "notes"],
+      chart: { type: "bar", by: "machine" }
+    })
   }
 };
 
-// The Standard list on the Reports screen: each report with its common starting inputs
+// The Standard list on the Reports screen: each report with its common starting inputs, department category & plain-English summary
 const STANDARD = [
-  ["ageing", { side: "receivable" }], ["ageing", { side: "payable" }],
-  ["sales", { by: "customer" }], ["sales", { by: "item" }],
-  ["dispatch", { status: "all" }], ["dispatch", { status: "pending" }],
-  ["pending", { side: "customer" }], ["pending", { side: "supplier" }],
-  ["stock", {}]
+  ["ageing", { side: "receivable" }, "Finance & Cash", "Unpaid customer invoices grouped by 0-30, 31-60, 61-90 and 90+ days overdue."],
+  ["ageing", { side: "payable" }, "Finance & Cash", "Unpaid vendor and subcontractor bills we owe by ageing bucket."],
+  ["sales", { by: "customer" }, "Sales & Dispatch", "Top customers by invoiced value, invoice count, and dispatched quantity."],
+  ["sales", { by: "item" }, "Sales & Dispatch", "Best-selling parts and products ranked by sales revenue and volume."],
+  ["dispatch", { status: "all" }, "Sales & Dispatch", "All outward delivery challans with party, quantity, value, and invoice link."],
+  ["dispatch", { status: "pending" }, "Sales & Dispatch", "Goods already dispatched on DC that have not been billed on an invoice yet."],
+  ["pending", { side: "customer" }, "Orders & Inventory", "Open customer purchase order lines still pending dispatch, with days late."],
+  ["pending", { side: "supplier" }, "Orders & Inventory", "Open vendor PO lines not yet received at stores, flagging late deliveries."],
+  ["stock", {}, "Orders & Inventory", "Items currently below reorder level (ROL) with exact quantity to order."],
+  ["grn_rejection", {}, "Quality & Rejections", "Incoming vendor material quality ranked by GRN rejection percentage."],
+  ["prod_rejection", {}, "Quality & Rejections", "Shop-floor work-order returns ranked by part rejection percentage."],
+  ["subcon_rejection", {}, "Quality & Rejections", "Job-work and subcontractor QC inspections ranked by rejection percentage."],
+  ["breakdowns", {}, "Plant & Maintenance", "Machine downtime hours, breakdown count, repair cost, and lost machine cost."],
+  ["maintenance", {}, "Plant & Maintenance", "Preventive and corrective maintenance jobs completed or pending by machine."]
 ];
 
 const RULES = [
@@ -234,7 +308,13 @@ function reportSheet(result, companyLine) {
 }
 
 function reportsForRole(role) {
-  return STANDARD.filter(([key, p]) => canOpen(role, key, p)).map(([key, p]) => ({ key, params: p, title: REPORTS[key].title(REPORTS[key].params(p, { today: "2000-01-01" })) }));
+  return STANDARD.filter(([key, p]) => canOpen(role, key, p)).map(([key, p, category, description]) => ({
+    key,
+    params: p,
+    title: REPORTS[key].title(REPORTS[key].params(p, { today: "2000-01-01" })),
+    category: category || "General",
+    description: description || ""
+  }));
 }
 
 module.exports = {

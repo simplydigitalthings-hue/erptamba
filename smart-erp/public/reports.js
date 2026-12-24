@@ -10,7 +10,7 @@
 
   const ROLE_NAMES = { OWNER: "Owner", PLANT_MANAGER: "Plant Manager", ACCOUNTS_BILLING: "Accounts", STORE_KEEPER: "Store", PRODUCTION_SUPERVISOR: "Production", QA_INSPECTOR: "QA", HR_PAYROLL: "HR" };
   const PERIOD_NAMES = { all: "All dates", this_month: "This month", last_month: "Last month", this_quarter: "This quarter", this_fy: "This FY", last_fy: "Last FY", last_30: "Last 30d", custom: "Custom" };
-  const QUICK_PERIODS = ["this_month", "last_month", "this_quarter", "this_fy", "last_30", "all", "custom"];
+  const QUICK_PERIODS = ["this_month", "last_month", "this_quarter", "this_fy", "last_fy", "last_30", "all", "custom"];
   const BUCKET_NAMES = { day: "Day", week: "Week", month: "Month", quarter: "Quarter", fy: "Financial year" };
   const OP_NAMES = { is: "is", is_not: "is not", contains: "contains", gt: "more than", lt: "less than", between: "between" };
   const DATE_OP_NAMES = { gt: "after", lt: "before", between: "between" };

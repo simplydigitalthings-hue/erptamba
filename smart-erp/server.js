@@ -7804,15 +7804,42 @@ async function handlePackingSourceDocs(req, res, url) {
   }
 }
 
+const BRASS_FINANCE_ROLES = new Set(["OWNER", "PLANT_MANAGER", "ACCOUNTS_BILLING"]);
+const BRASS_SCRAP_ROLES = new Set(["OWNER", "PLANT_MANAGER", "ACCOUNTS_BILLING", "PRODUCTION_SUPERVISOR", "STORE_KEEPER"]);
+const BRASS_DELETE_ROLES = new Set(["OWNER", "PLANT_MANAGER"]);
+
+function brassRoleOf(session) {
+  return String((session && (session.role_key || session.roleKey)) || "").toUpperCase();
+}
+
+async function getLiveBrassRates() {
+  const rates = await getMetalRates().catch(() => []);
+  const findRate = (code, fallback) => {
+    const m = (rates || []).find((x) => x.metal_code === code);
+    return m ? Number(m.rate) : fallback;
+  };
+  return {
+    rodRatePerKg: findRate("BRASS_ROD", 524),
+    scrapRatePerKg: findRate("BRASS_HONEY_SCRAP", 446.5),
+    usdInr: findRate("USD_INR", 84.32)
+  };
+}
+
 async function handleBrassOverview(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  const role = brassRoleOf(session);
+  if (!BRASS_SCRAP_ROLES.has(role)) {
+    return sendJson(res, 403, { ok: false, message: "Your role does not have access to Brass Economics." });
+  }
+  const canSeeMoney = BRASS_FINANCE_ROLES.has(role);
+  const canDelete = BRASS_DELETE_ROLES.has(role);
   try {
-    const [rates, costings, scrapRows, millData, itemsQ, custsQ] = await Promise.all([
-      getMetalRates().catch(() => []),
-      brassEngine.listCostingSheets(pool, session.factory_id),
+    const [liveRates, costings, scrapData, millData, itemsQ, custsQ] = await Promise.all([
+      getLiveBrassRates(),
+      canSeeMoney ? brassEngine.listCostingSheets(pool, session.factory_id, { limit: 200 }) : Promise.resolve([]),
       brassEngine.listScrapReconciliations(pool, session.factory_id, null),
-      brassEngine.listMillBarterLedger(pool, session.factory_id, null),
+      canSeeMoney ? brassEngine.listMillBarterLedger(pool, session.factory_id, null) : Promise.resolve({ rows: [], summary: { mills: [], totals: { millCount: 0, netMetalBalanceKg: 0, netMoneyPayableRs: 0 } } }),
       pool.query(
         `SELECT item_id, item_code, item_name, 0 AS finished_weight
          FROM item
@@ -7820,32 +7847,37 @@ async function handleBrassOverview(req, res) {
          ORDER BY item_code ASC LIMIT 500`,
         [session.factory_id, session.year_label]
       ),
-      pool.query(
-        `SELECT custid, custname FROM customer
-         WHERE factory_id = $1 AND year_label = $2
-         ORDER BY custname ASC LIMIT 300`,
-        [session.factory_id, session.year_label]
-      ).catch(() => ({ rows: [] }))
+      canSeeMoney
+        ? pool.query(
+            `SELECT cust_id, cust_name FROM customer
+             WHERE factory_id = $1 AND year_label = $2
+             ORDER BY cust_name ASC LIMIT 500`,
+            [session.factory_id, session.year_label]
+          )
+        : Promise.resolve({ rows: [] })
     ]);
-    const findRate = (code, fallback) => {
-      const m = (rates || []).find((x) => x.metal_code === code);
-      return m ? Number(m.rate) : fallback;
-    };
-    const liveRates = {
-      rodRatePerKg: findRate("BRASS_ROD", 524),
-      scrapRatePerKg: findRate("BRASS_HONEY_SCRAP", 446.5),
-      usdInr: findRate("USD_INR", 84.32)
-    };
-    const rateImpact = brassEngine.analyzeRateImpact(costings, liveRates);
+
+    const scrapRows = canSeeMoney
+      ? scrapData.rows
+      : scrapData.rows.map((r) => ({ ...r, financial_leakage_rs: null }));
+    const scrapTotals = canSeeMoney
+      ? scrapData.totals
+      : { ...scrapData.totals, totalLeakageRs: null };
+
+    const rateImpact = canSeeMoney ? brassEngine.analyzeRateImpact(costings, liveRates) : [];
     return sendJson(res, 200, {
       ok: true,
       data: {
+        role,
+        canSeeMoney,
+        canDelete,
         alloys: brassEngine.ALLOY_DENSITIES,
-        liveRates,
+        liveRates: canSeeMoney ? liveRates : { rodRatePerKg: null, scrapRatePerKg: null, usdInr: null },
         items: itemsQ.rows || [],
         customers: custsQ.rows || [],
         costings,
         scrapRows,
+        scrapTotals,
         millRows: millData.rows,
         millSummary: millData.summary,
         rateImpact
@@ -7860,6 +7892,9 @@ async function handleBrassOverview(req, res) {
 async function handleBrassCostingCalc(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Costing access requires Owner, Plant Manager, or Accounts role." });
+  }
   try {
     const body = await readBody(req);
     return sendJson(res, 200, { ok: true, data: brassEngine.calculateBrassPartCost(body) });
@@ -7871,9 +7906,19 @@ async function handleBrassCostingCalc(req, res) {
 async function handleBrassCostingSave(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Costing save requires Owner, Plant Manager, or Accounts role." });
+  }
   try {
     const body = await readBody(req);
     const saved = await brassEngine.saveCostingSheet(pool, session.factory_id, body);
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id, yearLabel: session.year_label, userCode: session.user_code, username: session.username,
+      action: body.id && !body.as_new ? "UPDATE_COSTING" : "CREATE_COSTING",
+      module: "BRASS_ECONOMICS", recordId: saved.quote_ref,
+      details: { id: saved.id, partCode: saved.part_code, unitPriceRs: saved.unit_price_rs, currency: saved.currency },
+      ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "INFO"
+    });
     return sendJson(res, 200, { ok: true, data: saved });
   } catch (err) {
     return sendJson(res, err.status || 500, { ok: false, message: err.message });
@@ -7883,21 +7928,42 @@ async function handleBrassCostingSave(req, res) {
 async function handleBrassCostingDelete(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_DELETE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Deleting costing sheets requires Owner or Plant Manager role." });
+  }
   try {
     const body = await readBody(req);
     const ok = await brassEngine.deleteCostingSheet(pool, session.factory_id, body.id);
+    if (ok) {
+      await recordAuditLog(pool, {
+        factoryId: session.factory_id, yearLabel: session.year_label, userCode: session.user_code, username: session.username,
+        action: "DELETE_COSTING", module: "BRASS_ECONOMICS", recordId: String(body.id),
+        details: { id: Number(body.id) },
+        ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "WARN"
+      });
+    }
     return sendJson(res, 200, { ok });
   } catch (err) {
-    return sendJson(res, 500, { ok: false, message: err.message });
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
   }
 }
 
 async function handleBrassScrapSave(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_SCRAP_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Your role cannot log brass scrap reconciliations." });
+  }
   try {
     const body = await readBody(req);
-    const saved = await brassEngine.saveScrapReconciliation(pool, session.factory_id, session.year_label, body);
+    const live = await getLiveBrassRates();
+    const saved = await brassEngine.saveScrapReconciliation(pool, session.factory_id, session.year_label, body, live.scrapRatePerKg);
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id, yearLabel: session.year_label, userCode: session.user_code, username: session.username,
+      action: "CREATE_SCRAP_REC", module: "BRASS_ECONOMICS", recordId: String(saved.id),
+      details: { jobRef: saved.job_ref, rodIssuedKg: saved.rod_issued_kg, lossPct: saved.loss_pct, status: saved.status },
+      ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: saved.status === "LEAKAGE_ALERT" ? "WARN" : "INFO"
+    });
     return sendJson(res, 200, { ok: true, data: saved });
   } catch (err) {
     return sendJson(res, err.status || 500, { ok: false, message: err.message });
@@ -7907,21 +7973,41 @@ async function handleBrassScrapSave(req, res) {
 async function handleBrassScrapDelete(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_DELETE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Deleting scrap reconciliations requires Owner or Plant Manager role." });
+  }
   try {
     const body = await readBody(req);
     const ok = await brassEngine.deleteScrapReconciliation(pool, session.factory_id, body.id);
+    if (ok) {
+      await recordAuditLog(pool, {
+        factoryId: session.factory_id, yearLabel: session.year_label, userCode: session.user_code, username: session.username,
+        action: "DELETE_SCRAP_REC", module: "BRASS_ECONOMICS", recordId: String(body.id),
+        details: { id: Number(body.id) },
+        ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "WARN"
+      });
+    }
     return sendJson(res, 200, { ok });
   } catch (err) {
-    return sendJson(res, 500, { ok: false, message: err.message });
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
   }
 }
 
 async function handleBrassMillSave(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Mill barter ledger requires Owner, Plant Manager, or Accounts role." });
+  }
   try {
     const body = await readBody(req);
     const saved = await brassEngine.saveMillBarterTx(pool, session.factory_id, session.year_label, body);
+    await recordAuditLog(pool, {
+      factoryId: session.factory_id, yearLabel: session.year_label, userCode: session.user_code, username: session.username,
+      action: "CREATE_MILL_TX", module: "BRASS_ECONOMICS", recordId: String(saved.id),
+      details: { millName: saved.mill_name, txType: saved.tx_type, scrapKg: saved.scrap_kg, rodKg: saved.rod_kg, convAmt: saved.conversion_amount_rs },
+      ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "INFO"
+    });
     return sendJson(res, 200, { ok: true, data: saved });
   } catch (err) {
     return sendJson(res, err.status || 500, { ok: false, message: err.message });
@@ -7931,26 +8017,40 @@ async function handleBrassMillSave(req, res) {
 async function handleBrassMillDelete(req, res) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_DELETE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Deleting mill ledger entries requires Owner or Plant Manager role." });
+  }
   try {
     const body = await readBody(req);
     const ok = await brassEngine.deleteMillBarterTx(pool, session.factory_id, body.id);
+    if (ok) {
+      await recordAuditLog(pool, {
+        factoryId: session.factory_id, yearLabel: session.year_label, userCode: session.user_code, username: session.username,
+        action: "DELETE_MILL_TX", module: "BRASS_ECONOMICS", recordId: String(body.id),
+        details: { id: Number(body.id) },
+        ipAddress: req.socket ? req.socket.remoteAddress : "127.0.0.1", severity: "WARN"
+      });
+    }
     return sendJson(res, 200, { ok });
   } catch (err) {
-    return sendJson(res, 500, { ok: false, message: err.message });
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
   }
 }
 
 async function handleBrassRateImpact(req, res, url) {
   const session = await openSession(req);
   if (!session) return sendJson(res, 401, { error: "Sign in first." });
+  if (!BRASS_FINANCE_ROLES.has(brassRoleOf(session))) {
+    return sendJson(res, 403, { ok: false, message: "Rate impact radar requires Owner, Plant Manager, or Accounts role." });
+  }
   try {
-    const costings = await brassEngine.listCostingSheets(pool, session.factory_id);
+    const costings = await brassEngine.listCostingSheets(pool, session.factory_id, { limit: null });
     const rodRatePerKg = Number(url.searchParams.get("rodRate")) || 0;
     const scrapRatePerKg = Number(url.searchParams.get("scrapRate")) || 0;
     const data = brassEngine.analyzeRateImpact(costings, { rodRatePerKg, scrapRatePerKg });
     return sendJson(res, 200, { ok: true, data });
   } catch (err) {
-    return sendJson(res, 500, { ok: false, message: err.message });
+    return sendJson(res, err.status || 500, { ok: false, message: err.message });
   }
 }
 

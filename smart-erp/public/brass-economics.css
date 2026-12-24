@@ -60,6 +60,47 @@
   color: var(--pc-ink-2, #b1bac4);
 }
 #brass-economics-hub .be-rate-chip strong { color: var(--pc-ink, #e6edf3); }
+#brass-economics-hub .be-close {
+  min-width: 30px;
+  min-height: 30px;
+  border: 1px solid var(--pc-border, #30363d);
+  border-radius: 6px;
+  background: var(--pc-inspector, #11161d);
+  color: var(--pc-ink-2, #b1bac4);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+#brass-economics-hub .be-close:hover {
+  color: var(--pc-ink, #e6edf3);
+  border-color: var(--pc-cobalt, #3b82f6);
+}
+#brass-economics-hub .be-notice {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#brass-economics-hub .be-notice--ok {
+  background: var(--pc-emerald-tint, rgba(16, 185, 129, 0.14));
+  color: var(--pc-emerald-ink, #34d399);
+  border: 1px solid var(--pc-emerald-border, rgba(16, 185, 129, 0.35));
+}
+#brass-economics-hub .be-notice--warn {
+  background: var(--pc-amber-tint, rgba(245, 158, 11, 0.14));
+  color: var(--pc-amber-ink, #fbbf24);
+  border: 1px solid var(--pc-amber-border, rgba(245, 158, 11, 0.35));
+}
+#brass-economics-hub .be-notice--err {
+  background: var(--pc-danger-tint, rgba(239, 68, 68, 0.14));
+  color: var(--pc-danger, #f87171);
+  border: 1px solid var(--pc-danger-border, rgba(239, 68, 68, 0.38));
+}
+#brass-economics-hub .be-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 
 #brass-economics-hub .be-tabs {
   display: flex;

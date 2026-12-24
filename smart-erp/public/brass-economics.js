@@ -16,34 +16,70 @@
     "C36000": { label: "C36000 Free Cutting (US)", density: 8.50 },
     "CW511L": { label: "CW511L Lead-Free Brass", density: 8.41 },
     "NAVAL_BRASS": { label: "Naval Brass (C46400)", density: 8.41 },
-    "COPPER": { label: "ETP Copper (Cu)", density: 8.96 }
+    "COPPER": { label: "ETP Copper (Cu)", density: 8.96 },
+    "ALUMINIUM": { label: "Aluminium (EC/6061)", density: 2.70 },
+    "MS_STEEL": { label: "Mild Steel (MS)", density: 7.85 },
+    "SS_304": { label: "Stainless Steel (SS 304)", density: 7.93 }
   };
 
   const state = {
     tab: "costing",
-    liveRates: { rodRatePerKg: 524, scrapRatePerKg: 446.5, usdInr: 84.32 },
+    canSeeMoney: true,
+    canDelete: true,
+    liveRates: { rodRatePerKg: null, scrapRatePerKg: null, usdInr: null },
     items: [],
     customers: [],
+    activeSheetId: null,
     activeSheetRef: "",
+    notice: null,
+    isSaving: false,
     costings: [],
     scrapRows: [],
+    scrapTotals: { totalBatches: 0, totalRodKg: 0, totalChhilKg: 0, totalLossKg: 0, totalLeakageRs: 0, alertCount: 0 },
     millRows: [],
     millSummary: { mills: [], totals: { millCount: 0, netMetalBalanceKg: 0, netMoneyPayableRs: 0 } },
     rateImpact: [],
-    simRodRate: 554,
-    simScrapRate: 460
+    simRodRate: "",
+    simScrapRate: ""
   };
 
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const isBlank = (v) => v === null || v === undefined || String(v).trim() === "";
+  const num = (v) => { if (isBlank(v)) return 0; const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const r2 = (v) => Math.round(num(v) * 100) / 100;
   const r3 = (v) => Math.round(num(v) * 1000) / 1000;
+  const r4 = (v) => Math.round(num(v) * 10000) / 10000;
   const money = (v) => num(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const today = () => (typeof window.erpToday === "function" ? window.erpToday() : new Date().toISOString().slice(0, 10));
 
+  function safeParseJson(raw) {
+    if (raw && typeof raw === "object") return raw;
+    if (typeof raw !== "string") return {};
+    try { return JSON.parse(raw) || {}; } catch { return {}; }
+  }
+
+  async function apiFetch(url, options = {}) {
+    const res = await fetch(url, options);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.ok === false) {
+      throw new Error(json.message || json.error || `Request failed (HTTP ${res.status})`);
+    }
+    return json;
+  }
+
+  function showNotice(kind, text) {
+    state.notice = text ? { kind, text } : null;
+    const el = document.getElementById("be-notice-slot");
+    if (el) {
+      el.innerHTML = state.notice ? `<div class="be-notice be-notice--${state.notice.kind}">${esc(state.notice.text)}</div>` : "";
+    }
+  }
+
+  // Matches brass-economics-engine.js r4 intermediate precision & blank burningLossPct -> 2%
   function calcLocalCost(inp) {
     const shape = inp.shape || "round";
     const density = (ALLOYS[inp.alloy] && ALLOYS[inp.alloy].density) || 8.47;
+    const warnings = [];
     const dimA = Math.max(0, num(inp.dimA));
     const dimB = Math.max(0, num(inp.dimB));
     const totalLen = Math.max(0, num(inp.cutLengthMm)) + Math.max(0, num(inp.partingMm));
@@ -54,67 +90,103 @@
     else area = Math.PI * Math.pow(dimA / 2, 2);
 
     const grossG = r3(((area * totalLen) / 1000) * density);
-    const finG = num(inp.finishedWeightGrams) > 0 ? Math.min(grossG || num(inp.finishedWeightGrams), num(inp.finishedWeightGrams)) : grossG;
-    const burnPct = Math.max(0, Math.min(25, num(inp.burningLossPct)));
+    const grossKg = r4(grossG / 1000);
+    const rawFinG = Math.max(0, num(inp.finishedWeightGrams));
+    if (grossG > 0 && rawFinG > grossG + 0.001) {
+      warnings.push(`Finished weight (${rawFinG} g) exceeds gross bar weight (${grossG} g). Check OD/AF or cut length.`);
+    } else if (grossG === 0 && rawFinG > 0) {
+      warnings.push("Enter bar OD/AF and cut length to compute gross brass weight and metal cost.");
+    }
+    const finG = rawFinG > 0 ? (grossG > 0 ? Math.min(grossG, rawFinG) : rawFinG) : grossG;
+    const finKg = r4(finG / 1000);
+    const burnPct = isBlank(inp.burningLossPct) ? 2 : Math.max(0, Math.min(25, num(inp.burningLossPct)));
     const rawScrapG = Math.max(0, grossG - finG);
-    const recScrapG = r3(rawScrapG * (1 - burnPct / 100));
+    const recScrapG = r3(Math.max(0, rawScrapG - r3(rawScrapG * (burnPct / 100))));
+    const recScrapKg = r4(recScrapG / 1000);
     const scrapPct = grossG > 0 ? r2((rawScrapG / grossG) * 100) : 0;
 
-    const grossMetal = r2((grossG / 1000) * num(inp.rodRatePerKg));
-    const scrapCredit = r2((recScrapG / 1000) * num(inp.scrapRatePerKg));
-    const netMetal = r2(Math.max(0, grossMetal - scrapCredit));
-    const mach = r2((num(inp.cycleTimeSec) / 3600) * num(inp.machineRatePerHr));
-    const plating = r2((finG / 1000) * num(inp.platingRatePerKg));
-    const subcon = r2(num(inp.subconPerPc));
-    const packing = r2(num(inp.packingPerPc));
-    const direct = netMetal + mach + plating + subcon + packing;
-    const overhead = r2(direct * (num(inp.overheadPct) / 100));
-    const totalCost = r2(direct + overhead);
-    const profit = r2(totalCost * (num(inp.marginPct) / 100));
+    const grossMetal = r4(grossKg * Math.max(0, num(inp.rodRatePerKg)));
+    const scrapCredit = r4(recScrapKg * Math.max(0, num(inp.scrapRatePerKg)));
+    const netMetal = r4(Math.max(0, grossMetal - scrapCredit));
+    const mach = r4((Math.max(0, num(inp.cycleTimeSec)) / 3600) * Math.max(0, num(inp.machineRatePerHr)));
+    const plating = r4(finKg * Math.max(0, num(inp.platingRatePerKg)));
+    const subcon = r4(Math.max(0, num(inp.subconPerPc)));
+    const packing = r4(Math.max(0, num(inp.packingPerPc)));
+    const direct = r4(netMetal + mach + plating + subcon + packing);
+    const overhead = r4(direct * (Math.max(0, num(inp.overheadPct)) / 100));
+    const totalCost = r4(direct + overhead);
+    const profit = r4(totalCost * (Math.max(0, num(inp.marginPct)) / 100));
     const unitRs = r2(totalCost + profit);
     const per1000Rs = r2(unitRs * 1000);
     const cur = inp.currency || "INR";
-    const fx = cur === "INR" ? 1 : (num(inp.fxRate) || 1);
-    const unitFx = cur === "INR" ? unitRs : Number((unitRs / fx).toFixed(4));
-    return { grossG, finG, recScrapG, scrapPct, grossMetal, scrapCredit, netMetal, mach, plating, subcon, packing, overhead, totalCost, profit, unitRs, per1000Rs, cur, unitFx };
+    const fx = cur === "INR" ? 1 : num(inp.fxRate);
+    if (cur !== "INR" && fx <= 0) {
+      warnings.push(`Enter an exchange rate (Rs. per ${cur}) to compute ${cur} export pricing.`);
+    }
+    const unitFx = cur === "INR" ? unitRs : (fx > 0 ? r4(unitRs / fx) : 0);
+
+    return {
+      grossG, finG, recScrapG, scrapPct, burnPct,
+      grossMetal: r2(grossMetal), scrapCredit: r2(scrapCredit), netMetal: r2(netMetal),
+      mach: r2(mach), plating: r2(plating), subcon: r2(subcon), packing: r2(packing),
+      overhead: r2(overhead), totalCost: r2(totalCost), profit: r2(profit),
+      unitRs, per1000Rs, cur, fx, unitFx, warnings
+    };
   }
 
-  async function loadOverview() {
+  async function loadOverview(keepSheet = null) {
     try {
-      const res = await fetch("/api/brass/overview");
-      const json = await res.json();
-      if (json.ok && json.data) {
-        state.liveRates = json.data.liveRates || state.liveRates;
-        state.items = json.data.items || [];
-        state.customers = json.data.customers || [];
-        state.costings = json.data.costings || [];
-        state.scrapRows = json.data.scrapRows || [];
-        state.millRows = json.data.millRows || [];
-        state.millSummary = json.data.millSummary || state.millSummary;
-        state.rateImpact = json.data.rateImpact || [];
+      const json = await apiFetch("/api/brass/overview");
+      const d = json.data || {};
+      state.canSeeMoney = d.canSeeMoney !== false;
+      state.canDelete = d.canDelete !== false;
+      state.liveRates = d.liveRates || state.liveRates;
+      state.items = d.items || [];
+      state.customers = d.customers || [];
+      state.costings = d.costings || [];
+      state.scrapRows = d.scrapRows || [];
+      state.scrapTotals = d.scrapTotals || state.scrapTotals;
+      state.millRows = d.millRows || [];
+      state.millSummary = d.millSummary || state.millSummary;
+      state.rateImpact = d.rateImpact || [];
+      if (!state.canSeeMoney && state.tab !== "scrap") {
+        state.tab = "scrap";
+      }
+      if (state.liveRates.rodRatePerKg && !state.simRodRate) {
         state.simRodRate = r2(state.liveRates.rodRatePerKg + 30);
-        state.simScrapRate = r2(state.liveRates.scrapRatePerKg + 20);
+        state.simScrapRate = r2((state.liveRates.scrapRatePerKg || 0) + 20);
       }
     } catch (err) {
-      console.error("Brass overview load failed:", err);
+      showNotice("err", err.message);
     }
     renderHeaderRates();
-    renderActiveTab();
+    renderTabVisibility();
+    renderActiveTab(keepSheet);
   }
 
   function renderHeaderRates() {
     if (!rateChips) return;
+    if (!state.canSeeMoney || !state.liveRates.rodRatePerKg) {
+      rateChips.innerHTML = "";
+      return;
+    }
     rateChips.innerHTML = `
       <span class="be-rate-chip">Brass Rod: <strong>Rs. ${money(state.liveRates.rodRatePerKg)}/kg</strong></span>
       <span class="be-rate-chip">Chhil / Scrap: <strong>Rs. ${money(state.liveRates.scrapRatePerKg)}/kg</strong></span>
-      <span class="be-rate-chip">USD/INR: <strong>Rs. ${Number(state.liveRates.usdInr || 84.32).toFixed(2)}</strong></span>`;
+      <span class="be-rate-chip">USD/INR: <strong>Rs. ${Number(state.liveRates.usdInr || 0).toFixed(2)}</strong></span>`;
   }
 
-  function renderActiveTab() {
+  function renderTabVisibility() {
     panel.querySelectorAll(".be-tab").forEach((b) => {
+      const moneyTab = b.dataset.tab !== "scrap";
+      b.hidden = moneyTab && !state.canSeeMoney;
       b.setAttribute("aria-selected", b.dataset.tab === state.tab ? "true" : "false");
     });
-    if (state.tab === "costing") renderCostingTab();
+  }
+
+  function renderActiveTab(keepSheet = null) {
+    renderTabVisibility();
+    if (state.tab === "costing") renderCostingTab(keepSheet);
     else if (state.tab === "scrap") renderScrapTab();
     else if (state.tab === "mill") renderMillTab();
     else if (state.tab === "impact") renderImpactTab();
@@ -123,24 +195,25 @@
   // ---- TAB 1: 30-Second Brass Costing Engine ----------------------------------------------------------
   function renderCostingTab(loadedSheet = null) {
     const alloyOpts = Object.entries(ALLOYS).map(([k, v]) => `<option value="${k}">${esc(v.label)} (${v.density})</option>`).join("");
-    const itemOpts = `<option value="">-- Select from Item Master (or type new part below) --</option>` +
+    const itemOpts = `<option value="">-- Select from Item Master (${state.items.length} items) --</option>` +
       state.items.map((it) => `<option value="${esc(it.item_code)}" data-name="${esc(it.item_name || "")}" data-wt="${num(it.finished_weight)}">${esc(it.item_code)} — ${esc(it.item_name || "")}</option>`).join("");
-    const custListHtml = `<datalist id="bc-customer-list">${state.customers.map((c) => `<option value="${esc(c.custname)}">`).join("")}</datalist>`;
+    const custListHtml = `<datalist id="bc-customer-list">${state.customers.map((c) => `<option value="${esc(c.cust_name)}">`).join("")}</datalist>`;
 
-    const inp = loadedSheet
-      ? (typeof loadedSheet.inputs_json === "string" ? JSON.parse(loadedSheet.inputs_json || "{}") : (loadedSheet.inputs_json || {}))
-      : {};
+    const inp = loadedSheet ? safeParseJson(loadedSheet.inputs_json) : {};
+    state.activeSheetId = loadedSheet ? Number(loadedSheet.id) : null;
     state.activeSheetRef = loadedSheet ? (loadedSheet.quote_ref || "") : "";
     const v = (val) => (val === undefined || val === null || val === "" ? "" : esc(val));
+    const curVal = inp.currency || (loadedSheet && loadedSheet.currency) || "INR";
 
     body.innerHTML = `
+      <div id="be-notice-slot">${state.notice ? `<div class="be-notice be-notice--${state.notice.kind}">${esc(state.notice.text)}</div>` : ""}</div>
       <div class="be-grid-2">
         <div class="be-card">
           <h3 class="be-card-title">
-            <span>30-Second Drawing-to-Quote Brass Costing ${state.activeSheetRef ? `<span class="be-pill be-pill--ok" style="margin-left:6px;">${esc(state.activeSheetRef)}</span>` : ""}</span>
-            <span style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn" id="bc-btn-live-rates" style="height:28px;font-size:11px;">Fill Live Mandi Rates</button>
-              <button type="button" class="btn be-btn-primary" id="bc-btn-new" style="height:28px;font-size:11px;">+ New Sheet</button>
+            <span>30-Second Drawing-to-Quote Brass Costing ${state.activeSheetRef ? `<span class="be-pill be-pill--ok" style="margin-left:6px;">Editing ${esc(state.activeSheetRef)}</span>` : ""}</span>
+            <span class="be-row-actions">
+              <button type="button" class="btn" id="bc-btn-live-rates">Fill Live Mandi Rates</button>
+              <button type="button" class="btn be-btn-primary" id="bc-btn-new">+ New Sheet</button>
             </span>
           </h3>
 
@@ -153,11 +226,11 @@
           <div class="be-form-grid">
             <label class="be-field"><span>Part Code *</span><input type="text" id="bc-part-code" value="${v(loadedSheet && loadedSheet.part_code)}" placeholder="Select item above or type code"></label>
             <label class="be-field"><span>Part Name</span><input type="text" id="bc-part-name" value="${v(loadedSheet && loadedSheet.part_name)}" placeholder="Part description"></label>
-            <label class="be-field"><span>Customer</span><input type="text" id="bc-customer" list="bc-customer-list" value="${v(loadedSheet && loadedSheet.customer_name)}" placeholder="Pick or type customer"></label>
+            <label class="be-field"><span>Customer (${state.customers.length})</span><input type="text" id="bc-customer" list="bc-customer-list" value="${v(loadedSheet && loadedSheet.customer_name)}" placeholder="Pick or type customer"></label>
 
             <label class="be-field"><span>Bar Shape</span>
               <select id="bc-shape">
-                <option value="round" ${inp.shape === "round" ? "selected" : ""}>Round Rod (OD)</option>
+                <option value="round" ${!inp.shape || inp.shape === "round" ? "selected" : ""}>Round Rod (OD)</option>
                 <option value="hex" ${inp.shape === "hex" ? "selected" : ""}>Hex Bar (AF)</option>
                 <option value="square" ${inp.shape === "square" ? "selected" : ""}>Square / Flat Bar</option>
                 <option value="hollow" ${inp.shape === "hollow" ? "selected" : ""}>Hollow Pipe (OD / ID)</option>
@@ -171,10 +244,10 @@
             <label class="be-field"><span>Parting / Face Allow (mm)</span><input type="number" step="0.1" id="bc-parting" value="${v(inp.partingMm)}" placeholder="e.g. 3"></label>
 
             <label class="be-field"><span>Finished Part Wt (grams)</span><input type="number" step="0.1" id="bc-finwt" value="${v(inp.finishedWeightGrams)}" placeholder="grams"></label>
-            <label class="be-field"><span>Rod Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-rodrate" value="${v(inp.rodRatePerKg)}" placeholder="Mandi: ${state.liveRates.rodRatePerKg}"></label>
-            <label class="be-field"><span>Scrap / Chhil Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-scraprate" value="${v(inp.scrapRatePerKg)}" placeholder="Mandi: ${state.liveRates.scrapRatePerKg}"></label>
+            <label class="be-field"><span>Rod Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-rodrate" value="${v(inp.rodRatePerKg)}" placeholder="Mandi: ${state.liveRates.rodRatePerKg || "-"}"></label>
+            <label class="be-field"><span>Scrap / Chhil Rate (Rs./kg)</span><input type="number" step="0.5" id="bc-scraprate" value="${v(inp.scrapRatePerKg)}" placeholder="Mandi: ${state.liveRates.scrapRatePerKg || "-"}"></label>
 
-            <label class="be-field"><span>Burning Loss (%)</span><input type="number" step="0.5" id="bc-burn" value="${v(inp.burningLossPct)}" placeholder="e.g. 2"></label>
+            <label class="be-field"><span>Burning Loss (%)</span><input type="number" step="0.5" id="bc-burn" value="${v(inp.burningLossPct)}" placeholder="default 2%"></label>
             <label class="be-field"><span>Cycle Time (sec/pc)</span><input type="number" step="1" id="bc-cycle" value="${v(inp.cycleTimeSec)}" placeholder="sec"></label>
             <label class="be-field"><span>Machine Rate (Rs./hr)</span><input type="number" step="10" id="bc-mrate" value="${v(inp.machineRatePerHr)}" placeholder="Rs./hr"></label>
 
@@ -183,23 +256,29 @@
             <label class="be-field"><span>Export Packing (Rs./pc)</span><input type="number" step="0.05" id="bc-pack" value="${v(inp.packingPerPc)}" placeholder="Rs./pc"></label>
 
             <label class="be-field"><span>Overhead (%)</span><input type="number" step="0.5" id="bc-over" value="${v(inp.overheadPct)}" placeholder="%"></label>
-            <label class="be-field"><span>Profit Margin (%)</span><input type="number" step="0.5" id="bc-margin" value="${v(inp.marginPct)}" placeholder="%"></label>
+            <label class="be-field"><span>Markup on Cost (%)</span><input type="number" step="0.5" id="bc-margin" value="${v(inp.marginPct)}" placeholder="%"></label>
             <label class="be-field"><span>Quote Currency</span>
               <select id="bc-currency">
-                <option value="INR" ${!inp.currency || inp.currency === "INR" ? "selected" : ""}>INR (Rs.)</option>
-                <option value="USD" ${inp.currency === "USD" ? "selected" : ""}>USD ($)</option>
-                <option value="EUR" ${inp.currency === "EUR" ? "selected" : ""}>EUR</option>
-                <option value="GBP" ${inp.currency === "GBP" ? "selected" : ""}>GBP</option>
+                <option value="INR" ${curVal === "INR" ? "selected" : ""}>INR (Rs.)</option>
+                <option value="USD" ${curVal === "USD" ? "selected" : ""}>USD ($)</option>
+                <option value="EUR" ${curVal === "EUR" ? "selected" : ""}>EUR</option>
+                <option value="GBP" ${curVal === "GBP" ? "selected" : ""}>GBP</option>
               </select>
+            </label>
+            <label class="be-field" id="bc-fx-wrap" style="display:${curVal === "INR" ? "none" : "flex"};">
+              <span>Exchange Rate (Rs./unit)</span>
+              <input type="number" step="0.01" id="bc-fxrate" value="${v(inp.fxRate && curVal !== "INR" ? inp.fxRate : "")}" placeholder="e.g. ${state.liveRates.usdInr || 84.32}">
             </label>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
-            <button type="button" class="btn be-btn-primary" id="bc-btn-save">Save Costing Sheet</button>
+            ${state.activeSheetId ? '<button type="button" class="btn" id="bc-btn-save-as">Save as New Sheet</button>' : ""}
+            <button type="button" class="btn be-btn-primary" id="bc-btn-save">${state.activeSheetId ? "Update Costing Sheet" : "Save Costing Sheet"}</button>
           </div>
         </div>
 
         <div class="be-card">
           <h3 class="be-card-title"><span>Live Cost &amp; Margin Breakdown</span><span id="bc-scrap-pct-pill" class="be-pill be-pill--warn">0% Chhil</span></h3>
+          <div id="bc-warnings-slot"></div>
           <div id="bc-live-breakdown" class="be-kv"></div>
         </div>
       </div>
@@ -221,9 +300,11 @@
                   <td class="be-num">Rs. ${money(c.rod_rate_rs)}</td>
                   <td class="be-num" style="font-weight: 800;">Rs. ${money(c.unit_price_rs)}</td>
                   <td class="be-num">${c.currency !== "INR" ? `${esc(c.currency)} ${Number(c.unit_price_fx || 0).toFixed(4)}` : "-"}</td>
-                  <td style="display:flex;gap:6px;">
-                    <button type="button" class="btn bc-open-btn" data-id="${c.id}" style="padding:3px 8px;height:auto;font-size:11px;">Open</button>
-                    <button type="button" class="btn be-btn-danger bc-del-btn" data-id="${c.id}">Delete</button>
+                  <td>
+                    <div class="be-row-actions">
+                      <button type="button" class="btn bc-open-btn" data-id="${c.id}">Open</button>
+                      ${state.canDelete ? `<button type="button" class="btn be-btn-danger bc-del-btn" data-id="${c.id}">Delete</button>` : ""}
+                    </div>
                   </td>
                 </tr>`).join("") : `<tr><td colspan="8" style="text-align: center; color: var(--pc-muted); padding: 18px;">No saved brass costing sheets yet. Select an item or enter dimensions above, then click Save Costing Sheet.</td></tr>`}
             </tbody>
@@ -231,9 +312,10 @@
         </div>
       </div>`;
 
-    if (inp.alloy) {
+    const savedAlloy = inp.alloy || (loadedSheet && loadedSheet.alloy_grade);
+    if (savedAlloy) {
       const aSel = document.getElementById("bc-alloy");
-      if (aSel) aSel.value = inp.alloy;
+      if (aSel) aSel.value = savedAlloy;
     }
 
     const itemPick = document.getElementById("bc-item-pick");
@@ -245,28 +327,39 @@
         document.getElementById("bc-part-code").value = opt.value;
         document.getElementById("bc-part-name").value = opt.dataset.name || "";
         const wt = num(opt.dataset.wt);
-        if (wt > 0 && !document.getElementById("bc-finwt").value) {
-          document.getElementById("bc-finwt").value = wt;
-        }
+        document.getElementById("bc-finwt").value = wt > 0 ? wt : "";
         updateLive();
       });
     }
 
+    const curSel = document.getElementById("bc-currency");
+    const fxWrap = document.getElementById("bc-fx-wrap");
+    const fxInp = document.getElementById("bc-fxrate");
+    curSel.addEventListener("change", () => {
+      const c = curSel.value;
+      fxWrap.style.display = c === "INR" ? "none" : "flex";
+      if (c === "USD" && !fxInp.value && state.liveRates.usdInr) {
+        fxInp.value = state.liveRates.usdInr;
+      }
+      updateLive();
+    });
+
     document.getElementById("bc-btn-new").addEventListener("click", () => {
+      state.notice = null;
       renderCostingTab(null);
       const sel = document.getElementById("bc-item-pick");
       if (sel) sel.focus();
     });
 
     document.getElementById("bc-btn-live-rates").addEventListener("click", () => {
-      document.getElementById("bc-rodrate").value = state.liveRates.rodRatePerKg;
-      document.getElementById("bc-scraprate").value = state.liveRates.scrapRatePerKg;
+      if (state.liveRates.rodRatePerKg) document.getElementById("bc-rodrate").value = state.liveRates.rodRatePerKg;
+      if (state.liveRates.scrapRatePerKg) document.getElementById("bc-scraprate").value = state.liveRates.scrapRatePerKg;
       updateLive();
     });
 
     function readInputs() {
       const cur = document.getElementById("bc-currency").value;
-      const fxMap = { INR: 1, USD: state.liveRates.usdInr || 84.32, EUR: 91.2, GBP: 106.5 };
+      const burnRaw = document.getElementById("bc-burn").value;
       return {
         shape: document.getElementById("bc-shape").value,
         alloy: document.getElementById("bc-alloy").value,
@@ -275,7 +368,7 @@
         cutLengthMm: num(document.getElementById("bc-cutlen").value),
         partingMm: num(document.getElementById("bc-parting").value),
         finishedWeightGrams: num(document.getElementById("bc-finwt").value),
-        burningLossPct: num(document.getElementById("bc-burn").value),
+        burningLossPct: isBlank(burnRaw) ? null : num(burnRaw),
         rodRatePerKg: num(document.getElementById("bc-rodrate").value),
         scrapRatePerKg: num(document.getElementById("bc-scraprate").value),
         cycleTimeSec: num(document.getElementById("bc-cycle").value),
@@ -286,14 +379,20 @@
         overheadPct: num(document.getElementById("bc-over").value),
         marginPct: num(document.getElementById("bc-margin").value),
         currency: cur,
-        fxRate: fxMap[cur] || 1
+        fxRate: cur === "INR" ? 1 : num(document.getElementById("bc-fxrate").value)
       };
     }
 
     function updateLive() {
       const c = calcLocalCost(readInputs());
       const pill = document.getElementById("bc-scrap-pct-pill");
-      if (pill) pill.textContent = `${c.scrapPct}% Scrap (Chhil)`;
+      if (pill) pill.textContent = `${c.scrapPct}% Chhil (${c.burnPct}% loss)`;
+      const warnSlot = document.getElementById("bc-warnings-slot");
+      if (warnSlot) {
+        warnSlot.innerHTML = c.warnings.length
+          ? c.warnings.map((w) => `<div class="be-notice be-notice--warn" style="margin-bottom:6px;">${esc(w)}</div>`).join("")
+          : "";
+      }
       const box = document.getElementById("bc-live-breakdown");
       if (!box) return;
       box.innerHTML = `
@@ -310,57 +409,87 @@
         <div class="be-kv-row"><span>Profit Margin</span><strong>Rs. ${money(c.profit)}</strong></div>
         <div class="be-kv-row be-kv-row--total"><span>Recommended Unit Price</span><strong>Rs. ${money(c.unitRs)} / pc</strong></div>
         <div class="be-kv-row"><span>Price per 1,000 Pcs</span><strong>Rs. ${money(c.per1000Rs)}</strong></div>
-        ${c.cur !== "INR" ? `<div class="be-kv-row be-kv-row--total"><span>Export Unit Price (${esc(c.cur)})</span><strong>${esc(c.cur)} ${c.unitFx.toFixed(4)} / pc</strong></div>` : ""}`;
+        ${c.cur !== "INR" ? `<div class="be-kv-row be-kv-row--total"><span>Export Unit Price (${esc(c.cur)})</span><strong>${c.unitFx > 0 ? `${esc(c.cur)} ${c.unitFx.toFixed(4)} / pc` : "Enter FX rate"}</strong></div>` : ""}`;
     }
 
     body.querySelectorAll("input, select").forEach((el) => el.addEventListener("input", updateLive));
     body.querySelectorAll("select").forEach((el) => el.addEventListener("change", updateLive));
     updateLive();
 
-    document.getElementById("bc-btn-save").addEventListener("click", async () => {
+    async function doSaveCosting(asNew) {
+      if (state.isSaving) return;
       const partCode = document.getElementById("bc-part-code").value.trim();
-      if (!partCode) { alert("Please enter a Part Code first."); return; }
-      const res = await fetch("/api/brass/costing/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          part_code: partCode,
-          part_name: document.getElementById("bc-part-name").value.trim(),
-          customer_name: document.getElementById("bc-customer").value.trim(),
-          inputs: readInputs()
-        })
-      });
-      const json = await res.json();
-      if (!json.ok) { alert(json.message || "Save failed"); return; }
-      await loadOverview();
-    });
+      if (!partCode) { showNotice("err", "Part Code is required to save a costing sheet."); return; }
+      const inputs = readInputs();
+      if (inputs.currency !== "INR" && !(inputs.fxRate > 0)) {
+        showNotice("err", `Enter a valid Exchange Rate (Rs. per ${inputs.currency}).`);
+        return;
+      }
+      state.isSaving = true;
+      const btn = document.getElementById("bc-btn-save");
+      if (btn) btn.disabled = true;
+      try {
+        const json = await apiFetch("/api/brass/costing/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: asNew ? null : state.activeSheetId,
+            as_new: asNew,
+            part_code: partCode,
+            part_name: document.getElementById("bc-part-name").value.trim(),
+            customer_name: document.getElementById("bc-customer").value.trim(),
+            inputs
+          })
+        });
+        state.notice = { kind: "ok", text: `Saved costing sheet ${json.data.quote_ref} for ${json.data.part_code}.` };
+        await loadOverview(json.data);
+      } catch (err) {
+        showNotice("err", err.message);
+      } finally {
+        state.isSaving = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    document.getElementById("bc-btn-save").addEventListener("click", () => doSaveCosting(false));
+    const btnSaveAs = document.getElementById("bc-btn-save-as");
+    if (btnSaveAs) btnSaveAs.addEventListener("click", () => doSaveCosting(true));
 
     body.querySelectorAll(".bc-open-btn").forEach((b) => b.addEventListener("click", () => {
       const sheet = state.costings.find((x) => Number(x.id) === Number(b.dataset.id));
-      if (sheet) renderCostingTab(sheet);
+      if (sheet) {
+        state.notice = null;
+        renderCostingTab(sheet);
+        body.scrollTop = 0;
+      }
     }));
 
     body.querySelectorAll(".bc-del-btn").forEach((b) => b.addEventListener("click", async () => {
       if (!confirm("Delete this saved costing sheet?")) return;
-      await fetch("/api/brass/costing/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: Number(b.dataset.id) }) });
-      await loadOverview();
+      try {
+        await apiFetch("/api/brass/costing/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: Number(b.dataset.id) })
+        });
+        state.notice = { kind: "ok", text: "Costing sheet deleted." };
+        await loadOverview(null);
+      } catch (err) {
+        showNotice("err", err.message);
+      }
     }));
   }
 
   // ---- TAB 2: Scrap (Chhil) Reconciliation Ledger -----------------------------------------------------
   function renderScrapTab() {
-    const totRod = state.scrapRows.reduce((s, r) => s + num(r.rod_issued_kg), 0);
-    const totChhil = state.scrapRows.reduce((s, r) => s + num(r.scrap_returned_kg), 0);
-    const totLoss = state.scrapRows.reduce((s, r) => s + num(r.unaccounted_loss_kg), 0);
-    const totLeakRs = state.scrapRows.reduce((s, r) => s + num(r.financial_leakage_rs), 0);
-    const alerts = state.scrapRows.filter((r) => r.status === "LEAKAGE_ALERT").length;
-
+    const t = state.scrapTotals || {};
     body.innerHTML = `
+      <div id="be-notice-slot">${state.notice ? `<div class="be-notice be-notice--${state.notice.kind}">${esc(state.notice.text)}</div>` : ""}</div>
       <div class="be-kpis">
-        <div class="be-kpi"><span class="be-kpi-label">Total Rod Issued</span><strong class="be-kpi-val">${r3(totRod).toFixed(2)} kg</strong></div>
-        <div class="be-kpi be-kpi--good"><span class="be-kpi-label">Chhil / Scrap Recovered</span><strong class="be-kpi-val">${r3(totChhil).toFixed(2)} kg</strong></div>
-        <div class="be-kpi"><span class="be-kpi-label">Unaccounted Process Loss</span><strong class="be-kpi-val">${r3(totLoss).toFixed(2)} kg</strong></div>
-        <div class="be-kpi ${totLeakRs > 0 ? "be-kpi--bad" : "be-kpi--good"}"><span class="be-kpi-label">Excess Leakage Value</span><strong class="be-kpi-val">Rs. ${money(totLeakRs)}</strong><span class="be-kpi-sub">${alerts} job alert${alerts === 1 ? "" : "s"}</span></div>
+        <div class="be-kpi"><span class="be-kpi-label">Total Rod Issued</span><strong class="be-kpi-val">${num(t.totalRodKg).toFixed(2)} kg</strong><span class="be-kpi-sub">${num(t.totalBatches)} batches total</span></div>
+        <div class="be-kpi be-kpi--good"><span class="be-kpi-label">Chhil / Scrap Recovered</span><strong class="be-kpi-val">${num(t.totalChhilKg).toFixed(2)} kg</strong></div>
+        <div class="be-kpi"><span class="be-kpi-label">Unaccounted Process Loss</span><strong class="be-kpi-val">${num(t.totalLossKg).toFixed(2)} kg</strong></div>
+        ${state.canSeeMoney ? `<div class="be-kpi ${num(t.totalLeakageRs) > 0 ? "be-kpi--bad" : "be-kpi--good"}"><span class="be-kpi-label">Excess Leakage Value</span><strong class="be-kpi-val">Rs. ${money(t.totalLeakageRs)}</strong><span class="be-kpi-sub">${num(t.alertCount)} job alert${num(t.alertCount) === 1 ? "" : "s"}</span></div>` : ""}
       </div>
 
       <div class="be-card">
@@ -386,7 +515,7 @@
         <div class="be-table-wrap">
           <table class="be-table">
             <thead>
-              <tr><th>Date</th><th>Job / Part</th><th>Machine</th><th class="be-num">Rod Issued</th><th class="be-num">Parts Wt</th><th class="be-num">Chhil Ret.</th><th class="be-num">Loss (KG / %)</th><th class="be-num">Leakage (Rs.)</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Date</th><th>Job / Part</th><th>Machine</th><th class="be-num">Rod Issued</th><th class="be-num">Parts Wt</th><th class="be-num">Chhil Ret.</th><th class="be-num">Loss (KG / %)</th>${state.canSeeMoney ? '<th class="be-num">Leakage (Rs.)</th>' : ""}<th>Status</th>${state.canDelete ? "<th>Action</th>" : ""}</tr>
             </thead>
             <tbody>
               ${state.scrapRows.length ? state.scrapRows.map((r) => {
@@ -400,9 +529,9 @@
                     <td class="be-num">${num(r.finished_wt_kg).toFixed(2)} kg</td>
                     <td class="be-num">${num(r.scrap_returned_kg).toFixed(2)} kg</td>
                     <td class="be-num">${num(r.unaccounted_loss_kg).toFixed(2)} kg (${num(r.loss_pct).toFixed(1)}%)</td>
-                    <td class="be-num" style="font-weight:700;">Rs. ${money(r.financial_leakage_rs)}</td>
+                    ${state.canSeeMoney ? `<td class="be-num" style="font-weight:700;">Rs. ${money(r.financial_leakage_rs)}</td>` : ""}
                     <td><span class="be-pill ${pCls}">${esc(r.status)}</span></td>
-                    <td><button type="button" class="btn be-btn-danger sc-del-btn" data-id="${r.id}">Del</button></td>
+                    ${state.canDelete ? `<td><button type="button" class="btn be-btn-danger sc-del-btn" data-id="${r.id}">Del</button></td>` : ""}
                   </tr>`;
               }).join("") : `<tr><td colspan="10" style="text-align:center;color:var(--pc-muted);padding:18px;">No scrap reconciliation batches logged yet.</td></tr>`}
             </tbody>
@@ -411,32 +540,50 @@
       </div>`;
 
     document.getElementById("sc-btn-save").addEventListener("click", async () => {
+      if (state.isSaving) return;
       const rod = num(document.getElementById("sc-rod").value);
-      if (rod <= 0) { alert("Enter Rod Issued (KG)."); return; }
-      const res = await fetch("/api/brass/scrap/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entry_date: document.getElementById("sc-date").value,
-          job_ref: document.getElementById("sc-job").value.trim(),
-          part_code: document.getElementById("sc-part").value.trim(),
-          machine_name: document.getElementById("sc-mach").value.trim(),
-          rod_issued_kg: rod,
-          finished_wt_kg: num(document.getElementById("sc-fin").value),
-          scrap_returned_kg: num(document.getElementById("sc-ret").value),
-          allowed_loss_pct: document.getElementById("sc-allow").value === "" ? 2.0 : num(document.getElementById("sc-allow").value),
-          scrap_rate_per_kg: state.liveRates.scrapRatePerKg
-        })
-      });
-      const json = await res.json();
-      if (!json.ok) { alert(json.message || "Save failed"); return; }
-      await loadOverview();
+      if (rod <= 0) { showNotice("err", "Enter Rod Issued (KG) greater than 0."); return; }
+      state.isSaving = true;
+      const btn = document.getElementById("sc-btn-save");
+      btn.disabled = true;
+      try {
+        await apiFetch("/api/brass/scrap/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entry_date: document.getElementById("sc-date").value,
+            job_ref: document.getElementById("sc-job").value.trim(),
+            part_code: document.getElementById("sc-part").value.trim(),
+            machine_name: document.getElementById("sc-mach").value.trim(),
+            rod_issued_kg: rod,
+            finished_wt_kg: num(document.getElementById("sc-fin").value),
+            scrap_returned_kg: num(document.getElementById("sc-ret").value),
+            allowed_loss_pct: isBlank(document.getElementById("sc-allow").value) ? 2.0 : num(document.getElementById("sc-allow").value)
+          })
+        });
+        state.notice = { kind: "ok", text: "Scrap reconciliation batch logged." };
+        await loadOverview();
+      } catch (err) {
+        showNotice("err", err.message);
+      } finally {
+        state.isSaving = false;
+        btn.disabled = false;
+      }
     });
 
     body.querySelectorAll(".sc-del-btn").forEach((b) => b.addEventListener("click", async () => {
       if (!confirm("Delete this reconciliation entry?")) return;
-      await fetch("/api/brass/scrap/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: Number(b.dataset.id) }) });
-      await loadOverview();
+      try {
+        await apiFetch("/api/brass/scrap/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: Number(b.dataset.id) })
+        });
+        state.notice = { kind: "ok", text: "Reconciliation entry deleted." };
+        await loadOverview();
+      } catch (err) {
+        showNotice("err", err.message);
+      }
     }));
   }
 
@@ -444,9 +591,10 @@
   function renderMillTab() {
     const ms = state.millSummary || { mills: [], totals: { millCount: 0, netMetalBalanceKg: 0, netMoneyPayableRs: 0 } };
     body.innerHTML = `
+      <div id="be-notice-slot">${state.notice ? `<div class="be-notice be-notice--${state.notice.kind}">${esc(state.notice.text)}</div>` : ""}</div>
       <div class="be-kpis">
         <div class="be-kpi"><span class="be-kpi-label">Active Extrusion Mills</span><strong class="be-kpi-val">${ms.totals.millCount}</strong></div>
-        <div class="be-kpi be-kpi--cobalt"><span class="be-kpi-label">Net Metal Balance (Mill Owes Us)</span><strong class="be-kpi-val">${num(ms.totals.netMetalBalanceKg).toFixed(2)} kg</strong><span class="be-kpi-sub">Positive = fresh rod receivable</span></div>
+        <div class="be-kpi be-kpi--cobalt"><span class="be-kpi-label">Net Metal Balance (Mill Owes Us)</span><strong class="be-kpi-val">${num(ms.totals.netMetalBalanceKg).toFixed(2)} kg</strong><span class="be-kpi-sub">All-time exact SQL balance</span></div>
         <div class="be-kpi"><span class="be-kpi-label">Conversion Charges Payable</span><strong class="be-kpi-val">Rs. ${money(ms.totals.netMoneyPayableRs)}</strong><span class="be-kpi-sub">Tracked separately from metal KG</span></div>
       </div>
 
@@ -481,15 +629,15 @@
           <label class="be-field"><span>Extrusion Mill Name *</span><input type="text" id="mb-mill" placeholder="e.g. Shreeji Extrusion Jamnagar"></label>
           <label class="be-field"><span>Transaction Type</span>
             <select id="mb-type">
-              <option value="SCRAP_SENT">Scrap / Chhil Sent to Mill</option>
-              <option value="ROD_RECEIVED">Fresh Brass Rod Received</option>
-              <option value="CONVERSION_PAID">Conversion Charge Paid (Rs.)</option>
+              <option value="SCRAP_SENT">Scrap / Chhil Sent to Mill (+Metal)</option>
+              <option value="ROD_RECEIVED">Fresh Brass Rod Received (-Metal, +Rs.)</option>
+              <option value="CONVERSION_PAID">Conversion Charge Paid (-Rs.)</option>
               <option value="ALLOY_ADJUST">Alloy / Burning Adjustment</option>
             </select>
           </label>
           <label class="be-field"><span>Challan / Ref No.</span><input type="text" id="mb-ref" placeholder="DC / Slip #"></label>
-          <label class="be-field"><span>Scrap Sent (KG)</span><input type="number" step="0.1" id="mb-scrap" placeholder="kg"></label>
-          <label class="be-field"><span>Fresh Rod Recd (KG)</span><input type="number" step="0.1" id="mb-rod" placeholder="kg"></label>
+          <label class="be-field"><span id="mb-scrap-lbl">Scrap Sent (KG)</span><input type="number" step="0.1" id="mb-scrap" placeholder="kg"></label>
+          <label class="be-field"><span id="mb-rod-lbl">Fresh Rod Recd (KG)</span><input type="number" step="0.1" id="mb-rod" placeholder="kg"></label>
           <label class="be-field"><span>Conversion Rate (Rs./kg)</span><input type="number" step="0.5" id="mb-rate" placeholder="Rs./kg"></label>
           <label class="be-field"><span>Amount Paid (Rs.)</span><input type="number" step="1" id="mb-paid" placeholder="Rs."></label>
         </div>
@@ -503,63 +651,99 @@
         <div class="be-table-wrap">
           <table class="be-table">
             <thead>
-              <tr><th>Date</th><th>Mill</th><th>Type</th><th>Ref</th><th class="be-num">Scrap (KG)</th><th class="be-num">Rod (KG)</th><th class="be-num">Conv. (Rs.)</th><th class="be-num">Paid (Rs.)</th><th>Action</th></tr>
+              <tr><th>Date</th><th>Mill</th><th>Type</th><th>Ref</th><th class="be-num">Scrap (KG)</th><th class="be-num">Rod (KG)</th><th class="be-num">Conv. (Rs.)</th><th class="be-num">Paid (Rs.)</th>${state.canDelete ? "<th>Action</th>" : ""}</tr>
             </thead>
             <tbody>
-              ${state.millRows.length ? state.millRows.map((tx) => `
+              ${state.millRows.length ? state.millRows.map((tx) => {
+                const pillCls = tx.tx_type === "SCRAP_SENT" || tx.tx_type === "CONVERSION_PAID" ? "be-pill--ok" : "be-pill--warn";
+                return `
                 <tr>
                   <td>${esc(String(tx.entry_date || "").slice(0, 10))}</td>
                   <td><strong>${esc(tx.mill_name)}</strong></td>
-                  <td><span class="be-pill ${tx.tx_type === "SCRAP_SENT" ? "be-pill--ok" : "be-pill--warn"}">${esc(tx.tx_type)}</span></td>
+                  <td><span class="be-pill ${pillCls}">${esc(tx.tx_type)}</span></td>
                   <td>${esc(tx.doc_ref || "-")}</td>
                   <td class="be-num">${num(tx.scrap_kg) ? num(tx.scrap_kg).toFixed(2) : "-"}</td>
                   <td class="be-num">${num(tx.rod_kg) ? num(tx.rod_kg).toFixed(2) : "-"}</td>
                   <td class="be-num">${num(tx.conversion_amount_rs) ? "Rs. " + money(tx.conversion_amount_rs) : "-"}</td>
                   <td class="be-num">${num(tx.amount_paid_rs) ? "Rs. " + money(tx.amount_paid_rs) : "-"}</td>
-                  <td><button type="button" class="btn be-btn-danger mb-del-btn" data-id="${tx.id}">Del</button></td>
-                </tr>`).join("") : `<tr><td colspan="9" style="text-align:center;color:var(--pc-muted);padding:18px;">No mill barter transactions recorded yet.</td></tr>`}
+                  ${state.canDelete ? `<td><button type="button" class="btn be-btn-danger mb-del-btn" data-id="${tx.id}">Del</button></td>` : ""}
+                </tr>`;
+              }).join("") : `<tr><td colspan="9" style="text-align:center;color:var(--pc-muted);padding:18px;">No mill barter transactions recorded yet.</td></tr>`}
             </tbody>
           </table>
         </div>
       </div>`;
 
+    const selType = document.getElementById("mb-type");
+    function syncMillFields() {
+      const t = selType.value;
+      document.getElementById("mb-scrap").disabled = t === "ROD_RECEIVED" || t === "CONVERSION_PAID";
+      document.getElementById("mb-rod").disabled = t === "SCRAP_SENT" || t === "CONVERSION_PAID";
+      document.getElementById("mb-rate").disabled = t !== "ROD_RECEIVED";
+      document.getElementById("mb-paid").disabled = t !== "CONVERSION_PAID";
+      document.getElementById("mb-scrap-lbl").textContent = t === "ALLOY_ADJUST" ? "Credit Metal (+KG)" : "Scrap Sent (KG)";
+      document.getElementById("mb-rod-lbl").textContent = t === "ALLOY_ADJUST" ? "Deduct Burning Loss (-KG)" : "Fresh Rod Recd (KG)";
+    }
+    selType.addEventListener("change", syncMillFields);
+    syncMillFields();
+
     document.getElementById("mb-btn-save").addEventListener("click", async () => {
+      if (state.isSaving) return;
       const mill = document.getElementById("mb-mill").value.trim();
-      if (!mill) { alert("Enter Extrusion Mill Name."); return; }
-      const res = await fetch("/api/brass/mill/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entry_date: document.getElementById("mb-date").value,
-          mill_name: mill,
-          tx_type: document.getElementById("mb-type").value,
-          doc_ref: document.getElementById("mb-ref").value.trim(),
-          scrap_kg: num(document.getElementById("mb-scrap").value),
-          rod_kg: num(document.getElementById("mb-rod").value),
-          conversion_rate_per_kg: num(document.getElementById("mb-rate").value),
-          amount_paid_rs: num(document.getElementById("mb-paid").value)
-        })
-      });
-      const json = await res.json();
-      if (!json.ok) { alert(json.message || "Save failed"); return; }
-      await loadOverview();
+      if (!mill) { showNotice("err", "Enter Extrusion Mill Name."); return; }
+      state.isSaving = true;
+      const btn = document.getElementById("mb-btn-save");
+      btn.disabled = true;
+      try {
+        await apiFetch("/api/brass/mill/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entry_date: document.getElementById("mb-date").value,
+            mill_name: mill,
+            tx_type: selType.value,
+            doc_ref: document.getElementById("mb-ref").value.trim(),
+            scrap_kg: num(document.getElementById("mb-scrap").value),
+            rod_kg: num(document.getElementById("mb-rod").value),
+            conversion_rate_per_kg: num(document.getElementById("mb-rate").value),
+            amount_paid_rs: num(document.getElementById("mb-paid").value)
+          })
+        });
+        state.notice = { kind: "ok", text: "Mill barter entry posted." };
+        await loadOverview();
+      } catch (err) {
+        showNotice("err", err.message);
+      } finally {
+        state.isSaving = false;
+        btn.disabled = false;
+      }
     });
 
     body.querySelectorAll(".mb-del-btn").forEach((b) => b.addEventListener("click", async () => {
       if (!confirm("Delete this mill ledger transaction?")) return;
-      await fetch("/api/brass/mill/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: Number(b.dataset.id) }) });
-      await loadOverview();
+      try {
+        await apiFetch("/api/brass/mill/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: Number(b.dataset.id) })
+        });
+        state.notice = { kind: "ok", text: "Mill ledger entry deleted." };
+        await loadOverview();
+      } catch (err) {
+        showNotice("err", err.message);
+      }
     }));
   }
 
   // ---- TAB 4: Live Brass Rate Margin Impact Radar -----------------------------------------------------
   function renderImpactTab() {
     body.innerHTML = `
+      <div id="be-notice-slot">${state.notice ? `<div class="be-notice be-notice--${state.notice.kind}">${esc(state.notice.text)}</div>` : ""}</div>
       <div class="be-card">
         <h3 class="be-card-title"><span>Brass Rate Shock Simulator (Check Margin Risk on Saved Quotes)</span></h3>
         <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px;">
-          <label class="be-field" style="min-width: 170px;"><span>Test Brass Rod Rate (Rs./kg)</span><input type="number" step="1" id="ri-rod" value="${state.simRodRate}"></label>
-          <label class="be-field" style="min-width: 170px;"><span>Test Scrap / Chhil Rate (Rs./kg)</span><input type="number" step="1" id="ri-scrap" value="${state.simScrapRate}"></label>
+          <label class="be-field" style="min-width: 170px;"><span>Test Brass Rod Rate (Rs./kg)</span><input type="number" step="1" id="ri-rod" value="${esc(state.simRodRate)}" placeholder="Rs./kg"></label>
+          <label class="be-field" style="min-width: 170px;"><span>Test Scrap / Chhil Rate (Rs./kg)</span><input type="number" step="1" id="ri-scrap" value="${esc(state.simScrapRate)}" placeholder="Rs./kg"></label>
           <button type="button" class="btn be-btn-primary" id="ri-btn-run">Run Margin Impact Check</button>
         </div>
       </div>
@@ -569,7 +753,7 @@
         <div class="be-table-wrap">
           <table class="be-table">
             <thead>
-              <tr><th>Quote Ref</th><th>Customer</th><th>Part</th><th class="be-num">Quoted Price</th><th class="be-num">New Cost</th><th class="be-num">New Margin %</th><th class="be-num">Suggested Re-Quote</th><th>Status</th></tr>
+              <tr><th>Quote Ref</th><th>Customer</th><th>Part</th><th class="be-num">Quoted Price</th><th class="be-num">New Cost</th><th class="be-num">New Markup %</th><th class="be-num">Suggested Re-Quote</th><th>Status</th></tr>
             </thead>
             <tbody id="ri-tbody">
               ${renderImpactRows(state.rateImpact)}
@@ -581,12 +765,14 @@
     document.getElementById("ri-btn-run").addEventListener("click", async () => {
       state.simRodRate = num(document.getElementById("ri-rod").value);
       state.simScrapRate = num(document.getElementById("ri-scrap").value);
-      const res = await fetch(`/api/brass/rate-impact?rodRate=${encodeURIComponent(state.simRodRate)}&scrapRate=${encodeURIComponent(state.simScrapRate)}`);
-      const json = await res.json();
-      if (json.ok) {
+      try {
+        const json = await apiFetch(`/api/brass/rate-impact?rodRate=${encodeURIComponent(state.simRodRate)}&scrapRate=${encodeURIComponent(state.simScrapRate)}`);
         state.rateImpact = json.data || [];
         const tb = document.getElementById("ri-tbody");
         if (tb) tb.innerHTML = renderImpactRows(state.rateImpact);
+        showNotice("ok", `Evaluated ${state.rateImpact.length} saved costing sheet${state.rateImpact.length === 1 ? "" : "s"}.`);
+      } catch (err) {
+        showNotice("err", err.message);
       }
     });
   }
@@ -614,18 +800,20 @@
   panel.querySelectorAll(".be-tab").forEach((b) => {
     b.addEventListener("click", () => {
       state.tab = b.dataset.tab;
+      state.notice = null;
       renderActiveTab();
     });
   });
 
   window.openBrassEconomics = function (initialTab = "costing") {
     state.tab = initialTab || "costing";
+    state.notice = null;
     panel.hidden = false;
     panel.removeAttribute("hidden");
     panel.style.display = "flex";
     if (typeof window.toggleDashboard === "function") window.toggleDashboard(false);
     if (typeof window.erpActivatePanel === "function") window.erpActivatePanel(panel);
-    loadOverview();
+    loadOverview(null);
   };
 
   window.closeBrassEconomics = function () {
@@ -636,4 +824,5 @@
 
   const closeBtn = document.getElementById("brass-btn-x");
   if (closeBtn) closeBtn.addEventListener("click", window.closeBrassEconomics);
+  panel.addEventListener("keydown", (e) => { if (e.key === "Escape") window.closeBrassEconomics(); });
 })();

@@ -8,6 +8,8 @@
  * 4. Live Metal-Rate Margin Impact Radar (Alerts on Saved Costings when Brass Rod/Scrap Rates Shift)
  */
 
+const crypto = require("node:crypto");
+
 const ALLOY_DENSITIES = {
   "IS-319": 8.47,          // Free Cutting Brass (Jamnagar standard)
   "CW614N": 8.47,          // European CuZn39Pb3
@@ -20,13 +22,53 @@ const ALLOY_DENSITIES = {
   "SS_304": 7.93
 };
 
+const MAX_PG_INT4 = 2147483647;
+
 const num = (v) => {
+  if (v === "" || v === null || v === undefined) return 0;
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
+const isBlank = (v) => v === null || v === undefined || String(v).trim() === "";
 const r2 = (v) => Math.round(num(v) * 100) / 100;
 const r3 = (v) => Math.round(num(v) * 1000) / 1000;
 const r4 = (v) => Math.round(num(v) * 10000) / 10000;
+
+function safeParseJson(raw, fallback = {}) {
+  if (raw && typeof raw === "object") return raw;
+  if (typeof raw !== "string") return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function parsePositiveIntId(val, label = "ID") {
+  const n = Number(val);
+  if (!Number.isInteger(n) || n <= 0 || n > MAX_PG_INT4) {
+    throw Object.assign(new Error(`Invalid ${label}.`), { status: 400 });
+  }
+  return n;
+}
+
+function validateIsoDate(val) {
+  if (isBlank(val)) return new Date().toISOString().slice(0, 10);
+  const s = String(val).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) throw Object.assign(new Error("Date must be in YYYY-MM-DD format."), { status: 400 });
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+    throw Object.assign(new Error("Invalid calendar date."), { status: 400 });
+  }
+  return s;
+}
+
+function normalizeMillKey(name) {
+  return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
 
 /**
  * Computes Jamnagar brass part costing from bar geometry, finished weight, cycle time, plating, and metal rates.
@@ -35,6 +77,7 @@ function calculateBrassPartCost(input = {}) {
   const shape = String(input.shape || "round").toLowerCase();
   const alloy = String(input.alloy || "IS-319").toUpperCase();
   const density = num(input.density) > 0 ? num(input.density) : (ALLOY_DENSITIES[alloy] || 8.47);
+  const warnings = [];
 
   const dimA = Math.max(0, num(input.dimA)); // OD for round/hollow, AF for hex, width for square/flat (mm)
   const dimB = Math.max(0, num(input.dimB)); // ID for hollow, thickness for flat (mm)
@@ -44,7 +87,6 @@ function calculateBrassPartCost(input = {}) {
 
   let areaMm2 = 0;
   if (shape === "hex") {
-    // Area of regular hexagon across flats (AF): (sqrt(3)/2) * AF^2 = 0.8660254 * AF^2
     areaMm2 = 0.8660254 * dimA * dimA;
   } else if (shape === "square") {
     areaMm2 = dimA * (dimB > 0 ? dimB : dimA);
@@ -53,7 +95,6 @@ function calculateBrassPartCost(input = {}) {
     const innerR = Math.min(outerR, dimB / 2);
     areaMm2 = Math.PI * (outerR * outerR - innerR * innerR);
   } else {
-    // round rod
     const r = dimA / 2;
     areaMm2 = Math.PI * r * r;
   }
@@ -62,12 +103,22 @@ function calculateBrassPartCost(input = {}) {
   const grossWeightGrams = r3(volumeCm3 * density);
   const grossWeightKg = r4(grossWeightGrams / 1000);
 
-  const finishedWeightGrams = num(input.finishedWeightGrams) > 0
-    ? Math.min(grossWeightGrams > 0 ? grossWeightGrams : num(input.finishedWeightGrams), num(input.finishedWeightGrams))
+  const rawFinG = Math.max(0, num(input.finishedWeightGrams));
+  if (grossWeightGrams > 0 && rawFinG > grossWeightGrams + 0.001) {
+    warnings.push(`Finished weight (${rawFinG} g) exceeds gross bar weight (${grossWeightGrams} g). Check bar size or cut length.`);
+  } else if (grossWeightGrams === 0 && rawFinG > 0) {
+    warnings.push("Bar dimensions are empty; gross metal cost is Rs. 0 until OD/AF and cut length are entered.");
+  }
+
+  const finishedWeightGrams = rawFinG > 0
+    ? (grossWeightGrams > 0 ? Math.min(grossWeightGrams, rawFinG) : rawFinG)
     : grossWeightGrams;
   const finishedWeightKg = r4(finishedWeightGrams / 1000);
 
-  const burningLossPct = Math.max(0, Math.min(25, input.burningLossPct == null ? 2 : num(input.burningLossPct)));
+  // Blank burning loss defaults to 2% (standard Jamnagar melting/swarf oil loss) so operators never accidentally underquote at 0%
+  const burningLossPct = isBlank(input.burningLossPct)
+    ? 2
+    : Math.max(0, Math.min(25, num(input.burningLossPct)));
   const rawScrapGrams = Math.max(0, grossWeightGrams - finishedWeightGrams);
   const burningLossGrams = r3(rawScrapGrams * (burningLossPct / 100));
   const recoverableScrapGrams = r3(Math.max(0, rawScrapGrams - burningLossGrams));
@@ -101,7 +152,14 @@ function calculateBrassPartCost(input = {}) {
   const pricePer1000Rs = r2(unitPriceRs * 1000);
 
   const currency = String(input.currency || "INR").toUpperCase();
-  const fxRate = currency === "INR" ? 1 : (num(input.fxRate) > 0 ? num(input.fxRate) : 1);
+  let fxRate = 1;
+  if (currency !== "INR") {
+    const providedFx = num(input.fxRate);
+    if (providedFx <= 0) {
+      throw Object.assign(new Error(`Enter a valid exchange rate (Rs. per ${currency}) for ${currency} quotes.`), { status: 400 });
+    }
+    fxRate = providedFx;
+  }
   const unitPriceFx = currency === "INR" ? unitPriceRs : r4(unitPriceRs / fxRate);
   const pricePer1000Fx = currency === "INR" ? pricePer1000Rs : r2(unitPriceFx * 1000);
 
@@ -109,6 +167,7 @@ function calculateBrassPartCost(input = {}) {
     shape,
     alloy,
     density,
+    burningLossPct,
     totalLengthMm: r2(totalLengthMm),
     grossWeightGrams,
     grossWeightKg,
@@ -134,7 +193,8 @@ function calculateBrassPartCost(input = {}) {
     currency,
     fxRate,
     unitPriceFx,
-    pricePer1000Fx
+    pricePer1000Fx,
+    warnings
   };
 }
 
@@ -145,8 +205,17 @@ function reconcileScrapBatch(input = {}) {
   const rodIssuedKg = Math.max(0, num(input.rodIssuedKg));
   const finishedWtKg = Math.max(0, num(input.finishedWtKg));
   const scrapReturnedKg = Math.max(0, num(input.scrapReturnedKg));
-  const allowedLossPct = Math.max(0, input.allowedLossPct == null ? 2.0 : num(input.allowedLossPct));
+  const allowedLossPct = isBlank(input.allowedLossPct)
+    ? 2.0
+    : Math.max(0, Math.min(25, num(input.allowedLossPct)));
   const scrapRatePerKg = Math.max(0, num(input.scrapRatePerKg));
+
+  if (rodIssuedKg > 0 && finishedWtKg + scrapReturnedKg > rodIssuedKg + 0.001) {
+    throw Object.assign(
+      new Error(`Parts Wt (${finishedWtKg} kg) + Scrap Returned (${scrapReturnedKg} kg) cannot exceed Rod Issued (${rodIssuedKg} kg). Check units (kg vs grams).`),
+      { status: 400 }
+    );
+  }
 
   const expectedScrapKg = r3(Math.max(0, rodIssuedKg - finishedWtKg));
   const unaccountedLossKg = r3(expectedScrapKg - scrapReturnedKg);
@@ -177,8 +246,7 @@ function reconcileScrapBatch(input = {}) {
 
 /**
  * Computes per-extrusion-mill Metal Balance (KG) separately from Conversion Money Balance (Rs).
- * +metalBalanceKg = mill owes us fresh brass rod; -metalBalanceKg = we owe mill scrap.
- * +moneyBalanceRs = we owe mill conversion charges; -moneyBalanceRs = advance paid to mill.
+ * Case- & whitespace-insensitive mill grouping.
  */
 function computeMillBarterBalances(rows = []) {
   const map = new Map();
@@ -186,10 +254,11 @@ function computeMillBarterBalances(rows = []) {
   let grandMoneyRs = 0;
 
   for (const tx of Array.isArray(rows) ? rows : []) {
-    const millName = String(tx.mill_name || "Unnamed Mill").trim();
-    if (!map.has(millName)) {
-      map.set(millName, {
-        millName,
+    const rawName = String(tx.mill_name || "Unnamed Mill").trim().replace(/\s+/g, " ");
+    const key = normalizeMillKey(rawName);
+    if (!map.has(key)) {
+      map.set(key, {
+        millName: rawName,
         totalScrapSentKg: 0,
         totalRodReceivedKg: 0,
         metalAdjustKg: 0,
@@ -200,7 +269,7 @@ function computeMillBarterBalances(rows = []) {
         txCount: 0
       });
     }
-    const m = map.get(millName);
+    const m = map.get(key);
     const type = String(tx.tx_type || "").toUpperCase();
     const scrapKg = num(tx.scrap_kg);
     const rodKg = num(tx.rod_kg);
@@ -241,21 +310,24 @@ function computeMillBarterBalances(rows = []) {
 
 /**
  * Evaluates how live/simulated brass rod & scrap rates affect saved part costings / quotes.
+ * Uses consistent markup-on-cost % (profit / totalCost * 100) matching calculateBrassPartCost.
  */
 function analyzeRateImpact(savedCostings = [], liveRates = {}) {
   const newRodRate = num(liveRates.rodRatePerKg);
   const newScrapRate = num(liveRates.scrapRatePerKg);
 
   return (Array.isArray(savedCostings) ? savedCostings : []).map((row) => {
-    const inputs = typeof row.inputs_json === "string" ? JSON.parse(row.inputs_json || "{}") : (row.inputs_json || {});
+    const inputs = safeParseJson(row.inputs_json, {});
     const oldRodRate = num(row.rod_rate_rs) || num(inputs.rodRatePerKg);
     const oldScrapRate = num(row.scrap_rate_rs) || num(inputs.scrapRatePerKg);
+    const safeInputs = { ...inputs, currency: "INR", fxRate: 1 };
 
-    const oldCalc = calculateBrassPartCost({ ...inputs, rodRatePerKg: oldRodRate, scrapRatePerKg: oldScrapRate });
-    const newCalc = calculateBrassPartCost({ ...inputs, rodRatePerKg: newRodRate || oldRodRate, scrapRatePerKg: newScrapRate || oldScrapRate });
+    const oldCalc = calculateBrassPartCost({ ...safeInputs, rodRatePerKg: oldRodRate, scrapRatePerKg: oldScrapRate });
+    const newCalc = calculateBrassPartCost({ ...safeInputs, rodRatePerKg: newRodRate || oldRodRate, scrapRatePerKg: newScrapRate || oldScrapRate });
     const quotedPrice = num(row.unit_price_rs) || oldCalc.unitPriceRs;
     const newProfitRs = r2(quotedPrice - newCalc.totalCostRs);
-    const newMarginPct = quotedPrice > 0 ? r2((newProfitRs / quotedPrice) * 100) : 0;
+    // Markup % on new cost (matches marginPct definition in calculateBrassPartCost)
+    const newMarginPct = newCalc.totalCostRs > 0 ? r2((newProfitRs / newCalc.totalCostRs) * 100) : 0;
     const costDeltaRs = r2(newCalc.totalCostRs - oldCalc.totalCostRs);
 
     let alertStatus = "HEALTHY";
@@ -285,22 +357,45 @@ function analyzeRateImpact(savedCostings = [], liveRates = {}) {
 
 // ---- Database Persistence Helpers --------------------------------------------------------------------
 
-async function listCostingSheets(pool, factoryId) {
-  const q = await pool.query(
-    `SELECT * FROM brass_costing_sheets WHERE factory_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100`,
-    [factoryId]
-  );
+async function listCostingSheets(pool, factoryId, { limit = 200 } = {}) {
+  const sql = limit
+    ? `SELECT * FROM brass_costing_sheets WHERE factory_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`
+    : `SELECT * FROM brass_costing_sheets WHERE factory_id = $1 ORDER BY created_at DESC, id DESC`;
+  const params = limit ? [factoryId, limit] : [factoryId];
+  const q = await pool.query(sql, params);
   return q.rows;
 }
 
 async function saveCostingSheet(pool, factoryId, body) {
-  const calc = calculateBrassPartCost(body.inputs || body);
-  const quoteRef = String(body.quote_ref || "").trim() || `BC-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+  const inputs = body.inputs || body;
+  const calc = calculateBrassPartCost(inputs);
   const customerName = String(body.customer_name || "").trim();
   const partCode = String(body.part_code || "").trim();
   const partName = String(body.part_name || "").trim();
   if (!partCode) throw Object.assign(new Error("Part Code is required to save a costing sheet."), { status: 400 });
 
+  if (body.id && !body.as_new) {
+    const id = parsePositiveIntId(body.id, "costing sheet ID");
+    const upd = await pool.query(
+      `UPDATE brass_costing_sheets
+       SET customer_name = $3, part_code = $4, part_name = $5, alloy_grade = $6, shape = $7,
+           inputs_json = $8, results_json = $9, rod_rate_rs = $10, scrap_rate_rs = $11,
+           unit_price_rs = $12, currency = $13, unit_price_fx = $14
+       WHERE factory_id = $1 AND id = $2
+       RETURNING *`,
+      [
+        factoryId, id, customerName, partCode, partName,
+        calc.alloy, calc.shape, JSON.stringify(inputs), JSON.stringify(calc),
+        num(inputs.rodRatePerKg), num(inputs.scrapRatePerKg),
+        calc.unitPriceRs, calc.currency, calc.unitPriceFx
+      ]
+    );
+    if (!upd.rows.length) throw Object.assign(new Error("Costing sheet not found."), { status: 404 });
+    return upd.rows[0];
+  }
+
+  const suffix = crypto.randomBytes(2).toString("hex").toUpperCase();
+  const quoteRef = String(body.quote_ref || "").trim() || `BC-${new Date().getFullYear()}-${suffix}`;
   const q = await pool.query(
     `INSERT INTO brass_costing_sheets
       (factory_id, quote_ref, customer_name, part_code, part_name, alloy_grade, shape, inputs_json, results_json, rod_rate_rs, scrap_rate_rs, unit_price_rs, currency, unit_price_fx)
@@ -308,8 +403,8 @@ async function saveCostingSheet(pool, factoryId, body) {
      RETURNING *`,
     [
       factoryId, quoteRef, customerName, partCode, partName,
-      calc.alloy, calc.shape, JSON.stringify(body.inputs || body), JSON.stringify(calc),
-      num((body.inputs || body).rodRatePerKg), num((body.inputs || body).scrapRatePerKg),
+      calc.alloy, calc.shape, JSON.stringify(inputs), JSON.stringify(calc),
+      num(inputs.rodRatePerKg), num(inputs.scrapRatePerKg),
       calc.unitPriceRs, calc.currency, calc.unitPriceFx
     ]
   );
@@ -317,30 +412,57 @@ async function saveCostingSheet(pool, factoryId, body) {
 }
 
 async function deleteCostingSheet(pool, factoryId, id) {
-  const q = await pool.query(`DELETE FROM brass_costing_sheets WHERE factory_id = $1 AND id = $2`, [factoryId, Number(id)]);
+  const cleanId = parsePositiveIntId(id, "costing sheet ID");
+  const q = await pool.query(`DELETE FROM brass_costing_sheets WHERE factory_id = $1 AND id = $2`, [factoryId, cleanId]);
   return q.rowCount > 0;
 }
 
 async function listScrapReconciliations(pool, factoryId, yearLabel) {
-  const q = await pool.query(
-    `SELECT * FROM brass_scrap_reconciliations
-     WHERE factory_id = $1 AND ($2::text IS NULL OR year_label = $2)
-     ORDER BY entry_date DESC, id DESC LIMIT 200`,
-    [factoryId, yearLabel || null]
-  );
-  return q.rows;
+  const [rowsQ, totalsQ] = await Promise.all([
+    pool.query(
+      `SELECT * FROM brass_scrap_reconciliations
+       WHERE factory_id = $1 AND ($2::text IS NULL OR year_label = $2)
+       ORDER BY entry_date DESC, id DESC LIMIT 200`,
+      [factoryId, yearLabel || null]
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total_batches,
+              COALESCE(SUM(rod_issued_kg), 0) AS total_rod_kg,
+              COALESCE(SUM(scrap_returned_kg), 0) AS total_chhil_kg,
+              COALESCE(SUM(unaccounted_loss_kg), 0) AS total_loss_kg,
+              COALESCE(SUM(financial_leakage_rs), 0) AS total_leakage_rs,
+              COUNT(*) FILTER (WHERE status = 'LEAKAGE_ALERT')::int AS alert_count
+       FROM brass_scrap_reconciliations
+       WHERE factory_id = $1 AND ($2::text IS NULL OR year_label = $2)`,
+      [factoryId, yearLabel || null]
+    )
+  ]);
+  const t = totalsQ.rows[0] || {};
+  return {
+    rows: rowsQ.rows,
+    totals: {
+      totalBatches: Number(t.total_batches) || 0,
+      totalRodKg: r3(t.total_rod_kg),
+      totalChhilKg: r3(t.total_chhil_kg),
+      totalLossKg: r3(t.total_loss_kg),
+      totalLeakageRs: r2(t.total_leakage_rs),
+      alertCount: Number(t.alert_count) || 0
+    }
+  };
 }
 
-async function saveScrapReconciliation(pool, factoryId, yearLabel, body) {
+async function saveScrapReconciliation(pool, factoryId, yearLabel, body, liveScrapRate = 0) {
   const rodIssuedKg = num(body.rod_issued_kg ?? body.rodIssuedKg);
   if (rodIssuedKg <= 0) throw Object.assign(new Error("Rod Issued (KG) must be greater than 0."), { status: 400 });
+  const entryDate = validateIsoDate(body.entry_date);
 
+  const rawRate = num(body.scrap_rate_per_kg ?? body.scrapRatePerKg) || num(liveScrapRate);
   const rec = reconcileScrapBatch({
     rodIssuedKg,
     finishedWtKg: num(body.finished_wt_kg ?? body.finishedWtKg),
     scrapReturnedKg: num(body.scrap_returned_kg ?? body.scrapReturnedKg),
-    allowedLossPct: body.allowed_loss_pct != null ? num(body.allowed_loss_pct) : 2.0,
-    scrapRatePerKg: num(body.scrap_rate_per_kg ?? body.scrapRatePerKg) || 446.5
+    allowedLossPct: isBlank(body.allowed_loss_pct) ? 2.0 : num(body.allowed_loss_pct),
+    scrapRatePerKg: rawRate
   });
 
   const q = await pool.query(
@@ -351,7 +473,7 @@ async function saveScrapReconciliation(pool, factoryId, yearLabel, body) {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
      RETURNING *`,
     [
-      factoryId, yearLabel || "", body.entry_date || new Date().toISOString().slice(0, 10),
+      factoryId, yearLabel || "", entryDate,
       String(body.job_ref || "").trim(), String(body.part_code || "").trim(), String(body.part_name || "").trim(),
       String(body.machine_name || "").trim(), String(body.operator_name || "").trim(),
       String(body.alloy_grade || "IS-319").trim(),
@@ -365,36 +487,111 @@ async function saveScrapReconciliation(pool, factoryId, yearLabel, body) {
 }
 
 async function deleteScrapReconciliation(pool, factoryId, id) {
-  const q = await pool.query(`DELETE FROM brass_scrap_reconciliations WHERE factory_id = $1 AND id = $2`, [factoryId, Number(id)]);
+  const cleanId = parsePositiveIntId(id, "scrap reconciliation ID");
+  const q = await pool.query(`DELETE FROM brass_scrap_reconciliations WHERE factory_id = $1 AND id = $2`, [factoryId, cleanId]);
   return q.rowCount > 0;
 }
 
+/**
+ * Computes exact running Metal KG & Money Rs balances across ALL rows in SQL (never truncated by LIMIT),
+ * while returning the most recent 300 transactions for display.
+ */
 async function listMillBarterLedger(pool, factoryId, yearLabel) {
-  const q = await pool.query(
-    `SELECT * FROM brass_mill_barter_ledger
-     WHERE factory_id = $1 AND ($2::text IS NULL OR year_label = $2)
-     ORDER BY entry_date DESC, id DESC LIMIT 300`,
-    [factoryId, yearLabel || null]
-  );
+  const [rowsQ, aggQ] = await Promise.all([
+    pool.query(
+      `SELECT * FROM brass_mill_barter_ledger
+       WHERE factory_id = $1 AND ($2::text IS NULL OR year_label = $2)
+       ORDER BY entry_date DESC, id DESC LIMIT 300`,
+      [factoryId, yearLabel || null]
+    ),
+    pool.query(
+      `SELECT LOWER(REGEXP_REPLACE(TRIM(mill_name), '\\s+', ' ', 'g')) AS mill_key,
+              MIN(TRIM(mill_name)) AS mill_name,
+              COUNT(*)::int AS tx_count,
+              COALESCE(SUM(CASE WHEN tx_type = 'SCRAP_SENT' THEN scrap_kg ELSE 0 END), 0) AS total_scrap_sent_kg,
+              COALESCE(SUM(CASE WHEN tx_type = 'ROD_RECEIVED' THEN rod_kg ELSE 0 END), 0) AS total_rod_received_kg,
+              COALESCE(SUM(CASE WHEN tx_type = 'ALLOY_ADJUST' THEN scrap_kg - rod_kg ELSE 0 END), 0) AS metal_adjust_kg,
+              COALESCE(SUM(CASE WHEN tx_type IN ('ROD_RECEIVED', 'ALLOY_ADJUST') THEN conversion_amount_rs ELSE 0 END), 0) AS conversion_billed_rs,
+              COALESCE(SUM(CASE WHEN tx_type = 'CONVERSION_PAID' THEN amount_paid_rs ELSE 0 END), 0) AS conversion_paid_rs
+       FROM brass_mill_barter_ledger
+       WHERE factory_id = $1 AND ($2::text IS NULL OR year_label = $2)
+       GROUP BY 1`,
+      [factoryId, yearLabel || null]
+    )
+  ]);
+
+  let grandMetalKg = 0;
+  let grandMoneyRs = 0;
+  const mills = aggQ.rows.map((r) => {
+    const sent = r3(r.total_scrap_sent_kg);
+    const recd = r3(r.total_rod_received_kg);
+    const adj = r3(r.metal_adjust_kg);
+    const metalBalanceKg = r3(sent - recd + adj);
+    const billed = r2(r.conversion_billed_rs);
+    const paid = r2(r.conversion_paid_rs);
+    const moneyBalanceRs = r2(billed - paid);
+    grandMetalKg = r3(grandMetalKg + metalBalanceKg);
+    grandMoneyRs = r2(grandMoneyRs + moneyBalanceRs);
+    return {
+      millName: r.mill_name,
+      totalScrapSentKg: sent,
+      totalRodReceivedKg: recd,
+      metalAdjustKg: adj,
+      metalBalanceKg,
+      conversionBilledRs: billed,
+      conversionPaidRs: paid,
+      moneyBalanceRs,
+      txCount: Number(r.tx_count) || 0
+    };
+  }).sort((a, b) => Math.abs(b.metalBalanceKg) - Math.abs(a.metalBalanceKg));
+
   return {
-    rows: q.rows,
-    summary: computeMillBarterBalances(q.rows)
+    rows: rowsQ.rows,
+    summary: {
+      mills,
+      totals: {
+        millCount: mills.length,
+        netMetalBalanceKg: grandMetalKg,
+        netMoneyPayableRs: grandMoneyRs
+      }
+    }
   };
 }
 
 async function saveMillBarterTx(pool, factoryId, yearLabel, body) {
-  const millName = String(body.mill_name || "").trim();
+  const millName = String(body.mill_name || "").trim().replace(/\s+/g, " ");
   const txType = String(body.tx_type || "SCRAP_SENT").toUpperCase();
   if (!millName) throw Object.assign(new Error("Extrusion Mill Name is required."), { status: 400 });
   if (!["SCRAP_SENT", "ROD_RECEIVED", "ALLOY_ADJUST", "CONVERSION_PAID"].includes(txType)) {
     throw Object.assign(new Error("Invalid mill barter transaction type."), { status: 400 });
   }
+  const entryDate = validateIsoDate(body.entry_date);
 
-  const scrapKg = r3(Math.max(0, num(body.scrap_kg)));
-  const rodKg = r3(Math.max(0, num(body.rod_kg)));
-  const convRate = r2(Math.max(0, num(body.conversion_rate_per_kg)));
-  const convAmt = num(body.conversion_amount_rs) > 0 ? r2(body.conversion_amount_rs) : r2(rodKg * convRate);
-  const amtPaid = r2(Math.max(0, num(body.amount_paid_rs)));
+  let scrapKg = 0;
+  let rodKg = 0;
+  let convRate = 0;
+  let convAmt = 0;
+  let amtPaid = 0;
+
+  if (txType === "SCRAP_SENT") {
+    scrapKg = r3(Math.max(0, num(body.scrap_kg)));
+    if (scrapKg <= 0) throw Object.assign(new Error("Enter Scrap Sent (KG) greater than 0."), { status: 400 });
+  } else if (txType === "ROD_RECEIVED") {
+    rodKg = r3(Math.max(0, num(body.rod_kg)));
+    convRate = r2(Math.max(0, num(body.conversion_rate_per_kg)));
+    convAmt = num(body.conversion_amount_rs) > 0 ? r2(body.conversion_amount_rs) : r2(rodKg * convRate);
+    if (rodKg <= 0) throw Object.assign(new Error("Enter Fresh Rod Received (KG) greater than 0."), { status: 400 });
+  } else if (txType === "CONVERSION_PAID") {
+    amtPaid = r2(Math.max(0, num(body.amount_paid_rs)));
+    if (amtPaid <= 0) throw Object.assign(new Error("Enter Conversion Amount Paid (Rs.) greater than 0."), { status: 400 });
+  } else if (txType === "ALLOY_ADJUST") {
+    scrapKg = r3(Math.max(0, num(body.scrap_kg)));
+    rodKg = r3(Math.max(0, num(body.rod_kg)));
+    convAmt = r2(Math.max(0, num(body.conversion_amount_rs)));
+    if (scrapKg <= 0 && rodKg <= 0 && convAmt <= 0) {
+      throw Object.assign(new Error("Enter an adjustment weight (KG) or conversion charge (Rs.)."), { status: 400 });
+    }
+  }
 
   const q = await pool.query(
     `INSERT INTO brass_mill_barter_ledger
@@ -403,7 +600,7 @@ async function saveMillBarterTx(pool, factoryId, yearLabel, body) {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      RETURNING *`,
     [
-      factoryId, yearLabel || "", body.entry_date || new Date().toISOString().slice(0, 10),
+      factoryId, yearLabel || "", entryDate,
       millName, txType, String(body.alloy_grade || "IS-319").trim(), String(body.doc_ref || "").trim(),
       scrapKg, rodKg, convRate, convAmt, amtPaid, String(body.remarks || "").trim()
     ]
@@ -412,12 +609,16 @@ async function saveMillBarterTx(pool, factoryId, yearLabel, body) {
 }
 
 async function deleteMillBarterTx(pool, factoryId, id) {
-  const q = await pool.query(`DELETE FROM brass_mill_barter_ledger WHERE factory_id = $1 AND id = $2`, [factoryId, Number(id)]);
+  const cleanId = parsePositiveIntId(id, "mill barter transaction ID");
+  const q = await pool.query(`DELETE FROM brass_mill_barter_ledger WHERE factory_id = $1 AND id = $2`, [factoryId, cleanId]);
   return q.rowCount > 0;
 }
 
 module.exports = {
   ALLOY_DENSITIES,
+  parsePositiveIntId,
+  validateIsoDate,
+  safeParseJson,
   calculateBrassPartCost,
   reconcileScrapBatch,
   computeMillBarterBalances,
